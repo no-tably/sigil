@@ -22,6 +22,7 @@ using any construct you are not sure of — do not invent syntax.
 - Each round: `check FILE --mode spec`, in the background if slow; the budget hint never blocks (**refine**).
 - Ask the user each finding's question; declare or acknowledge, never reshape; report tool bugs (**check**).
 - Comments under a third; limits and formats as notation or a `# see:` link (**compress** step 8).
+- Shared behaviour is one wired unit, lifted at its second use; spikes are modeled or deleted (**craft**).
 - Promote when the **Promotion** criteria hold; export when the user says final (**export**).
 - Show the design with the viewer tool (`asked: true` if the user asked) or the **Where am I?** row.
 
@@ -297,6 +298,58 @@ the export. Run a probe only when its answer would change the wiring, and keep i
 bounded (a docs lookup or one call, in the scratch directory); then write
 `# verified: … (how)` or change the design. Superseded material is deleted; git
 keeps it.
+
+**Lift, don't copy.** A behaviour two components share (a style, a frame, a row
+format, a key binding, a layout rule) is one unit in the design, wired to every
+component that uses it.
+1. Before you build a behaviour into a component, read the design for units and
+   components that already have it; extend an existing unit before adding one.
+2. The second time a behaviour is wanted on another component (asked for, or seen
+   in code), lift it; do not wait for a third. Model it in wiring only: the shared
+   unit, a `->` edge from each user (`[Panel] -> [Style] : paint({Rows}, {Gap})`),
+   and what differs as data the call carries. A comment never carries the
+   behaviour (not a rule, a value or a "shared by" note); at most one short line of
+   provenance, e.g. `# lifted to spec: row gap asked for on Recipe and Party`.
+   Delete the per-component copies from the design, and delete or fix any comment
+   the new wiring contradicts, in the same edit.
+3. Show the user the lift as a slice (`view FILE --focus UNIT`, the shared unit
+   and its users) and say in one line that you lifted a repeated pattern into the
+   spec. On their approval, run the gate in order (lint, `--sim all`, `check FILE
+   --mode spec --export`), then export (a `#!spec` design; in craft or sketch the
+   lift waits for promotion). Only then implement the shared unit once and make
+   each component call it. Never copy it, fork a component to vary it, or restyle
+   one component by hand.
+4. A change the user asks for on one component goes to the shared unit. Tell the
+   user which components it reaches (those that call the unit, directly or through
+   another unit, read from the design's edges) and whether you changed the unit or
+   only wired a new user to it. If they want it on one only, make that a parameter,
+   not a copy.
+
+**Spikes come home.** Work done outside the design (a UI mock, a prototype, rounds
+of visual tuning) is a spike. Before you call the task done, either model what it
+settled into the design (lifted into shared units as above) and conform the code
+to the re-export, or delete the spike. Behaviour in the code you touched that the
+export does not name is drift: model it or remove it now. List drift elsewhere as
+follow-ups; do not sweep it.
+
+**Bootstrap the contract.** When you start a craft (a new `#!craft` document, or
+the first design in a repo), propose this block for the repo's `AGENTS.md` (and
+its `CLAUDE.md` if it has one, or `@AGENTS.md` there), naming the design file.
+Propose it once; add it only with the user's yes; if they decline, do not ask
+again in that repo. If the block is already there, keep its file name current when
+the design moves or is renamed.
+
+```markdown
+## Design contract (re-read at every start and restart)
+- `DESIGN.sigil` is the blueprint. Change it before the code; the code conforms to its export.
+- Shared behaviour (style, frames, rows, keys, layout) lives once, as a shared unit in the
+  sigil wired to every user (wiring, not comments). Lift it there, never per component; show
+  the lift as a `--focus` slice and export only after the user approves. When you change a
+  shared unit, tell the user every component it reaches, read from the sigil.
+- Before reporting a task done: every behaviour in the code you touched is named in the sigil,
+  and every spike (mock, prototype, visual tuning) is modeled or deleted; drift outside the
+  task is listed, not fixed.
+```
 
 After each substantive change, test-drive it with sigil's tools before replying (no code):
 1. `python3 scripts/bin/sigil lint FILE --deep` — lint plus the composition checks (see
