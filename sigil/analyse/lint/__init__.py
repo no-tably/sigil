@@ -17,7 +17,10 @@ The rules, grouped by what they check:
     payloads      what follows a flow's `:`
     permissions   `@read` / `@write` / `@borrow`
     composition   `\\-` branch markers
-    hardening     SGL120–188: lines the parser would misread or drop
+    hardening     SGL120–195: lines the parser would misread or drop
+    design        SGL196–199: prose past the wiring, a definition or an error
+                  route that draws nothing, a `# see:` link to nothing
+    shared        SGL098 (--deep): a `# shared: OTHER` contract against OTHER
     graph         rules over the parsed document
 
 Output format (one diagnostic per line): `<severity>:<line>:<rule>: <message>`;
@@ -26,7 +29,8 @@ pattern, probably a mistake), info (style suggestion, not required to fix).
 """
 
 from collections import Counter
-from typing import NamedTuple
+from pathlib import Path
+from typing import NamedTuple, Optional
 
 # The known vocabulary, the glyph and arrow tables, the diagnostic records and
 # strip_comment live in core (sigil.core.vocab, the dialect API); lint keeps the
@@ -37,6 +41,7 @@ from sigil.core.vocab import (  # noqa: F401  (re-exported)
     VALID_PARALLEL_MODS, VALID_STREAM_POLICIES, strip_comment)
 from sigil.analyse.lint.composition import CORE_RELATIONS, branch_markers, lint_composition
 from sigil.analyse.lint.graph import lint_graph, parse_for_lint
+from sigil.analyse.lint.design import lint_design
 from sigil.analyse.lint.hardening import lint_hardening
 from sigil.analyse.lint.lines import (
     lint_actor_as_state, lint_declarations, lint_duplicate_glyph_in_flow,
@@ -44,12 +49,13 @@ from sigil.analyse.lint.lines import (
     lint_mode_not_first, lint_prose_verbs,
     lint_reverse_arrow, lint_semicolon_separator, lint_state_block_syntax)
 from sigil.analyse.lint.payloads import lint_payloads
+from sigil.analyse.lint.shared import lint_shared
 from sigil.analyse.lint.permissions import declared_principals, lint_permission_graph
 from sigil.analyse.lint.reading import (  # noqa: F401  (collapse_block_strings: a dialect's tests)
     blank_lines, collapse_block_strings, declarations, header_tokens, line_views,
     state_lines, unterminated_block)
 from sigil.core.dialects import _hook
-from sigil.core.statements import Walk, read_document
+from sigil.core.statements import Walk, field_statements, read_document
 
 
 class Linted(NamedTuple):
@@ -61,14 +67,19 @@ class Linted(NamedTuple):
     graph: object = None
 
 
-def lint(text: str, dialect=None) -> LintResult:
+def lint(text: str, dialect=None, base: Optional[Path] = None,
+         deep: bool = False) -> LintResult:
     """Lint a Sigil document. `dialect` is a loaded dialect (dialects.load) or
     None for core Sigil. The document is read once (read_document): the rules
-    below judge that reading, and the parser builds the model from it."""
-    return lint_reading(text, dialect).result
+    below judge that reading, and the parser builds the model from it. `base`:
+    the folder the document is in (None: stdin), which the rules reading files
+    beside it need (SGL199 `# see:` links; with `deep`, SGL098 `# shared:`
+    contracts, which parse the other document)."""
+    return lint_reading(text, dialect, base, deep).result
 
 
-def lint_reading(text: str, dialect=None) -> Linted:
+def lint_reading(text: str, dialect=None, base: Optional[Path] = None,
+                 deep: bool = False) -> Linted:
     """lint, with the document's reading (a Walk) beside the result."""
     result = LintResult()
     known = VALID_MODIFIERS | set(_hook(dialect, "KNOWN_MODIFIERS", set()))
@@ -101,9 +112,13 @@ def lint_reading(text: str, dialect=None) -> Linted:
     lint_state_block_syntax(walk.transitions, result)
     lint_permission_graph(walk.statements, headers,
                           declared_principals(walk, markers), result)
-    lint_payloads(walk.statements, result,
+    fields = field_statements(walk.doc)
+    lint_payloads(tuple(st for st in walk.statements if id(st) not in fields), result,
                   checks=list(_hook(dialect, "lint_payload_checks")), known=known)
     lint_hardening(walk, result, dialect, graph)
+    lint_design(walk, graph, mode, result, base)
+    if deep and base is not None:
+        lint_shared(walk, graph, base, result, dialect)
     passes = list(_hook(dialect, "lint_passes"))
     if passes:
         pass_lines = blank_lines(walk.lines, passed)

@@ -128,6 +128,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
+from sigil.core.comments import see_links
 from sigil.core.lex import split_lines
 from sigil.publish import systems as em
 from sigil.publish.delta import (
@@ -395,7 +396,8 @@ def lines_of(items: Iterable[list]) -> list:
 
 
 def component_md(c: dict, home: str, folder: str) -> str:
-    """One component: kind, description, interface, requirements, lifecycle."""
+    """One component: kind, description, the `# see:` links its comments make,
+    interface, requirements, lifecycle."""
     also = c.get("also_in", [])
     head = [f"# {c['glyph']}", "",
             f"Kind: {c['kind']}. Lives in system `{home}` (folder `{folder}/`)."
@@ -409,6 +411,7 @@ def component_md(c: dict, home: str, folder: str) -> str:
     return "\n".join(
         head
         + section("Description", paragraphs(c.get("description", []))[:-1])
+        + section("See", [f"- {link}" for link in see_links(c.get("description", []))])
         + section("Interface",
                   lines_of(component_flow_item(c["glyph"], f) for f in c.get("interface", [])),
                   "No flows in or out.")

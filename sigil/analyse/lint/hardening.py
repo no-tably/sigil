@@ -16,7 +16,8 @@ from sigil.core.lex import (
     ARROWS, CLOSERS_CLASS, DIALECT_COL, FIELD_RE, GLYPH_PREFIXES, MOD_NAME_RE, NAME_CHARS,
     OPENERS_CLASS, PREFIXES_CLASS, SECTION_RE, escape_char, glyph_kind, hidden_chars, visible)
 from sigil.core.statements import (
-    StateHead, Statement, Walk, data_shapes, field_name, read_document, read_fields)
+    StateHead, Statement, Walk, data_shapes, field_name, field_statements, read_document,
+    read_fields)
 from sigil.core.tokens import Code, Tok, glyph_spans
 from sigil.core.vocab import LintResult
 from sigil.analyse.lint.payloads import _classify_payload
@@ -586,8 +587,9 @@ def hardening_findings(walk, facts: Optional[ParsedFacts] = None, target=None,
     if not isinstance(walk, Walk):
         walk = read_document("\n".join(walk))
     found = walk_findings(walk, dialect) + reserved_marker_findings(walk)
+    fields = field_statements(walk.doc)
     for st in walk.statements:
-        if not st.quiet:
+        if not st.quiet and id(st) not in fields:
             found += statement_findings(st, target)
     if facts is not None:
         found += parser_gap_findings(facts)

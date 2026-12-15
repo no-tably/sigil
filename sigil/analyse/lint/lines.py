@@ -297,7 +297,8 @@ def lint_kind_line(kind: Kind, lines: list, result: LintResult):
     kind, two words for one choice, or no word; SGL094: a `#%` line not read (not
     right after the mode line, or a second one); SGL095: `deterministic` beside a
     race (`lines`: the document's lines, scanned for one); SGL096: a `name=N`
-    limit the simulator refuses or one named twice (lint_kind_limits)."""
+    limit the simulator refuses or one named twice, SGL097 one at its default
+    (lint_kind_limits)."""
     for written in kind.written:
         k = written.line
         if k != kind.line:
@@ -338,11 +339,14 @@ def lint_kind_limits(limits: tuple, k: int, result: LintResult):
     0-based line `k`) that the simulator's validator refuses — an unknown name, a
     value below 1, not NAME=N — in --limit's own words (sim.limit_problem), and a
     limit named twice (a run takes the first: sim.usable_limits); a warning for a
-    value above what a document may set (sim.limit_ceiling: a run clamps it). The simulator is
-    imported only when the line writes a limit."""
+    value above what a document may set (sim.limit_ceiling: a run clamps it).
+    SGL097 (info): a limit written at its default (sim.limit_default): it changes
+    nothing, and reads as a fact about the system. The simulator is imported only
+    when the line writes a limit."""
     if not limits:
         return
-    from sigil.model.sim.program import limit_ceiling, limit_name, limit_problem
+    from sigil.model.sim.program import (
+        limit_ceiling, limit_default, limit_name, limit_problem)
     seen = set()
     for pair in limits:
         problem = limit_problem(pair)
@@ -352,6 +356,9 @@ def lint_kind_limits(limits: tuple, k: int, result: LintResult):
         above = limit_ceiling(pair)
         if above is not None:
             result.add("warn", k + 1, "SGL096", f"limit {above}")
+        default = limit_default(pair)
+        if default is not None:
+            result.add("info", k + 1, "SGL097", f"limit {default}")
         name = limit_name(pair)
         if name in seen:
             result.add("error", k + 1, "SGL096",

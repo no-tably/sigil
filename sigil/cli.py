@@ -195,7 +195,8 @@ def _lint(argv: list, dialect) -> int:
     ap.add_argument("file", help="a .sigil file, or - for stdin")
     _dialect_flag(ap, dialect)
     ap.add_argument("--deep", action="store_true",
-                    help="also run the composition checks (sigil check) and merge the reports")
+                    help="also run the composition checks (sigil check) and merge the "
+                         "reports, and check each `# shared: OTHER` contract against OTHER")
     a = ap.parse_args(argv)
     from sigil.analyse import lint
     try:
@@ -209,7 +210,8 @@ def _lint(argv: list, dialect) -> int:
         say("lint", cannot_read(a.file, exc))
         return 2
 
-    linted = lint.lint_reading(text, dialect=loaded)
+    base = None if a.file == "-" else Path(a.file).resolve().parent
+    linted = lint.lint_reading(text, dialect=loaded, base=base, deep=a.deep)
     if not a.deep:
         return _report_lint(linted.result, lint)
     from sigil.analyse import check

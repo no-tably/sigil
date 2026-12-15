@@ -27,6 +27,7 @@ from sigil.core.statements import (
     BlockClose, BlockMods, BlockOpen, Blank, Declaration, Definition, Doc, Flow,
     Note as NoteItem, SectionHead, StateEnd, StateHead, Walk, field_name, is_shape,
     level_statements, read_document, read_fields)
+from sigil.core.comments import is_ack_line, prose_lines
 from sigil.core.tokens import lexicon, mod_pair, scan_mods
 
 # ---------------------------------------------------------------------------
@@ -716,7 +717,8 @@ class _Builder:
                 else:
                     self._flow_line(it.line, it.statement, it.arm)
             elif isinstance(it, NoteItem):
-                self.above.append((it.text, self.ln(it.line)))
+                if not is_ack_line(it.text):    # an acknowledgement is no note
+                    self.above.append((it.text, self.ln(it.line)))
             elif isinstance(it, Blank):          # a blank line detaches waiting comments
                 self._detach()
             elif isinstance(it, Declaration):
@@ -864,7 +866,7 @@ class _Builder:
             self.graph.notes.append(Note(None, " ".join(t for t, _ln in self.above),
                                          self.above[0][1], "block", block=bi))
         trailing = self.comment(k)
-        if trailing and not trailing[1] and not body.strip():
+        if trailing and not trailing[1] and not body.strip() and not is_ack_line(trailing[0]):
             self.graph.notes.append(Note(None, trailing[0], self.ln(k), "inline", block=bi))
         self.above.clear()
 
@@ -874,7 +876,7 @@ class _Builder:
             self.graph.notes.append(Note(node_id, " ".join(t for t, _ln in self.above),
                                          self.above[0][1], "block"))
         trailing = self.comment(k)
-        if node_id and trailing and not trailing[1]:
+        if node_id and trailing and not trailing[1] and not is_ack_line(trailing[0]):
             self.graph.notes.append(Note(node_id, trailing[0], self.ln(k), "inline", edges))
         self.above.clear()
 
@@ -1232,6 +1234,8 @@ def parse_document(text: str, dialect=None, walk: Optional[Walk] = None) -> Grap
         walk = read_document(text, dialect)
     graph = _build(walk, dialect)
     graph.kind = walk.kind
+    graph.prose, graph.length = tuple(sorted(prose_lines(walk))), len(walk.lines)
+    graph.closes = dict(walk.spans)
     if walk.bodies:
         _attach_block_strings(graph, {k + 1: body for k, body in walk.bodies.items()})
     return graph

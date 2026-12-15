@@ -9,7 +9,13 @@
                     of the one reading (check and the export read it)
     acknowledgements  `# accepts: rule-name — reason` comments: parse_ack,
                     ack_span, read_acks → [Ack] (catalog §10.1); check reads
-                    them, and so does the export model
+                    them, and so does the export model; is_ack_line: one is
+                    never a note
+    prose           prose_lines(walk): the lines that hold only a comment
+                    (Graph.prose; slices and lint's SGL196 count them)
+    links           see_link(text), see_links(texts): `# see: PATH[#anchor]`,
+                    normative detail kept outside the design (lint's SGL199
+                    checks PATH; the export lists them under "See")
 
 Pure functions; no I/O.
 """
@@ -21,6 +27,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from sigil.core.graph import Note, walk_breadth
+from sigil.core.kinds import KIND_MARK
 from sigil.core.lex import declaration_name, is_mode_line, split_lines
 
 
@@ -179,6 +186,51 @@ _KEBAB = r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
 
 
 _ACK_RE = re.compile(rf"^accepts:\s*(?P<names>{_KEBAB}(?:\s*,\s*{_KEBAB})*)(?P<tail>.*)$")
+
+
+def prose_lines(walk) -> frozenset:
+    """The 1-based lines of a document's reading (a sigil.core.statements Walk)
+    that hold prose and nothing else: a comment on a line with no code. The
+    mode line, a `#%` kind line, a `#&` declaration's lines, a block string's
+    body, an acknowledgement (is_ack_line), a `# see:` link and a `# shared:`
+    marker are no prose: tools read them."""
+    out = set()
+    for k, (line, code) in enumerate(zip(walk.lines, walk.codes)):
+        text = line.strip()
+        if not text or code.raw.strip() or k in walk.declared or k in walk.quoted \
+                or is_mode_line(text) or text.startswith(KIND_MARK):
+            continue
+        c = walk.comments.get(k)
+        if c is None or not (is_ack_line(c[0]) or see_link(c[0])
+                             or c[0].strip().startswith(SHARED_MARK)):
+            out.add(k + 1)
+    return frozenset(out)
+
+
+SHARED_MARK = "shared:"      # `# shared: OTHER.sigil`: a contract written in OTHER too
+
+_SEE_RE = re.compile(r"(?:^|\s)see:\s*(?P<path>[^\s#]+?)(?:#(?P<anchor>[^\s]*?))?[.,;:)]*(?=\s|$)")
+
+
+def see_link(text: str) -> Optional[tuple]:
+    """(path, anchor or "") when a comment's text is a link to normative detail
+    kept outside the design, `see: PATH[#anchor]`; else None."""
+    m = _SEE_RE.match(text.strip())
+    return (m.group("path"), m.group("anchor") or "") if m else None
+
+
+def see_links(texts) -> list:
+    """Every `see: PATH[#anchor]` written in `texts` (notes, a description:
+    comments joined), as written (`docs/x.md#limits`), in order, once each."""
+    found = (m.group(0).strip()[4:].strip().rstrip(".,;:)")
+             for t in texts for m in _SEE_RE.finditer(t))
+    return list(dict.fromkeys(found))
+
+
+def is_ack_line(text: str) -> bool:
+    """Whether a comment's text is written as an acknowledgement (`accepts:` and
+    a rule name): never part of a description or a note, wherever it stands."""
+    return _ACK_RE.match(text.strip()) is not None
 
 
 RULE_ID_RE = re.compile(r"^[A-Z]+[0-9]+$")

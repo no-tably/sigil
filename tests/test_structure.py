@@ -196,10 +196,21 @@ class TestShape(unittest.TestCase):
         s = read(f"[Big] := {{\n{body}}}\n")
         big = unit(s, "Big")
         self.assertEqual(big.actors, ("(U)", "(Os)"))
-        self.assertEqual(len(big.members), 9)            # 8 parts and {D}: not over 9
+        self.assertEqual(len(big.members), 9)            # 8 parts and {D}
+        self.assertEqual(s.large, ())
+
+    def test_only_components_count(self):
+        # a unit's data shapes, events and stores are its contract, not its parts
+        body = "".join(f"  [M{i}]\n" for i in range(9)) + "  {D} -> [M0]\n  [M1] ~> <E>\n  |S|\n"
+        s = read(f"[Big] := {{\n{body}}}\n")
+        big = unit(s, "Big")
+        self.assertEqual((len(big.members), structure.components(big)), (12, 9))
+        self.assertEqual(structure.breakdown(big), "9 components · 1 shape · 1 event · 1 store")
         self.assertEqual(s.large, ())
         self.assertEqual(structure.large_units(structure.units_of(
-            parse_document(f"[Big] := {{\n{body}  |S|\n}}\n"), "t"))[0].key, "Big")
+            parse_document(f"[Big] := {{\n{body}  [M9]\n}}\n"), "t"))[0].key, "Big")
+        self.assertIn("  Big  expansion in t · 9 components · 1 shape · 1 event · 1 store · ",
+                      "\n".join(app.structure_text(s)))
 
     def test_header_lines(self):
         s = read("[Root]\n  \\-> [A]\n[A] -> [B] : go({X}) => {Y}\n\n"
@@ -283,7 +294,7 @@ class TestText(unittest.TestCase):
         s = read(TestEdgeAndReach.TEXT)
         lines = app.structure_text(s)
         for title in ("units", "cycles", "up", "edge", "reach", "pass-throughs",
-                      "units over 9 members", "a name declared in two units",
+                      "units over 9 components", "a name declared in two units",
                       "writers per store"):
             self.assertTrue(any(ln.startswith(title) for ln in lines), title)
         self.assertEqual(lines[-1], structure.summary(s))
@@ -293,7 +304,7 @@ class TestText(unittest.TestCase):
     def test_summary_counts(self):
         self.assertEqual(
             structure.summary(read(TestEdgeAndReach.TEXT)),
-            "1 unit: 0 cycles, 0 up, 1 edge part, 0 pass-throughs, 0 over 9 members, "
+            "1 unit: 0 cycles, 0 up, 1 edge part, 0 pass-throughs, 0 over 9 components, "
             "0 names in two units, 0 stores with two or more writers")
 
 

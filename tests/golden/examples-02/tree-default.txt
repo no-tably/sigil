@@ -16,4 +16,6 @@ blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  �
        ── ── section
 
 examples-02.sigil: 9 nodes, 11 edges, 0 expansions · #!spec
-lint: OK
+warn:10:SGL198: error-route-dead-end: `!> [Inventory]` routes the failure into [Inventory], which
+  has no flow out, no expansion and no state machine: an outcome written as a component. Route it to
+  an event (`!> <Inventory>`) or a state, or give [Inventory] the flows that handle it.
