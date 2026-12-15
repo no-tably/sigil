@@ -87,7 +87,7 @@ class StateStartRuns(unittest.TestCase):
     def test_they_follow_the_deviations_and_come_before_the_overlap_runs(self):
         text = (FIXTURES / "trace-204-overlap.sigil").read_text(encoding="utf-8") + TICKET
         d = make_doc(text)
-        ex = ct.explore(sim, d.sc, 1, ct.BUDGET, d.limits, "all", states=True)
+        ex = ct.explore(sim, d.sc, 1, sim.Limits().budget, d.limits, "all", states=True)
         got = names(ex)
         listed = [s.name for s in sim.state_starts(d.sc)]
         self.assertEqual(listed, ["Ticket=Open", "Ticket=Done"])
@@ -102,8 +102,8 @@ class StateStartRuns(unittest.TestCase):
     def test_overlap_runs_are_not_multiplied_by_them(self):
         text = (FIXTURES / "trace-204-overlap.sigil").read_text(encoding="utf-8") + TICKET
         d = make_doc(text)
-        on = ct.explore(sim, d.sc, 1, ct.BUDGET, d.limits, "all", states=True)
-        off = ct.explore(sim, d.sc, 1, ct.BUDGET, d.limits, "all", states=False)
+        on = ct.explore(sim, d.sc, 1, sim.Limits().budget, d.limits, "all", states=True)
+        off = ct.explore(sim, d.sc, 1, sim.Limits().budget, d.limits, "all", states=False)
         overlap = lambda ex: [r.scenario.name for r in ex.runs if r.scenario.starts]
         self.assertEqual(overlap(on), overlap(off))
         self.assertFalse(any(r.scenario.machines and r.scenario.starts for r in on.runs))
@@ -124,7 +124,7 @@ class StateStartRuns(unittest.TestCase):
 
     def test_the_replay_of_the_way_there_is_no_finding(self):
         d = make_doc(TICKET)
-        ex = ct.explore(sim, d.sc, 1, ct.BUDGET, d.limits, "off", states=True)
+        ex = ct.explore(sim, d.sc, 1, sim.Limits().budget, d.limits, "off", states=True)
         done = next(r for r in ex.runs if r.scenario.name == "Ticket=Done")
         dropped = {e["label"]: e.get("replayed", False) for e in done.events
                    if e["kind"] == "ignored"}
@@ -165,7 +165,7 @@ class StateStartRuns(unittest.TestCase):
 
     def test_off_by_default_in_explore(self):
         d = make_doc(TICKET)
-        self.assertEqual(names(ct.explore(sim, d.sc, 1, ct.BUDGET, d.limits)), ["happy"])
+        self.assertEqual(names(ct.explore(sim, d.sc, 1, sim.Limits().budget, d.limits)), ["happy"])
 
 
 if __name__ == "__main__":

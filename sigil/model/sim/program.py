@@ -55,7 +55,10 @@ class Limits(NamedTuple):
     in full; a run's length is bounded by its entries times `frames`. The defaults
     of `frames` and `activations` are Floors: a run gets max(2000, 128 × size)
     frames and max(500, 20 × size) activations per episode, size being the nodes
-    and edges of every unit (scaled, PER_SIZE); a given one is used as given."""
+    and edges of every unit (scaled, PER_SIZE); a given one is used as given.
+    `budget` bounds no run: it is the runs one check exploration may make (the
+    happy run aside; rules.trace reads it), so the `#%` line and --limit set it
+    as they set the others."""
     hop: int = 4               # ticks per hop
     iterations: int = 2        # loop repetitions
     depth: int = 3             # recursion depth / re-entry on one task's stack
@@ -69,6 +72,7 @@ class Limits(NamedTuple):
     overlaps: int = 12         # overlap scenarios listed (scenarios())
     pair_overlaps: int = 3     # overlap scenarios listed per pair of entries
     window: int = 64           # start ticks tried per pair of entries (overlap_runs)
+    budget: int = 256          # runs one check exploration may make (rules.trace)
 
 
 # The most a document's `#%` line may set each limit to (usable_limits clamps a
@@ -76,7 +80,8 @@ class Limits(NamedTuple):
 # not exhaust memory or the stack. --limit is the user's own and may go past them.
 DOC_MAX = {"hop": 1000, "iterations": 1000, "depth": 64, "spawn": 64, "spawns": 1000,
            "visits": 1000, "activations": 1_000_000, "stack": 128, "frames": 1_000_000,
-           "scenarios": 1000, "overlaps": 1000, "pair_overlaps": 100, "window": 1000}
+           "scenarios": 1000, "overlaps": 1000, "pair_overlaps": 100, "window": 1000,
+           "budget": 100_000}
 
 
 def limit_problem(pair: str) -> Optional[str]:

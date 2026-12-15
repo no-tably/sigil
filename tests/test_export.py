@@ -363,10 +363,12 @@ class TestWrite(Tmp):
                                        str(self.tmp / "out"), *extra])
                 self.assertEqual(code, 2)
                 self.assertIn("holds the export of store.sigil, not widget.sigil", err)
-                self.assertIn("--replace", err)
+                self.assertIn("--renamed-from store.sigil", err)
                 self.assertEqual(tree(self.tmp / "out"), before)
+        (self.tmp / "store.sigil").unlink()          # store.sigil renamed widget.sigil
         code, out, err = run([str(self.spec(READY, "widget.sigil")), "--out",
-                              str(self.tmp / "out"), "--replace", "--json"])
+                              str(self.tmp / "out"), "--renamed-from", "store.sigil",
+                              "--json"])
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(tree(self.tmp / "out")["manifest.json"])["spec"],
                          "widget.sigil")

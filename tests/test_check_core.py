@@ -637,7 +637,7 @@ class Bounds(unittest.TestCase):
 
     def test_defaults_are_reported(self):
         rep = ck.check(self.text, registry=with_rules())
-        self.assertEqual(rep.limits["budget"], ck.default_budget())
+        self.assertEqual(rep.limits["budget"], sim.Limits().budget)
         self.assertEqual(rep.limits["depth"], sim.Limits().depth)
 
     def test_budget_and_limits_reach_the_rules(self):

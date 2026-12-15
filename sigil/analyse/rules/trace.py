@@ -11,7 +11,7 @@ the default choices), then the overlap runs — the listed overlap
 starts (sim.overlaps), then those with each deviated run's choices, then each
 later entry started at every tick of each earlier entry's busy window
 (sim.overlap_runs), round-robin over the windows — at most
-`doc.budget` runs in all (default BUDGET), the overlap runs also stopping
+`doc.budget` runs in all (the `budget` limit), the overlap runs also stopping
 once their frames reach the work cap (work_cap), each under
 `doc.limits`) and reports a candidate as a trace Hit: its witness is the
 scenario that shows it (`B@t`, or `dev+B@t`, for an overlap run; `Owner=State`
@@ -84,11 +84,8 @@ from sigil.analyse.rules import state as state_rules   # the shared static facts
 # The modifiers that bound a wait on a join (catalog §3 SGC206 "Declare").
 BOUNDING_MODS = ("timeout", "fallback")
 
-# Runs one exploration may make, the happy run aside (sim.combinations' budget).
-BUDGET = 256
-
 # Frames of overlap runs one exploration may simulate, per run of the budget (at
-# least BUDGET's): the sweep is bounded by work as well as by runs, since a large
+# least the default budget's, sim.Limits().budget): the sweep is bounded by work as well as by runs, since a large
 # design's runs are long (its frames limit grows with it, sim.sized) and the sweep
 # would make every one of them. 400 × 256 keeps every overlap run of a small
 # document (the corpus's most, tests/fixtures/coverage.sigil, is about 70k frames)
@@ -98,9 +95,11 @@ WORK_PER_RUN = 400
 
 def work_cap(budget: int) -> int:
     """The frames the overlap runs of an exploration with `budget` may make in
-    all: WORK_PER_RUN per run of the budget, a budget below BUDGET counting as
-    BUDGET (a larger --budget raises it, a smaller one never lowers it)."""
-    return WORK_PER_RUN * max(budget, BUDGET)
+    all: WORK_PER_RUN per run of the budget, a budget below the default
+    (sim.Limits().budget) counting as the default (a larger --budget raises it,
+    a smaller one never lowers it)."""
+    from sigil.model.sim.program import Limits     # the simulator, on first use
+    return WORK_PER_RUN * max(budget, Limits().budget)
 
 # The simulator fixes (catalog §6 "Prerequisite tool fixes"; the keys are its ids) whose
 # regression probes pass, and the fixes each rule's trace evidence relies on. A rule's
@@ -172,7 +171,8 @@ def explore(sim, sc, k: int, budget: int, limits, overlaps="all",
     state, `Owner=State`, on the default choices), then the overlap runs
     (overlap_scenarios) `overlaps` asks for — "off" none, "listed" the listed
     starts alone and with each deviation, "all" those then the sweep, a number N
-    "all" but at most N runs — at most `budget` runs in all (the happy run
+    the first N of "all" (those past N are not asked for, so not counted as
+    unrun) — at most `budget` runs in all (the happy run
     aside), the overlap runs stopping too once their frames reach
     work_cap(budget), each under `limits` (a sim.Limits). The state starts are
     listed runs, one per machine state with a way out, so like the deviations
@@ -196,8 +196,9 @@ def explore(sim, sc, k: int, budget: int, limits, overlaps="all",
     room -= len(machines) - st.left
     starts = ([] if overlaps == "off" else
               overlap_scenarios(sim, sc, runs[1:], limits, sweep=overlaps != "listed"))
-    ran = run_new(simulate, starts, room if isinstance(overlaps, str) else min(room, overlaps),
-                  seen, work_cap(budget), keep=keep)
+    if not isinstance(overlaps, str):
+        starts = starts[:overlaps]     # --overlaps N runs these; the rest are not unrun
+    ran = run_new(simulate, starts, room, seen, work_cap(budget), keep=keep)
     return Explored(runs + st.runs + ran.runs, ex.left_out, k, budget, sim.sized(limits, sc),
                     ran.left, ran.work, ran.work_cut, st.left,
                     tuple(s.name for s in machines[:len(machines) - st.left]))
@@ -1210,36 +1211,68 @@ def plural(n: int, word: str) -> str:
 
 
 def unrun_parts(ex: Explored) -> list:
-    """What the budget left unrun, as phrases (none when it ran everything)."""
-    parts = []
+    """What the budget left unrun, as phrases (none when it ran everything);
+    a count that the combinations left unrun would add to says "at least"
+    (lower_bound)."""
+    parts, low = [], lower_bound(ex)
     if ex.left_out:
-        parts.append(f"{plural(ex.left_out, 'combination')} of up to {ex.k} deviations")
+        parts.append(f"{low}{plural(ex.left_out, 'combination')} of up to {ex.k} deviations")
     if ex.states_left_out:
         parts.append(f"{plural(ex.states_left_out, 'state start')} (a machine begun in a "
                      "later state)")
     if ex.overlaps_left_out:
         why = (f"; their frames reached the work cap: {ex.work} of {work_cap(ex.budget)}"
                if ex.work_cut else "")
-        parts.append(f"{plural(ex.overlaps_left_out, 'overlap run')} (an entry started "
+        parts.append(f"{low}{plural(ex.overlaps_left_out, 'overlap run')} (an entry started "
                      f"while an earlier one runs{why})")
     return parts
 
 
 def short_unrun(ex: Explored) -> str:
-    """unrun_parts in a few words, for the question."""
-    return " and ".join(f"{n} {what}" for n, what in ((ex.left_out, "combinations"),
-                                                     (ex.states_left_out, "state starts"),
-                                                     (ex.overlaps_left_out, "overlap runs"))
-                        if n)
+    """unrun_parts in a few words, for the ask."""
+    low = lower_bound(ex)
+    return " and ".join(f"{pre}{n} {what}" for n, what, pre in (
+        (ex.left_out, "combinations", low), (ex.states_left_out, "state starts", ""),
+        (ex.overlaps_left_out, "overlap runs", low)) if n)
+
+
+def lower_bound(ex: Explored) -> str:
+    """"at least " while the deviation combinations did not finish: each one
+    left unrun could add deeper combinations and overlap runs with its choices,
+    so those counts are floors, not totals (the state starts are a fixed list);
+    "" when every count is a total."""
+    return "at least " if ex.left_out else ""
+
+
+def covering_budget(ex: Explored) -> Optional[int]:
+    """A budget that runs everything `ex` counted as unrun (its own budget plus
+    the state starts and overlap runs it left), or None when no budget is known
+    to: the deviation combinations did not finish, so each one run could add
+    deeper ones and overlap runs with its choices (the count grows with the
+    budget), or the work cap, not the budget, stopped the overlap runs."""
+    if ex.left_out or ex.work_cut:
+        return None
+    return ex.budget + ex.states_left_out + ex.overlaps_left_out
 
 
 def budget_fix(ex: Explored) -> str:
-    """The fix for what the budget (or the overlap work cap) left unrun."""
+    """The fix for what the budget (or the overlap work cap) left unrun: nothing
+    is needed to export, then the budget that covers it (covering_budget) — the
+    flag, and the `#%` line too while it is within the document's ceiling
+    (sim.DOC_MAX) — or why none is known and what runs fewer."""
+    n = covering_budget(ex)
+    if n is not None:
+        from sigil.model.sim.program import DOC_MAX     # the simulator, on first use
+        line = f" or set `#% budget={n}`" if n <= DOC_MAX["budget"] else ""
+        return f"nothing needed to export; to run it all, run with --budget {n}{line}"
     if ex.work_cut:
-        return (f"run with a larger budget (--budget N; above {BUDGET} it raises the "
-                f"work cap, {WORK_PER_RUN} frames a run), fewer overlap runs "
-                "(--overlaps listed), or a smaller --k")
-    return "run with a larger budget (--budget N), or a smaller --k"
+        why = (f"the overlap runs stopped at the work cap ({WORK_PER_RUN} frames a run "
+               "of the budget)")
+    else:
+        why = ("each combination run can add deeper ones and overlap runs with its "
+               "choices, so the count grows with the budget")
+    return (f"nothing needed to export; no budget is known to run it all ({why}): "
+            "run fewer overlap runs (--overlaps listed) or a smaller --k")
 
 
 def budget_cause(ck):
@@ -1251,8 +1284,9 @@ def budget_cause(ck):
             yield ck.Hit(first_line(doc),
                          f"the exploration budget left {what} unrun "
                          f"(budget={ex.budget} runs, k={ex.k})",
-                         f"The exploration budget left {short_unrun(ex)} unrun. "
-                         "Is what it ran enough evidence?",
+                         f"The exploration budget left {short_unrun(ex)} unrun. This "
+                         "does not block the export gate. Raise --budget only to look "
+                         "for a specific race.",
                          anchor=("document", "budget"),
                          fix=budget_fix(ex))
     return match
@@ -1286,7 +1320,8 @@ def cut_cause(ck):
                                 f"the simulator cut a run at its {e['name']} limit "
                                 f"{in_run(run)} ({limits})",
                                 f"The simulator stopped {in_run(run)} at its {e['name']} "
-                                "limit. Is what it ran enough evidence?",
+                                "limit. A cut run blocks a spec: raise the limit on the "
+                                "`#%` line.",
                                 anchor=("limit", e["name"]), at=e["t"],
                                 fix=cut_limit_fix(e["name"]),
                                 acknowledgeable=True, severity_in=(("spec", "warn"),))
@@ -1307,7 +1342,7 @@ def spawn_cause(ck):
                                     f"the simulator stopped spawning `{g}` at its ceiling "
                                     f"{in_run(run)} ({limits})",
                                     f"The simulator stopped spawning `{g}` at its ceiling. "
-                                    "Are that many instances enough evidence?",
+                                    "This does not block the export gate.",
                                     anchor=("node", e["node"]), at=e["t"],
                                     fix=limit_fix("spawns"))
     return match
@@ -1350,7 +1385,8 @@ def bound_cause(ck):
                                     f"simulator ({limit} {sim_n}), so the runs stop it "
                                     f"early ({limits_text(tf.explored.limits, (limit,))})",
                                     f"The simulator ran `{g}` to {limit} {sim_n} of its "
-                                    f"declared {n}. Is that enough evidence?",
+                                    f"declared {n}. This does not block the export gate; "
+                                    "the declared bound stands.",
                                     anchor=("node", e["node"]), at=e["t"],
                                     fix=limit_fix(limit))
     return match

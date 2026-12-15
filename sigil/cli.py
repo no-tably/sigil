@@ -5,7 +5,7 @@
     sigil view FILE [--once] [--graph|--tree|--flow|--run] [--sim S] …
     sigil view FILE --structure [--json]
     sigil view FILE --slices [--json]
-    sigil export SPEC --out DIR [--name NAME] [--limit NAME=N] [--json] [--dry-run] [--replace]
+    sigil export SPEC --out DIR [--name NAME] [--limit NAME=N] [--json] [--dry-run] [--renamed-from OLD]
     sigil export FILE --mermaid [--depth N|all] [--composition subgraphs|edges|none]
     sigil export FILE --mermaid --spine [--name NAME]
     sigil frames draw FILE [--view V] [--depth N|all] [--width N] [--scenario S] [--limit NAME=N] …
@@ -235,7 +235,9 @@ def _check_parser(dialect, check) -> argparse.ArgumentParser:
     ap.add_argument("--k", type=int, help="failure combinations per scenario")
     ap.add_argument("--budget", type=int,
                     help="runs one exploration may make (deviations, then in spec the "
-                         "state starts, then overlap runs)")
+                         "state starts, then overlap runs; default 256, or the "
+                         "document's `#%% budget=N`). What it leaves unrun is info "
+                         "and never blocks a spec or the export")
     ap.add_argument("--overlaps", type=overlaps_arg, metavar="off|listed|all|N",
                     help="overlap runs to make: none, the listed starts, every start "
                          "tick, or every tick but at most N runs (default: all in spec, "
@@ -535,16 +537,20 @@ def _export_folder(argv: list, dialect) -> int:
     ap.add_argument("--json", action="store_true",
                     help="print the delta (what changed since the export in DIR) as JSON")
     ap.add_argument("--dry-run", action="store_true",
-                    help="print the delta and write nothing")
-    ap.add_argument("--replace", action="store_true",
-                    help="let SPEC's export replace the export of another spec in DIR "
-                         "(its systems' folders go): for a renamed spec; without it, "
-                         "a DIR holding another spec's export is refused")
+                    help="print the delta and write nothing; on a sketch or craft "
+                         "document, list everything that would block it as a spec "
+                         "(the promotion preview)")
+    ap.add_argument("--renamed-from", metavar="OLD",
+                    help="SPEC is OLD (a .sigil file) renamed: re-export it into "
+                         "OLD's folder. DIR's manifest must name OLD and OLD must be "
+                         "gone; without it, a DIR holding another spec's export is "
+                         "refused")
     ap.add_argument("--limit", action="append", default=[], metavar="NAME=N",
                     help="set one simulator limit for the gate's check over the "
                          "document's own (repeatable; e.g. frames=20000), as `sigil "
                          "check` takes it: a run cut at a limit blocks the export "
-                         "until raised or acknowledged")
+                         "until raised or acknowledged; budget=N sets the runs "
+                         "(an unrun budget never blocks)")
     a = ap.parse_args(argv)
     from sigil.analyse import check, lint
     from sigil.publish import exporter
@@ -573,7 +579,7 @@ def _export_folder(argv: list, dialect) -> int:
         return 2
     from sigil import __version__
     done = exporter.run(text, spec, out, loaded, a.json, a.dry_run, passed, name=a.name,
-                        version=__version__, replace=a.replace)
+                        version=__version__, renamed_from=a.renamed_from)
     if done.problem:
         say("export", done.problem)
     for name in done.kept:

@@ -3,27 +3,35 @@ sigil.publish.exporter — export a ready Sigil spec as a build skeleton: one fo
 one Markdown file per component, and a manifest that is the contract.
 
 Usage:
-    sigil export <spec.sigil> --out DIR [--name NAME] [--dialect D] [--json] [--dry-run] [--replace]
+    sigil export <spec.sigil> --out DIR [--name NAME] [--dialect D] [--json] [--dry-run]
+                 [--renamed-from OLD.sigil]
 
 Options:
     --out DIR    the export folder (made when missing). It must be empty, or hold
                  an earlier export (a manifest.json): `sigil export` never writes over
                  a folder it did not make. One folder holds one spec's export: a
                  manifest naming another spec file is refused (exit 2), since
-                 the re-export would delete that spec's systems
+                 the re-export would delete that spec's systems (--renamed-from
+                 is the one way past it)
     --name NAME  the top system's name (default: the spec file's stem); no hash
                  depends on it
     --dialect D  load a dialect (as `sigil lint` and `sigil check` do; default $SIGIL_DIALECT)
     --json       print the delta as JSON instead of the summary in words
-    --dry-run    print the delta and write nothing
-    --replace    let this spec's export replace another spec's in DIR (a renamed
-                 spec: the delta then reads against the old one's manifest)
+    --dry-run    print the delta and write nothing; on a sketch or craft document,
+                 the promotion preview (see the gate)
+    --renamed-from OLD.sigil  re-export a renamed spec into its old folder: DIR's
+                 manifest must name OLD.sigil, and OLD.sigil must be gone (as
+                 given, and beside the spec), so a live spec never takes another's
+                 folder; the delta then reads against OLD's manifest (the top
+                 system renamed with the file is `renamed` there)
 
 The gate. Only a document that is ready exports: its mode line is `#!spec`,
 `sigil lint` reports no error, and `sigil check` with the readiness rules (`--export`,
 spec mode, so overlap runs too) leaves no error and no warning unacknowledged
 (info is fine). Otherwise `sigil export` prints the lines that block it, exits 2 and
-touches nothing.
+touches nothing. On a sketch or craft document it prints the mode line first,
+then everything else that would block it as a spec (lint and check read it with
+its mode line `#!spec`), so `--dry-run` previews promotion without a copy.
 
 The folder (systems, homes and hashes as sigil.model.systems reads them):
 
@@ -128,7 +136,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
-from sigil.core.lex import split_lines
+from sigil.core.lex import first_content, is_mode_line, mode_word, split_lines
 from sigil.publish import systems as em
 from sigil.publish.delta import (
     DELTA, EXPORT_VERSION, delta, delta_lines, dropped_folders, manifest_problem,
@@ -156,24 +164,73 @@ class Gate:
 def ready(text: str, dialect, lint, check, limits=None) -> Gate:
     """The gate on `text`: what blocks exporting it, and the reading it made.
     `lint` and `check` are the sigil.analyse lint and check modules (the command
-    passes them in). A document that is no spec, or that lint finds errors in,
-    is not checked further. Raises ValueError for a rule pack check refuses. The
-    document is read and parsed once: lint's reading and model are the ones
-    check judges (and run builds the export's model from). `limits` (--limit's
-    NAME=N pairs, or a sim.Limits; None: none given), laid over the document's own
-    `#%` limits by check.check, bound check's runs, so a run cut at a limit is
-    cleared by raising it (on the `#%` line, or `sigil export --limit NAME=N`)."""
-    mode = check.read_mode(split_lines(text))
+    passes them in). A document that lint finds errors in is not checked
+    further. Raises ValueError for a rule pack check refuses. The document is
+    read and parsed once: lint's reading and model are the ones check judges
+    (and run builds the export's model from). `limits` (--limit's NAME=N pairs,
+    or a sim.Limits; None: none given), laid over the document's own `#%`
+    limits by check.check, bound check's runs, so a run cut at a limit is
+    cleared by raising it (on the `#%` line, or `sigil export --limit NAME=N`).
+
+    A document that is no spec never exports, but its gate is the promotion
+    preview: the mode line first, then what would block it as a spec (preview;
+    its Gate keeps no reading). Without a mode line, the mode line says the
+    lines below count the `#!spec` added as line 1 when they are the promoted
+    reading's (not when lint's errors as written stopped the preview)."""
+    lines = split_lines(text)
+    mode = check.read_mode(lines)
     if mode != "spec":
-        return Gate((f"mode: the document is `#!{mode}`; only a `#!spec` document exports",))
+        promoted, found = preview(text, dialect, lint, check, limits)
+        moved = ("" if mode_word(lines) or not promoted else
+                 " (it has no mode line: the lines below count `#!spec` as line 1)")
+        return Gate((f"mode: the document is `#!{mode}`; only a `#!spec` document "
+                     f"exports{moved}",) + found)
     linted = lint.lint_reading(text, dialect=dialect)
-    errors = tuple(d.format() for d in linted.result.diagnostics if d.severity == "error")
+    errors = lint_errors(linted)
     if errors:
         return Gate(errors, linted.walk, linted.graph)
+    return Gate(check_blocking(text, dialect, check, limits, linted), linted.walk, linted.graph)
+
+
+def lint_errors(linted) -> tuple:
+    """The lines of lint's errors in a reading (lint.lint_reading's)."""
+    return tuple(d.format() for d in linted.result.diagnostics if d.severity == "error")
+
+
+def check_blocking(text: str, dialect, check, limits, linted) -> tuple:
+    """The lines of what check (spec mode, the readiness rules) leaves that block
+    the export, on lint's reading `linted` of `text`: each error and warning."""
     report = check.check(text, mode="spec", dialect=dialect, export=True, limits=limits,
                          walk=linted.walk, graph=linted.graph)
-    return Gate(tuple(f.line_text() for f in report.shown if f.severity in ("error", "warn")),
-                linted.walk, linted.graph)
+    return tuple(f.line_text() for f in report.shown if f.severity in ("error", "warn"))
+
+
+def preview(text: str, dialect, lint, check, limits=None) -> tuple:
+    """What would block a sketch or craft document from exporting once its mode
+    line says `#!spec` (as_spec), and which reading its lines number: (False,
+    lint's errors as written) when lint refuses the document now (it is not
+    checked further), else (True, lint's errors as a spec — holes among them —
+    then check's blocking lines), numbered against as_spec(text). Nothing is
+    written."""
+    errors = lint_errors(lint.lint_reading(text, dialect=dialect))
+    if errors:
+        return False, errors
+    promoted = as_spec(text)
+    linted = lint.lint_reading(promoted, dialect=dialect)
+    return True, lint_errors(linted) + check_blocking(promoted, dialect, check, limits, linted)
+
+
+def as_spec(text: str) -> str:
+    """`text` with its mode line (the first content line, when it is one) read
+    as `#!spec`, every other line where it was; without a mode line, `#!spec`
+    becomes its first line (every line after it moves down one)."""
+    lines = split_lines(text)
+    k = first_content(lines)
+    if k is not None and is_mode_line(lines[k]):
+        lines[k] = "#!spec"
+    else:
+        lines.insert(0, "#!spec")
+    return "\n".join(lines) + "\n"
 
 
 def gate(text: str, dialect, lint, check, limits=None) -> tuple:
@@ -194,18 +251,46 @@ def out_problem(out: Path) -> Optional[str]:
             "empty folder or an earlier export")
 
 
-def other_spec(out: Path, old: Optional[dict], spec_name: str) -> Optional[str]:
-    """Why `out` may not take `spec_name`'s export (None: it may): its manifest
-    is another spec file's. One folder holds one spec's export, so exporting a
-    second spec there would read as a re-export that removes every system of the
-    first (their folders deleted). `--replace` lets it (a renamed spec)."""
+def other_spec(out: Path, old: Optional[dict], spec: Path,
+               renamed_from: Optional[str] = None) -> Optional[str]:
+    """Why `out` may not take the export of `spec` (None: it may). One folder
+    holds one spec's export, so exporting a second spec there would read as a
+    re-export that removes every system of the first (their folders deleted):
+    a manifest naming another spec file refuses it, unless `renamed_from`
+    (--renamed-from) names that file and it is gone (renamed_problem)."""
     was = (old or {}).get("spec")
-    if old is None or was is None or was == spec_name:
+    if renamed_from is not None:
+        return renamed_problem(out, was, spec, renamed_from)
+    if old is None or was is None or was == spec.name:
         return None
-    return (f"{out} holds the export of {was}, not {spec_name}: one folder holds one "
-            f"spec's export, and this one would remove its systems. Export {spec_name} "
-            f"into a folder of its own (e.g. --out {out.parent / Path(spec_name).stem}), or pass "
-            f"--replace if {spec_name} is {was} renamed")
+    return (f"{out} holds the export of {was}, not {spec.name}: one folder holds one "
+            f"spec's export, and this one would remove its systems. Export {spec.name} "
+            f"into a folder of its own (e.g. --out {out.parent / spec.stem}), or pass "
+            f"--renamed-from {was} if {spec.name} is {was} renamed")
+
+
+def renamed_problem(out: Path, was: Optional[str], spec: Path,
+                    renamed_from: str) -> Optional[str]:
+    """Why --renamed-from `renamed_from` does not let `spec` take `out`'s export
+    (None: it does): `out`'s manifest (whose spec file is `was`; None: no
+    export there) must name that file, and the file must be gone, as given and
+    beside `spec`: a spec file still there is another live spec, not a rename."""
+    old = Path(renamed_from)
+    if was is None:
+        return (f"--renamed-from {renamed_from}: {out} holds no export to take over; "
+                "export without it")
+    if was == spec.name:
+        return (f"--renamed-from {renamed_from}: {out} already holds {spec.name}'s "
+                "export; export without it")
+    if was != old.name:
+        return (f"--renamed-from {renamed_from}: {out} holds the export of {was}, not "
+                f"{old.name}")
+    for there in dict.fromkeys((old, spec.parent / old.name)):
+        if there.exists():
+            return (f"--renamed-from {renamed_from}: {there} still exists, so {spec.name} "
+                    f"is another spec, not {was} renamed. Export {spec.name} into a folder "
+                    f"of its own (e.g. --out {out.parent / spec.stem})")
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -702,20 +787,21 @@ class Outcome:
 def run(text: str, spec: Path, out: Path, dialect, as_json: bool = False,
         dry_run: bool = False, passed: Optional[Gate] = None,
         name: Optional[str] = None, version: Optional[str] = None,
-        replace: bool = False) -> Outcome:
+        renamed_from: Optional[str] = None) -> Outcome:
     """Export `text` (a spec the gate passed, read from `spec`) into `out`, or
     with `dry_run` only say what would change. `passed`: that gate (ready's), whose
     reading the model is built from; None reads and parses `text` here. `name`:
     the top system's name (None: the spec's stem). `version`: the sigil that
     writes it (the manifest's "sigil"; the command passes sigil.__version__).
-    `replace`: let it replace another spec's export in `out` (other_spec)."""
+    `renamed_from`: the old spec file whose export in `out` it takes over, the
+    spec renamed (--renamed-from; other_spec)."""
     try:
         problem = out_problem(out)
         old = None if problem else read_manifest(out)
     except (ValueError, OSError) as exc:
         problem = str(exc)
-    if not problem and not replace:
-        problem = other_spec(out, old, spec.name)
+    if not problem:
+        problem = other_spec(out, old, spec, renamed_from)
     if problem:
         return Outcome(2, problem=problem)
     walk, graph = (passed.walk, passed.graph) if passed else (None, None)
