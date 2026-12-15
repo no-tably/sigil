@@ -11,7 +11,7 @@ import type { EngineInterface, Register, UiOpenResult } from 'claude-code'
 import type { Drawing, Mux, Playback, Split, ViewRequest } from '../types'
 import {
   CMUX_IDENTIFY, CMUX_NO_PANE, CMUX_PING, COMMAND, DEFAULT_WIDTH, PANE, VIEWS, RASTER_COLUMNS, START_SPEED, SUPERSEDED, TOOL, UNASKED_COLUMNS,
-  aheadFrom, askedFrame, cmuxRefOf, cmuxSocketPath, controlPath, cropRows, detectMux, drawnRuns, heldBy, holdsWide, displayReport, drawArgv, drawnFrame, followArgv, frameIndex, frameMs,
+  aheadFrom, askedFrame, cmuxCallerPane, cmuxOpenedSurface, cmuxSocketPath, controlPath, cropRows, detectMux, drawnRuns, heldBy, holdsWide, displayReport, drawArgv, drawnFrame, followArgv, frameIndex, frameMs,
   hcBusyText, hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcWhere, leadCells, panAt, noMuxText,
   herdrPaneGetArgv, herdrPaneOf, herdrReadyArgv, herdrWorkspaceOf,
   isDisplayChoice, lastFrame, layoutOf, layoutReport, nextDepth, nextSpeed, nextView, panTo, parseCommandArgs,
@@ -322,7 +322,7 @@ async function openArgv($: $, mux: Exclude<Mux, 'hc'>, placement: Placement, fol
   const cwd = await sessionCwd($)
   if (mux === 'cmux') {
     const got = await $.process.run([...CMUX_IDENTIFY], { timeoutMs: 10000 }).catch(() => undefined)
-    const pane = got?.exitCode === 0 ? cmuxRefOf(got.stdout, 'pane') : undefined
+    const pane = got?.exitCode === 0 ? cmuxCallerPane(got.stdout) : undefined
     if (pane === undefined) return { error: CMUX_NO_PANE }
     return tabArgv(mux, follow, { cwd, layout: layoutFile, workspace: here.cmuxWorkspace, pane })
   }
@@ -395,7 +395,7 @@ async function showInSplit($: $, asked: Asked): Promise<string> {
   } else if (mux === 'cmux') {
     // the new surface's ref, when the reply names one (a bare `OK` names none:
     // the view is still found again by its control file's heartbeat, isAlive)
-    const surface = cmuxRefOf(ran.stdout, 'surface')
+    const surface = cmuxOpenedSurface(ran.stdout)
     if (surface !== undefined) opened.pane = surface
   }
   await update($, split, () => opened)
@@ -661,9 +661,9 @@ export const register: Register = (on, options) => {
           {isRun && <Button key="back" plain hotkey="b" label="back" onPress={step(-1)} />}
           {isRun && <Button key="next" plain hotkey="n" label="next" onPress={step(1)} />}
           {isPanned && <Button key="left" plain hotkey="h" label="◀"
-            onPress={() => update($, panX, () => panTo(x, -Math.floor(width / 2), across, width))} />}
+            onPress={() => update($, panX, p => panTo(panAt(p, shown, across, width), -Math.floor(width / 2), across, width))} />}
           {isPanned && <Button key="right" plain hotkey="l" label="▶"
-            onPress={() => update($, panX, () => panTo(x, Math.floor(width / 2), across, width))} />}
+            onPress={() => update($, panX, p => panTo(panAt(p, shown, across, width), Math.floor(width / 2), across, width))} />}
           {isRun && <Button key="slower" plain hotkey="s" label="slower" onPress={() => setSpeed($, -1)} />}
           {isRun && <Button key="faster" plain hotkey="f" label="faster" onPress={() => setSpeed($, 1)} />}
           <Text dimColor>{e.props.isFocused ? '· esc: prompt' : '· ctrl+x tab: keys'}</Text>

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import {
   WIDE_TAIL, WINDOW, WINDOW_BACK, aheadFrom, askedFrame, cellWidth, charCells, colourOf, cropRows, cutCells, displayReport, drawArgv, drawnFrame, followArgv, frameIndex,
-  CMUX_IDENTIFY, CMUX_PING, cmuxRefOf, cmuxSocketPath, detectMux, leadCells, panAt, hcBusyText, hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcWhere, noMuxText,
+  CMUX_IDENTIFY, CMUX_PING, cmuxCallerPane, cmuxOpenedSurface, cmuxSocketPath, detectMux, leadCells, panAt, hcBusyText, hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcWhere, noMuxText,
   herdrPaneGetArgv, herdrPaneOf, herdrReadyArgv, herdrWorkspaceOf, holds, layoutOf, layoutReport, nextView, nextSpeed, panTo, parseCommandArgs, parseDisplayArgs,
   drawnRuns, heldBy, holdsWide, sideTables, parseDrawing, parseLayoutArgs, parsePlacementArgs, parseRequest, pickDisplay, pickLayout, pickPlacement,
   placementOf, placementReport, playbackFor, playTick, rasterCells, replyText,
@@ -275,24 +275,33 @@ describe('commands', () => {
       '--command', 'exec python3 /s/bin/sigil frames follow /tmp/c.json'])
     expect(CMUX_IDENTIFY).toEqual(['cmux', 'identify', '--json'])
   })
-  test("cmux's replies are read leniently (their formats are unverified)", () => {
+  test("a new view's surface is read leniently from cmux's reply (its formats are unverified)", () => {
     // new-split's reply, as its docs give it three ways
-    expect(cmuxRefOf('OK\n', 'surface')).toBeUndefined()
-    expect(cmuxRefOf('OK surface:7 pane:3 workspace:1\n', 'surface')).toBe('surface:7')
-    expect(cmuxRefOf('OK surface:7 pane:3 workspace:1', 'pane')).toBe('pane:3')
-    expect(cmuxRefOf('OK surface=surface:5 pane=pane:3', 'surface')).toBe('surface:5')
-    expect(cmuxRefOf('OK surface=surface:5 pane=pane:3', 'pane')).toBe('pane:3')
+    expect(cmuxOpenedSurface('OK\n')).toBeUndefined()
+    expect(cmuxOpenedSurface('OK surface:7 pane:3 workspace:1\n')).toBe('surface:7')
+    expect(cmuxOpenedSurface('OK surface=surface:5 pane=pane:3')).toBe('surface:5')
     // JSON: a ref, an id, a number, or an object holding one
-    expect(cmuxRefOf('{"ok":true,"result":{"surface_ref":"surface:9","pane_ref":"pane:2"}}', 'surface')).toBe('surface:9')
-    expect(cmuxRefOf('{"surface_id":"6F1C-AB"}', 'surface')).toBe('6F1C-AB')
-    expect(cmuxRefOf('{"surface":4}', 'surface')).toBe('surface:4')
-    expect(cmuxRefOf('{"surface":{"id":"U1","ref":"surface:4"}}', 'surface')).toBe('surface:4')
-    // identify: this session's own pane (`caller`), not the focused one
-    expect(cmuxRefOf('{"focused":{"pane_ref":"pane:9"},"caller":{"pane_ref":"pane:2","surface_ref":"surface:3"}}', 'pane'))
+    expect(cmuxOpenedSurface('{"ok":true,"result":{"surface_ref":"surface:9","pane_ref":"pane:2"}}')).toBe('surface:9')
+    expect(cmuxOpenedSurface('{"surface_id":"6F1C-AB"}')).toBe('6F1C-AB')
+    expect(cmuxOpenedSurface('{"surface":4}')).toBe('surface:4')
+    expect(cmuxOpenedSurface('{"surface":{"id":"U1","ref":"surface:4"}}')).toBe('surface:4')
+    // a reply that also names the caller: the new view's surface, never the session's own
+    expect(cmuxOpenedSurface('{"caller":{"surface_ref":"surface:2"},"result":{"surface_ref":"surface:7"}}')).toBe('surface:7')
+    expect(cmuxOpenedSurface('{"caller":{"surface_ref":"surface:2"},"surface_ref":"surface:7"}')).toBe('surface:7')
+    expect(cmuxOpenedSurface('{"caller":{"surface_ref":"surface:2"}}')).toBeUndefined()
+    expect(cmuxOpenedSurface('{"result":{"caller":{"surface_ref":"surface:2"}}}')).toBeUndefined()
+  })
+  test("identify: this session's own pane (`caller`), never the focused one", () => {
+    expect(cmuxCallerPane('{"focused":{"pane_ref":"pane:9"},"caller":{"pane_ref":"pane:2","surface_ref":"surface:3"}}'))
       .toBe('pane:2')
-    expect(cmuxRefOf('{"result":{"focused":{"pane_ref":"pane:9"},"caller":{"pane_ref":"pane:2"}}}', 'pane')).toBe('pane:2')
-    expect(cmuxRefOf('{"workspace_ref":"workspace:1"}', 'pane')).toBeUndefined()
-    expect(cmuxRefOf('', 'pane')).toBeUndefined()
+    expect(cmuxCallerPane('{"result":{"focused":{"pane_ref":"pane:9"},"caller":{"pane_ref":"pane:2"}}}')).toBe('pane:2')
+    expect(cmuxCallerPane('{"caller":{"pane":3}}')).toBe('pane:3')
+    // a caller with no pane beside a focused pane, or no caller at all: none (CMUX_NO_PANE)
+    expect(cmuxCallerPane('{"focused":{"pane_ref":"pane:9"},"caller":{"surface_ref":"surface:2"}}')).toBeUndefined()
+    expect(cmuxCallerPane('{"focused":{"pane_ref":"pane:9"}}')).toBeUndefined()
+    expect(cmuxCallerPane('{"pane_ref":"pane:9"}')).toBeUndefined()
+    expect(cmuxCallerPane('OK pane:3')).toBeUndefined()
+    expect(cmuxCallerPane('')).toBeUndefined()
   })
 })
 

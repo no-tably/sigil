@@ -549,6 +549,15 @@ describe('multiplex display in cmux', () => {
     expect(cmux(seen).map(argv => argv[1])).toEqual(['identify'])
   })
 
+  test('a tab where identify names the focused pane but no caller pane is refused', { options: { placement: 'tab' } }, async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: TEAMS,
+      stdout: argv => (argv[1] === 'identify' ? '{"focused":{"pane_ref":"pane:9"},"caller":{"surface_ref":"surface:2"}}' : undefined) })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    expect(String(result)).toContain('cmux identify named no pane for this session')
+    expect(cmux(seen).map(argv => argv[1])).toEqual(['identify'])
+  })
+
   test('a real tmux started inside cmux (no claude-teams) is nearer', { options: { display: 'auto' } }, async ($, on) => {
     const { CMUX_CLAUDE_TEAMS_CMUX_BIN: _teams, ...nested } = TEAMS
     world(on, { isPlaced: true, env: nested })
@@ -660,6 +669,20 @@ describe('/sigil-pane layout', () => {
     await desk.press({ key: 'left' })
     expect(await desk.find({ type: 'Text', text: '[API]' + '─'.repeat(15) })).toBeDefined()
     expect((await desk.findAll({ type: 'Box' })).some(box => typeof box.props.paddingLeft === 'number' && box.props.paddingLeft > 0)).toBe(false)   // panned: not centred
+  })
+
+  test('presses before the pane redraws all pan, each from where the last left it', { options: { display: 'mod', layout: 'pan' } }, async ($, on) => {
+    const wide = (argv: readonly string[]) => (argv.includes('draw')
+      ? JSON.stringify({ ...JSON.parse(drawingOf(argv)), layout: 'pan', frames: [[[['[API]' + '─'.repeat(40) + '[DB]', 0]]]] })
+      : '')
+    world(on, { isPlaced: true, stdout: wide })
+    await $.session.start(START)
+    await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    const props = { title: 'Sigil', isFocused: true, bodyColumns: 20, placement: 'dock' as const,
+      scroll: { offset: 0, bodyRows: 40 }, view: {} }
+    const desk = await $.ui.mount({ plugin: 'sigil', surface: 'desktop', component: 'Pane', props, requestId: 'sigil' })
+    await Promise.all([1, 2, 3].map(() => desk.press({ key: 'right' })))   // all on one render's buttons
+    expect(await desk.find({ type: 'Text', text: '─'.repeat(16) + '[DB]' })).toBeDefined()   // 10, 20, 29: the right edge
   })
 
   test('a panned drawing opens at the home_x sigil frames gave, until the person pans it', { options: { display: 'mod', layout: 'pan' } }, async ($, on) => {

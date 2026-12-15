@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 
 import {
   CMUX_IDENTIFY, CMUX_NO_PANE, CMUX_PING, DEFAULT_WIDTH, DISPLAYS, LAYOUTS, PLACEMENTS, START_SPEED, SUPERSEDED, UNASKED_COLUMNS, VIEWS,
-  CONTROL_PREFIX, aheadFrom, askedFrame, cellWidth, cmuxRefOf, cmuxSocketPath, controlPath, cutCells, drawnRuns, heldBy, detectMux, displayReport, drawArgv, drawnFrame, followArgv, frameIndex, frameMs,
+  CONTROL_PREFIX, aheadFrom, askedFrame, cellWidth, cmuxCallerPane, cmuxOpenedSurface, cmuxSocketPath, controlPath, cutCells, drawnRuns, heldBy, detectMux, displayReport, drawArgv, drawnFrame, followArgv, frameIndex, frameMs,
   hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcBusyText, hcWhere, leadCells, noMuxText, panAt,
   herdrPaneGetArgv, herdrPaneOf, herdrReadyArgv, herdrWorkspaceOf,
   lastFrame, layoutReport, nextSpeed, panTo, parseCommandArgs, parseDisplayArgs, parseDrawing, parseLayoutArgs, parsePlacementArgs, parseRequest,
@@ -646,7 +646,7 @@ export default function sigil(pi: Pi): void {
     if (mux === 'zellij') await writeFile(layoutFile, zellijLayout(follow))
     if (mux === 'cmux') {
       const got = await pi.exec(CMUX_IDENTIFY[0], CMUX_IDENTIFY.slice(1), { timeout: 10000 }).catch(() => undefined)
-      const pane = got?.code === 0 ? cmuxRefOf(got.stdout, 'pane') : undefined
+      const pane = got?.code === 0 ? cmuxCallerPane(got.stdout) : undefined
       if (pane === undefined) return { error: CMUX_NO_PANE }
       return tabArgv(mux, follow, { cwd: ctx.cwd, layout: layoutFile, workspace: here.cmuxWorkspace, pane })
     }
@@ -702,7 +702,7 @@ export default function sigil(pi: Pi): void {
     } else if (mux === 'cmux') {
       // the new surface's ref, when the reply names one (a bare `OK` names none:
       // the view is still found again by its control file's heartbeat, isAlive)
-      const surface = cmuxRefOf(ran.stdout, 'surface')
+      const surface = cmuxOpenedSurface(ran.stdout)
       if (surface !== undefined) opened.pane = surface
     }
     split = opened
