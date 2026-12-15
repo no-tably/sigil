@@ -202,15 +202,24 @@ class TestMachineRules(unittest.TestCase):
     def titles(self, text, **kw):
         return [ln.strip(" ─") for ln in plain(tree(text, **kw)) if ln.startswith("── ")]
 
-    def test_rule_above_each_machine_and_section_resumes(self):
-        # rows of the section after a machine: the section's rule comes back
-        self.assertEqual(self.titles(self.DOC), [
-            "shop", "[Cart] state machine", "shop", "{Order} state machine"])
+    def closings(self, text, **kw):
+        return [i for i, ln in enumerate(plain(tree(text, **kw)))
+                if ln.strip() and set(ln.strip()) == {"─"}]
 
-    def test_back_to_back_machines_have_no_section_rule_between(self):
+    def test_rule_above_each_machine_and_section_said_once(self):
+        # rows of the section after a machine: a plain rule closes the machine,
+        # the section's own rule is not said again
+        self.assertEqual(self.titles(self.DOC), [
+            "shop", "[Cart] state machine", "{Order} state machine"])
+        lines = plain(tree(self.DOC))
+        (at,) = self.closings(self.DOC)
+        self.assertLess(at, next(i for i, ln in enumerate(lines) if "[Ledger]" in ln))
+
+    def test_back_to_back_machines_have_no_rule_between(self):
         text = (_DIR / "site" / "examples" / "04-orders.sigil").read_text()
         self.assertEqual(self.titles(text), [
-            "orders", "[Checkout] state machine", "{Order} state machine", "orders"])
+            "orders", "[Checkout] state machine", "{Order} state machine"])
+        self.assertEqual(len(self.closings(text)), 1)        # after the last machine
 
     def test_collapsed_machine_has_no_rule(self):
         self.assertEqual(self.titles(self.DOC, depth=0), ["shop"])

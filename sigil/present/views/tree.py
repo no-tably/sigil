@@ -113,8 +113,9 @@ def tree_legend(triggers: bool = True, payloads: bool = False, access: bool = Fa
     colour are drawn neutral. `events`: the `›` emits entry shows only in "land"
     mode — in "nodes" mode an event is a row with lanes in and out. `calls`: the
     call marks the drawing shows (view.drawn_call_marks) — an entry is listed for
-    each of `↺` self-call, `↻` recursion, `⇱` host-provided and `↩` a call's
-    return only when its mark is in the set; so are `≋` a stream, `‹›` a
+    each of `↺` self-call, `↻` recursion, `⇱` host-provided, `↶` a self-edge
+    that is no call (a state's self-transition) and `↩` a call's return only
+    when its mark is in the set; so are `≋` a stream, `‹›` a
     generic role (drawn `[R‹N›]`) and, with access, `ƀ` a borrow narrowed to read;
     so are the outline's `┄ := internals` and the one-of brace `_⎫`
     (outline_marks). `sim`: a last row of the simulation overlay's marks
@@ -155,6 +156,7 @@ def tree_legend(triggers: bool = True, payloads: bool = False, access: bool = Fa
     call = (kit.EDGE_DEFAULT, None, False)
     for mark, word, style in (("↺", "self-call", call), ("↻", "recursion", call),
                               (EXTERNAL_MARK, "host-provided (opaque)", call),
+                              (kit.SELF_LOOP, "to itself", call),
                               ("↩", "returns", kit.PAYLOAD_STYLE)):
         if mark in calls:
             wires += [(mark, style), (f" {word}  ", mid)]
@@ -748,18 +750,13 @@ class _Bracket(NamedTuple):
 
 def _home_sections(g) -> dict:
     """{node id: the index of the `--- section ---` it lives in}: where it is
-    defined (Graph.defs), else where it is first written (slicer.homes, or
-    its first `\-` tree entry when that comes earlier: node_lines reads no
-    tree); -1 before the first section. {} for a document without sections."""
+    defined (Graph.defs), else where it is first written — its declaration,
+    tree entry or first flow (slicer.homes); -1 before the first section. {}
+    for a document without sections."""
     secs = getattr(g, "sections", None) or []
     if not secs:
         return {}
-    homes, defs = slicer.homes(g), getattr(g, "defs", None) or {}
-    for t in getattr(g, "tree", None) or []:
-        line = getattr(t, "line", 0)
-        if line and t.node not in defs and line < homes.get(t.node, line + 1):
-            homes[t.node] = line
-    return {nid: kit.section_of(secs, line) for nid, line in homes.items()}
+    return {nid: kit.section_of(secs, line) for nid, line in slicer.homes(g).items()}
 
 
 def _homed(rows, g) -> list:
@@ -780,12 +777,12 @@ def _homed(rows, g) -> list:
     return [r for k in order for r in units[k]]
 
 
-def _machine_banners(rows, g, secs) -> list:
+def _machine_banners(rows, g) -> list:
     """Pending section banners for each top-level state machine drawn open: a
     `── {Trip} state machine ──` rule above its owner (the graph view's title for
     it), and — when more top-level rows of the same `--- section ---` follow the
-    machine — that section's rule again after it, so they don't read as part of
-    the machine."""
+    machine — a plain untitled rule closing it, so they don't read as part of the
+    machine (the section's own rule is said once, above its first row)."""
     out = []
     home = _home_sections(g)
     top = [i for i, r in enumerate(rows) if isinstance(r, TreeRow) and r.graph is g
@@ -804,11 +801,9 @@ def _machine_banners(rows, g, secs) -> list:
         nxt = top[n + 1] if n + 1 < len(top) else None
         if nxt is None or machine(nxt):         # a machine's own rule follows
             continue
-        here = home.get(r.node.id, -1)
-        after = home.get(rows[nxt].node.id, -1)
-        if after == here:                       # else that section's own rule follows
-            name = kit.section_name(secs[here]) if here >= 0 else ""
-            out.append((nxt, (0, 0), Banner("section", kit.section_rule(name)), None))
+        if home.get(r.node.id, -1) == home.get(rows[nxt].node.id, -1):
+            out.append((nxt, (0, 0), Banner("section", kit.RuleRow(  # else its section's
+                [("─" * 3, kit.SECTION_STYLE)])), None))             # rule follows
     return out
 
 
@@ -838,7 +833,7 @@ def _tree_banners(rows, g):
                         kit.section_name(secs[k]))), None))
                     said.add(k)
                 cur = k
-    pending += _machine_banners(rows, g, secs)
+    pending += _machine_banners(rows, g)
     seen_graphs = {id(r.graph): r.graph for r in rows if isinstance(r, TreeRow)}
     for G in seen_graphs.values():
         blocks = getattr(G, "blocks", None) or []
@@ -1298,7 +1293,8 @@ def _collect_lanes(cv: kit.Canvas, wires, out: _Outline, homes: dict,
     end occurs — in the wire's own unit (homes: owner → its graph) where the
     end is drawn there, so a node drawn in two expansions (a store each one
     borrows) takes each one's lanes on its own row — shortest first; a
-    self-loop that is no call (a state's self-transition) is marked ↺ on its
+    self-loop that is no call (a state's self-transition) is marked ↶
+    (kit.SELF_LOOP) on its
     row instead. A wire from a live node to a slice's stub (`stubs`, not
     drawn) is a boundary lane on the live end's rows only (`bound`: its
     plug's text, `→ [Stub] ⋯` out of a source row, `◀ [Stub] ⋯` into a
@@ -1336,7 +1332,7 @@ def _collect_lanes(cv: kit.Canvas, wires, out: _Outline, homes: dict,
             continue
         if w.src == w.dst and not spath and not dpath:
             for y in sy:
-                cv.put(out.ends[y] + 1, y, "↺", kit.edge_style(w.kind))
+                cv.put(out.ends[y] + 1, y, kit.SELF_LOOP, kit.edge_style(w.kind))
             continue
         ys = sorted(set(sy) | set(dy))
         lanes.append(_Lane(ys[0], ys[-1], w, sy, dy, idents))

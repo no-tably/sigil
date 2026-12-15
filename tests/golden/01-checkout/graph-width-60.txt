@@ -23,6 +23,6 @@ arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error
        / one of  ▼ [A]/ in path  │ from [A]/ out of path
        compact boxes: ~ mutable · * stream · ‹N› role
         · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻
-        recursion  ⇱ host op
+        recursion  ⇱ host op  ↶ to itself
 
 01-checkout.sigil: 9 nodes, 8 edges, 0 units · #!sketch

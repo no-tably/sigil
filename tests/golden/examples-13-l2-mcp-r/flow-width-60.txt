@@ -1,4 +1,10 @@
-         [MCP.r] ▾   [MCP.w] ▾
+── L2 · [MCP.r] ───────────────────────
+
+               [MCP.r] ▾
+
+── L2 · [MCP.w] ───────────────────────
+
+               [MCP.w] ▾
 
 ── [MCP.r] := { … } ───────────────────
 
@@ -15,6 +21,7 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error
        ╰──╯ back to an earlier column
        ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm
        &▶ join: all  &?▶ race  /▶ one of  ↺ self-call
-       ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+       ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not
 
 examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 units

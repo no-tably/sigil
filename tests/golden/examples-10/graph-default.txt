@@ -21,7 +21,7 @@
 arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
        ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
        ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
-       ⇱ host op
+       ⇱ host op  ↶ to itself
 
 examples-10.sigil: 7 nodes, 7 edges, 0 units
 warn:1:SGL002: first content line is not a mode declaration (#!spec / #!sketch / #!craft). Got:

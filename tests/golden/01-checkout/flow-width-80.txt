@@ -18,7 +18,7 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄
        ◀─▶ both ways  ╍╍▶ trigger  ─┬─ one source  ─┴─ one target
        ─│─ crossing  ▶┐ stacked heads  ╰──╯ back to an earlier column
        ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all  &?▶ race
-       /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op
+       /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
        ▾ ▸ expansion below / not  ─┆{…}┆─ payload  ↩ returns  ┆@… ×N┆ modifiers
 
 01-checkout.sigil: 9 nodes, 8 edges, 0 units · #!sketch

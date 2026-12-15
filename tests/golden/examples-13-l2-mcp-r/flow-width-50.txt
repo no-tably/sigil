@@ -1,4 +1,10 @@
-          [MCP.r] ▾   [MCP.w] ▾
+── L2 · [MCP.r] ──────────────────────────
+
+                [MCP.r] ▾
+
+── L2 · [MCP.w] ──────────────────────────
+
+                [MCP.w] ▾
 
 ── [MCP.r] := { … } ──────────────────────
 
@@ -21,7 +27,7 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces
        ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm
        &▶ join: all  &?▶ race  /▶ one of
        ↺ self-call  ↻ recursion  ⇱ host op
-       ▾ ▸ expansion below / not
+       ↶ to itself  ▾ ▸ expansion below / not
        ─┆{…}┆─ payload  ↩ returns
        ┆@… ×N┆ modifiers
 

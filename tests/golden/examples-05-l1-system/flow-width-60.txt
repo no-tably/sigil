@@ -14,7 +14,8 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error
        ╰──╯ back to an earlier column
        ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm
        &▶ join: all  &?▶ race  /▶ one of  ↺ self-call
-       ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+       ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not
 
 examples-05-l1-system.sigil: 4 nodes, 3 edges, 1 unit
   · #!sketch

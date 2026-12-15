@@ -142,7 +142,7 @@ store's races.
   noted — hint: `<stop>` is the operator's outside cause (catalog evidence 481)
 - examples.md · unbounded-loop · info · `loop @while node {`
   noted — hint: the planner loop ends when the planner yields no node (catalog evidence 537)
-- examples.md · unbounded-buffer · warn · `[Planner] => *|visited| : ${state.visited} ++ [${out.node}]`
+- examples.md · unbounded-buffer · warn · `*|visited|`
   accepted — the planner's visited set grows for one run only; `@inv retention(t)` would say so
 - examples.md · unbounded-spawn · warn · `\-*-> [Bullet]`
   accepted — the arena sketch spawns bullets per shot with no ceiling stated

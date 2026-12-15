@@ -17,6 +17,6 @@ arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error
        / one of  ▼ [A]/ in path  │ from [A]/ out of path
        compact boxes: ~ mutable · * stream · ‹N› role
         · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻
-        recursion  ⇱ host op
+        recursion  ⇱ host op  ↶ to itself
 
 examples-10.sigil: 7 nodes, 7 edges, 0 units

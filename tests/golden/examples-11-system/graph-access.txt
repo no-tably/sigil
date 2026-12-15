@@ -1,32 +1,28 @@
-── System ─────────────────────────────────────────
-
-                    ╭────────╮
-                    │ (User) │
-                    ╰────────╯
-                            ✖
-                            ▼
-                     ┌───────┐
-                     │ [API] │
-                     └───────┘
-                         │
-       ┌─────────────────┼──────────────────┐
-       ▼                 ▼                  ▼
-┌─────────────┐   ┌───────────────┐   ┌───────────┐
-│ [Inventory] │   │ <OrderPlaced> │   │ [Payment] │
-└─────────────┘   └───────────────┘   └───────────┘
-                          │
-                          ▼
-                   ┌────────────┐
-                   │ [Shipping] │
-                   └────────────┘
-
-┌───────────┐
+┌───────────┐    ── System ─────────────────────────────────────────
 │ [[Retry]] │
-└───────────┘
+└───────────┘                        ╭────────╮
+                                     │ (User) │
+                                     ╰────────╯
+                                             ✖
+                                             ▼
+                                      ┌───────┐
+                                      │ [API] │
+                                      └───────┘
+                                          │
+                        ┌─────────────────┼──────────────────┐
+                        ▼                 ▼                  ▼
+                 ┌─────────────┐   ┌───────────────┐   ┌───────────┐
+                 │ [Inventory] │   │ <OrderPlaced> │   │ [Payment] │
+                 └─────────────┘   └───────────────┘   └───────────┘
+                                           │
+                                           ▼
+                                    ┌────────────┐
+                                    │ [Shipping] │
+                                    └────────────┘
 
 arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
        ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
        ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
-       ⇱ host op  ┄┄r read  ┄┄w write  ┄┄b borrow  ┄┄ƀ borrow(read)  1w writers
+       ⇱ host op  ↶ to itself  ┄┄r read  ┄┄w write  ┄┄b borrow  ┄┄ƀ borrow(read)  1w writers
 
 examples-11-system.sigil: 7 nodes, 6 edges, 0 units · #!spec

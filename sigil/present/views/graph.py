@@ -147,7 +147,8 @@ def layout(g, expanded: set, collapsed: set, tags: dict | None = None,
     beside an edge's head (its wire key); `styles`: each wire key's stroke style
     (_wire_styles), an edge without one drawn in its arrow's style; `selfs`:
     each node's self-calls (_self_calls) — its box mark and the stubs under it
-    (a self-edge without an entry is marked ↺). `sim` (sim_look): a simulation
+    (a self-edge without an entry — a state's self-transition — is marked
+    kit.SELF_LOOP ↶). `sim` (sim_look): a simulation
     frame over the drawing — boxes styled by status, a state machine's states
     led by their ◉ slot, tokens on the edges' cells (styles then come from it
     too, an edge without one muted). `borders` ({node id: style}): a box's
@@ -238,7 +239,7 @@ def _prepare(g, expanded, collapsed, tags, styles, selfs, sim, compact=False) ->
     for e in g.edges:
         if e.src == e.dst:
             if e.src not in stubs:
-                mark, stubs[e.src] = selfs.get(e.src, _Selfs("↺", []))
+                mark, stubs[e.src] = selfs.get(e.src, _Selfs(kit.SELF_LOOP, []))
                 labels[e.src] = labels[e.src] + " " + mark
                 marked.add(e.src)
             continue
@@ -2526,7 +2527,7 @@ def graph_legend(triggers: bool = True, payloads: bool = False, access: bool = F
     `[A]/` beside its head and a qualified source's `from [A]/` beside its
     tail), the box shapes the tree marks apart (a stream's
     shadow ┒┃┛, or ≋ in a mutable stream's heavy box, a generic role's stack ╖║╜), the call marks (a box's self-call ↺, recursion ↻,
-    host-provided op ⇱), the permission edges,
+    host-provided op ⇱) and a self-edge that is no call (↶), the permission edges,
     payload chips (with a call's `↩` return) and modifier chips when they are
     shown; `compact`: the boxes are compact ones (compact_legend's marks, in
     place of the box shapes)."""
@@ -2559,7 +2560,7 @@ def graph_legend(triggers: bool = True, payloads: bool = False, access: bool = F
                 ("╖║╜", box), (" role  ", mid)]
     op = kit.SYNTAX["operator"]
     row += [("↺", op), (" self-call  ", mid), ("↻", op), (" recursion  ", mid),
-            ("⇱", op), (" host op  ", mid)]
+            ("⇱", op), (" host op  ", mid), (kit.SELF_LOOP, op), (" to itself  ", mid)]
     if access:
         acc = (kit.EDGE_COLOR["access"], None, False)
         row += [("┄┄r", acc), (" read  ", mid), ("┄┄w", acc), (" write  ", mid),

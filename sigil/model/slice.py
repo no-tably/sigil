@@ -120,8 +120,16 @@ def section_ranges(g) -> list:
 
 def homes(g) -> dict:
     """{node id: line}: where each node of g lives — its definition
-    (Graph.defs), else where it is first written (node_lines)."""
+    (Graph.defs), else its first declaration (a statement it heads that draws
+    no flow of it and defines nothing: `~|Focus| @write(…)`, a tree root or
+    `\\-` entry; a `--- L3 ---` definition zoomed into a nested namesake is
+    that one's), else where it is first written (node_lines)."""
     out = node_lines(g)
+    flows = {(e.line, n) for e in g.edges for n in (e.src, e.dst)}
+    defined = {line for cur, _p in _walk(g) for line in (getattr(cur, "defs", None) or {}).values()}
+    for line, nid in reversed(g.heads):        # document order: the first wins
+        if (line, nid) not in flows and line not in defined:
+            out[nid] = line
     out.update(getattr(g, "defs", None) or {})
     return out
 

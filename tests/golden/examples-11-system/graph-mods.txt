@@ -1,3 +1,7 @@
+               ┌─────────────────────────────────────┐
+               │ [[Retry]] @after exp-backoff, cap=… │
+               └─────────────────────────────────────┘
+
 ── System ────────────────────────────────────────────────────────────
 
                      ╭────────╮
@@ -21,13 +25,9 @@
                  │ [Shipping] │               │ [Payment] │
                  └────────────┘               └───────────┘
 
-┌─────────────────────────────────────┐
-│ [[Retry]] @after exp-backoff, cap=… │
-└─────────────────────────────────────┘
-
 arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
        ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
        ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
-       ⇱ host op  ┆@… ×N┆ modifiers
+       ⇱ host op  ↶ to itself  ┆@… ×N┆ modifiers
 
 examples-11-system.sigil: 7 nodes, 6 edges, 0 units · #!spec

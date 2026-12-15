@@ -18,7 +18,7 @@
 arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
        ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
        ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
-       ⇱ host op
+       ⇱ host op  ↶ to itself
 
 examples-05-l1-system.sigil: slice "L2: [Core]" — 1 of 4 nodes, 2 of 3 edges, 2 stubs · #!sketch
 lint: OK

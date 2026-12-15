@@ -123,7 +123,8 @@ b┆[Bullet]/
 flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
        ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
        ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
-       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not
 
 coverage.sigil: 127 nodes, 75 edges, 7 units · #!sketch
 info:83:SGL070: glyph [Tree.walk] appears twice on one flow line. If it plays two roles, consider

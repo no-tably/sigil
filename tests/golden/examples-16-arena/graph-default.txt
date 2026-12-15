@@ -1,3 +1,9 @@
+── arena ─────────────────────────────────────────────────────
+
+            ┌────────┐ ┌──────────┐ ┌────────────┐
+            │ [Ship] │ │ [Bullet] │ │ [Asteroid] │
+            └────────┘ └──────────┘ └────────────┘
+
 ── systems ───────────────────────────────────────────────────
 
      ┌──────────┐   ┌─────────┐   ┌───────────┐   ┌──────────┐
@@ -26,14 +32,10 @@
                │ [Shard] │
                └─────────┘
 
-┌────────┐ ┌──────────┐ ┌────────────┐
-│ [Ship] │ │ [Bullet] │ │ [Asteroid] │
-└────────┘ └──────────┘ └────────────┘
-
 arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
        ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
        ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
-       ⇱ host op
+       ⇱ host op  ↶ to itself
 
 examples-16-arena.sigil: 14 nodes, 9 edges, 0 units · #!sketch
 lint: OK

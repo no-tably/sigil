@@ -1,10 +1,12 @@
-          [MCP.r] ▾   [MCP.w] ▾               ── [MCP.w] := { … } ───
+── L2 · [MCP.r] ──    ── [MCP.r] := { … } ──────────────────────
 
-── [MCP.r] := { … } ──────────────────────    [Surface]   [Validator]
+    [MCP.r] ▾         [Surface]   [Hydrator]   [Materializer] #1
 
-[Surface]   [Hydrator]   [Materializer] #1
+── L2 · [MCP.w] ──    ── [MCP.w] := { … } ──────────────────────
 
-── notes ────────────────────────────────────────────────────────────
+    [MCP.w] ▾                  [Surface]   [Validator]
+
+── notes ───────────────────────────────────────────────────────
 
 #1 @miss → triggers [Renderer]
 
@@ -12,7 +14,7 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄
        ◀─▶ both ways  ╍╍▶ trigger  ─┬─ one source  ─┴─ one target
        ─│─ crossing  ▶┐ stacked heads  ╰──╯ back to an earlier column
        ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all  &?▶ race
-       /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op
+       /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
        ▾ ▸ expansion below / not  ─┆{…}┆─ payload  ↩ returns  ┆@… ×N┆ modifiers
 
 examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 units

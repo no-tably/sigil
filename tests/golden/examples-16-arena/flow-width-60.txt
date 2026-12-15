@@ -1,3 +1,7 @@
+── arena ───────────────────────────────────────────────────
+
+         [Ship]   [Bullet]   [Asteroid]
+
 ── systems ─────────────────────────────────────────────────
 
 {Input} ───▶ [Steering] ──┬─┬─▶ {Transform}
@@ -10,8 +14,6 @@
                  ┏━▶ [Shard]
 ①───▶ [Spawner] ━┛
 
-[Ship]   [Bullet]   [Asteroid]
-
 flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error
        ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
        ╍╍▶ trigger  ─┬─ one source  ─┴─ one target
@@ -19,7 +21,8 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error
        ╰──╯ back to an earlier column
        ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm
        &▶ join: all  &?▶ race  /▶ one of  ↺ self-call
-       ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+       ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not
 
 examples-16-arena.sigil: 14 nodes, 9 edges, 0 units
   · #!sketch

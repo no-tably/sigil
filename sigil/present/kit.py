@@ -1383,6 +1383,10 @@ def section_name(sec) -> str:
     return f"{sec.level} · {sec.title}" if sec.level else sec.title
 
 
+# A self-edge that is no call (a state's self-transition) is marked SELF_LOOP
+# beside its node; ↺ is a self-call's alone.
+SELF_LOOP = "↶"
+
 # A block's glyph before its title; a loop has none (↺ is a self-call's alone).
 BLOCK_GLYPH = {"loop": "", "parallel": "∥", "branch": "◇", "scope": "□", "owns": "□"}
 _BLOCK_WORD = {"loop": "loop", "parallel": "parallel", "branch": "branch on"}

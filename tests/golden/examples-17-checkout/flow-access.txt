@@ -24,7 +24,7 @@
 flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
        ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
        ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
-       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
-       ┄┄r read  ┄┄w write  ┄┄b borrow  ┄┄ƀ borrow(read)  1w writers
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not  ┄┄r read  ┄┄w write  ┄┄b borrow  ┄┄ƀ borrow(read)  1w writers
 
 examples-17-checkout.sigil: 7 nodes, 5 edges, 2 units · #!sketch

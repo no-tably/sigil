@@ -1134,7 +1134,7 @@ class _Ctx:
                 self._selfs[key] = dict(out)
         for st in part.strokes:                 # a self-edge that is no call (a machine's)
             if st.src == st.dst and st.src in part.nodes and st.src not in out:
-                out[st.src] = vgraph._Selfs("↺", [])
+                out[st.src] = vgraph._Selfs(kit.SELF_LOOP, [])
         return {nid: s for nid, s in out.items() if nid in part.nodes}
 
     def label_key(self, nid: str) -> tuple:
@@ -2111,7 +2111,8 @@ def flow_legend(triggers: bool = True, payloads: bool = False, access: bool = Fa
             (" race  ", mid), ("/▶", kit.LABEL_STYLE), (" one of  ", mid)]
     op = kit.SYNTAX["operator"]
     row += [("↺", op), (" self-call  ", mid), ("↻", op), (" recursion  ", mid),
-            ("⇱", op), (" host op  ", mid), ("▾ ▸", mid), (" expansion below / not  ", mid)]
+            ("⇱", op), (" host op  ", mid), (kit.SELF_LOOP, op), (" to itself  ", mid),
+            ("▾ ▸", mid), (" expansion below / not  ", mid)]
     if access:
         acc = (kit.EDGE_COLOR["access"], None, False)
         row += [("┄┄r", acc), (" read  ", mid), ("┄┄w", acc), (" write  ", mid),

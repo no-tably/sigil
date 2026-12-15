@@ -100,7 +100,7 @@ def _legend(o: dict, g, sim: bool, sides: dict | None = None) -> list:
     markers), wrapped."""
     rows = app.legend_rows(g, o["view"], depth=o["depth"], payloads=o["payloads"],
                            events=o["events"], sim=sim, triggers=o["triggers"],
-                           access=o["access"], mods=o["mods"])
+                           access=o["access"], mods=o["mods"], arrows=False)
     width = min(app.LEGEND_WIDTH, o["width"] or app.LEGEND_WIDTH)
     return _packed([ln for r in rows for ln in app.wrap_legend(r, width)],
                    {} if sides is None else sides, "legend")

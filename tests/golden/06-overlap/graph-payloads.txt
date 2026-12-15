@@ -72,6 +72,6 @@
 arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
        ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
        ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
-       ⇱ host op  ╭┄{…}┄╯ payload  ↩ returns
+       ⇱ host op  ↶ to itself  ╭┄{…}┄╯ payload  ↩ returns
 
 06-overlap.sigil: 9 nodes, 14 edges, 0 units · #!sketch

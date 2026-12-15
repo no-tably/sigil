@@ -578,9 +578,11 @@ def walk_breadth(g):
 
 def node_lines(g, notes: bool = True) -> dict:
     """{node id: line}: where each node is first written, as near as the graph
-    tells — the earliest line any edge, note (`notes`: block comments too, the
-    line above), access, join, block or its own `:= { … }` names it on; for a node nothing names (a bare declaration),
-    the earliest line of any node after it (nodes are kept in first-seen order),
+    tells — the earliest line any edge, statement it heads (a declaration such
+    as `~|Focus| @write(…)`, a definition, a tree root or `\\-` entry: Graph.heads),
+    note (`notes`: block comments too, the line above), access,
+    join, block or its own `:= { … }` names it on; for a node nothing names, the
+    earliest line of any node after it (nodes are kept in first-seen order),
     else the previous named node's."""
     seen = {}
 
@@ -591,6 +593,8 @@ def node_lines(g, notes: bool = True) -> dict:
     for e in g.edges:
         at(e.src, e.line)
         at(e.dst, e.line)
+    for line, nid in getattr(g, "heads", []) or []:
+        at(nid, line)
     for n in getattr(g, "notes", []) or []:    # a block comment sits just above
         if notes or getattr(n, "kind", "block") == "inline":
             at(n.node, n.line)

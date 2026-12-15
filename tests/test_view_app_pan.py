@@ -21,6 +21,9 @@ WIDE = """\
 [Source] -> [Middle] : summarise(eta, theta, iota) => {Summary}
 """                                            # payload chips make it wide
 SMALL = "[Alpha] -> [Beta]\n"
+# A narrow first section centred within a wide second one: column 0 is blank.
+ENTRY = ("--- A ---\n[Entry] -> [Next]\n--- B ---\n"
+         + "".join(f"[Hub] -> [Wide{i}]\n" for i in range(12)))
 
 
 def plain(rows):
@@ -332,12 +335,17 @@ class TestDefaultLayout(_Doc):
             self.assertEqual(drawn[0].strip(), plain(body)[0].strip(), layout)
 
     def test_a_resize_re_homes_unless_panned(self):
-        st = self.state(TALL, view="tree")
-        st.frame(200, 120)
-        st.frame(90, 30)
-        fresh = self.state(TALL, view="tree")
-        fresh.frame(90, 30)
-        self.assertEqual((st.sx, st.sy), (fresh.sx, fresh.sy))
+        # An hc view's first attach: drawn headless at 200x120 (it wraps, at
+        # column 0), then at the reader's size (it pans, opening on the entry).
+        for layout in ("auto", "pan"):
+            st = self.state(ENTRY, layout=layout)
+            st.frame(200, 120)
+            self.assertEqual(st.sx, 0, layout)
+            st.frame(40, 20)
+            fresh = self.state(ENTRY, layout=layout)
+            fresh.frame(40, 20)
+            self.assertGreater(fresh.sx, 0, layout)              # a home that moved
+            self.assertEqual((st.sx, st.sy), (fresh.sx, fresh.sy), layout)
         st = self.state(TALL, view="tree", layout="pan")
         st.frame(60, 20)
         for _ in range(20):
@@ -365,21 +373,39 @@ class TestDefaultLayout(_Doc):
         self.assertGreater(st.sy, 0)                   # panned: kept
 
     def test_pan_opens_on_the_entry(self):
-        # A narrow first section centred within a wide second one: column 0 is blank.
-        text = ("--- A ---\n[Entry] -> [Next]\n--- B ---\n"
-                + "".join(f"[Hub] -> [Wide{i}]\n" for i in range(12)))
-        st = self.state(text, layout="pan")
+        st = self.state(ENTRY, layout="pan")
         frame = plain(st.frame(40, 20))
         self.assertTrue(any("[Entry]" in ln for ln in frame[1:1 + st._vh]))
         self.assertGreater(st.sx, 0)
+        self.assertTrue(frame[1].startswith("── A ──"), frame[1])   # its section's title
+
+    def test_a_panned_rule_keeps_its_title_at_the_left_edge(self):
+        rule = kit.RuleRow([("── ", None), ("Title", None), (" " + "─" * 91, None)])   # 100 wide
+        body = [rule, [("x" * 100, None)]]
+        self.assertEqual(plain(view.viewport(body, 0, 0, 20, 1)), ["── Title ───────────"])
+        self.assertEqual(plain(view.viewport(body, 50, 0, 20, 2)),
+                         ["── Title ───────────", "x" * 20])
+        self.assertEqual(plain(view.viewport(body, 90, 0, 20, 1)), ["── Title ─"])  # its end
+        self.assertEqual(plain(view.viewport(body, -3, 0, 20, 1)), ["   ── Title ────────"])
+
+    def test_question_mark_says_what_it_leaves_out(self):
+        st = self.state(WIDE)
+        st.key("?")
+        frame = plain(st.frame(60, 20))
+        self.assertLessEqual(20 - st._vh, max(3, 20 // 3))
+        self.assertTrue(any(ln.startswith("keys   ") for ln in frame))
+        self.assertTrue(any(ln.startswith("arrows ") or ln.startswith("… ")
+                            and " more (" in ln for ln in frame), frame[-6:])
+        st.frame(200, 120)                              # room for all of it: no marker
+        frame = plain(st.frame(200, 120))
+        self.assertTrue(any(ln.startswith("arrows ") for ln in frame))
+        self.assertFalse(any(ln.startswith("… ") for ln in frame))
 
 
 class TestHostLayout(_Doc):
     def test_frames_draw_says_home_x_and_picks_as_the_live_view(self):
         from sigil.present import frames
-        text = ("--- A ---\n[Entry] -> [Next]\n--- B ---\n"
-                + "".join(f"[Hub] -> [Wide{i}]\n" for i in range(12)))
-        self.path.write_text(text)
+        self.path.write_text(ENTRY)
         for v in ("graph", "flow", "tree"):
             for cols, rows in ((40, 20), (80, 24), (200, 60)):
                 st = view.ViewState(self.path, view=v, do_lint=False)

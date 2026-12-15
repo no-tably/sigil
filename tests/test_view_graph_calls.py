@@ -128,10 +128,11 @@ class SelfCalls(unittest.TestCase):
         out = plain(compose("[C] -> throttle(${host}) @deadline(2s)\n", mods=True))
         self.assertIn("┆ ↺ throttle(${host}) ┆ @deadline 2s ┆", out)
 
-    def test_a_state_self_transition_keeps_the_plain_mark(self):
+    def test_a_state_self_transition_has_its_own_mark(self):
         doc = "state {Order} {\n  Open -<Touch>-> Open\n  Open -<Close>-> Closed\n}\n"
         out = plain(compose(doc, depth=2))
-        self.assertIn("↺", out)
+        self.assertIn("Open " + kit.SELF_LOOP, out)
+        self.assertNotIn("↺", out)                     # a self-call's alone
         self.assertNotIn("└─●", out)
 
     def test_a_stub_never_runs_into_its_neighbour(self):

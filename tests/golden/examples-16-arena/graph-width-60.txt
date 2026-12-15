@@ -1,3 +1,7 @@
+── arena ────────────────────────────────────────────
+
+            [Ship]   [Bullet]   [Asteroid]
+
 ── systems ──────────────────────────────────────────
 
       {Damage}     {Input}     [Physics]     [Homing]
@@ -16,8 +20,6 @@
                   ▼
                [Shard]
 
- [Ship]   [Bullet]   [Asteroid]
-
 arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error
        ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
        ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame
@@ -25,7 +27,7 @@ arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error
        / one of  ▼ [A]/ in path  │ from [A]/ out of path
        compact boxes: ~ mutable · * stream · ‹N› role
         · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻
-        recursion  ⇱ host op
+        recursion  ⇱ host op  ↶ to itself
 
 examples-16-arena.sigil: 14 nodes, 9 edges, 0 units
   · #!sketch

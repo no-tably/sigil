@@ -1,6 +1,14 @@
-          ┌───────────┐ ┌───────────┐
-          │ [MCP.r] ▾ │ │ [MCP.w] ▾ │
-          └───────────┘ └───────────┘
+── L2 · [MCP.r] ───────────────────────────────
+
+                 ┌───────────┐
+                 │ [MCP.r] ▾ │
+                 └───────────┘
+
+── L2 · [MCP.w] ───────────────────────────────
+
+                 ┌───────────┐
+                 │ [MCP.w] ▾ │
+                 └───────────┘
 
 ── [MCP.r] := { … } ───────────────────────────
 
@@ -20,6 +28,6 @@ arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error
        ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race
        / one of  ▼ [A]/ in path  │ from [A]/ out of path
        ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
-       ⇱ host op
+       ⇱ host op  ↶ to itself
 
 examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 units

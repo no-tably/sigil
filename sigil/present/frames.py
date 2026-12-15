@@ -38,10 +38,11 @@ whole design's; a spec that names nothing: {"error": "focus: …"}); a row is
 [[text, style id], …]. A run is drawn a window at a time, every frame of it:
 frames --from … --from + --count - 1 (default 0 and WINDOW; --from last: the
 window that ends at the run's last frame), so the host asks for the next window
-as it plays on. The legend is the view's, as the live view's ? shows it
-(app.legend_rows: the graph's arrows, the tree's key, the flow view's wires or
-the run view's markers), then a run's marks (the run view: its path's only;
-without --scenario it draws the happy run). A document or view that cannot be drawn: {"error"}.
+as it plays on. The legend is the view's for a pane (app.legend_rows with no
+arrows: a graph's compact boxes' marks when they are drawn, else none — the
+live view's default footer shows no arrows either; the tree's key, the flow
+view's wires or the run view's markers), then a run's marks (the run view: its
+path's only; without --scenario it draws the happy run). A document or view that cannot be drawn: {"error"}.
 
 With any cluster longer than one code point drawn, also "clusters": {field:
 side tables} for the fields "frames" (a list per frame), "path" (a list per
@@ -403,7 +404,7 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
     out["home_x"] = app.home_x(rows, width, height or len(rows)) if width else 0
     cols = min(app.LEGEND_WIDTH, width or app.LEGEND_WIDTH)
     legend = app.legend_rows(vg, view_name, depth=depth, payloads=payloads, events=events,
-                             sim=bool(scenario), drawn=rows)
+                             sim=bool(scenario), drawn=rows, arrows=False)
     tables = []
     out["legend"] = packed([ln for r in legend for ln in app.wrap_legend(r, cols)], styles,
                            tables)

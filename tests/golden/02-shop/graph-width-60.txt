@@ -65,6 +65,6 @@ arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error
        ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race
        / one of  ▼ [A]/ in path  │ from [A]/ out of path
        ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
-       ⇱ host op
+       ⇱ host op  ↶ to itself
 
 02-shop.sigil: 7 nodes, 6 edges, 2 units · #!sketch

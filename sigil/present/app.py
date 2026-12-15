@@ -447,7 +447,8 @@ KEY_LEGEND = (("views", "view"), ("t", "next"), ("x", "sim"), ("c", "checks"),
 def drawn_call_marks(graph, depth: int, payloads: bool) -> frozenset:
     """The call marks the drawing of `graph` to `depth` shows — the tree legend
     lists only these: each call wire's mark (scene.call_mark: `↻`, `⇱`, `↺`),
-    `⇱` for an external op's far node, and `↩` when a call returns something and
+    `⇱` for an external op's far node, `↶` (kit.SELF_LOOP) for a self-edge that
+    is no call (a state's self-transition), and `↩` when a call returns something and
     payloads are on; with them the glyph marks a node of it carries (`≋` a
     stream, `‹›` a generic role) and `ƀ` when a `@borrow(read)` is declared
     (listed only with the access entries), and the outline's structure marks
@@ -460,6 +461,8 @@ def drawn_call_marks(graph, depth: int, payloads: bool) -> frozenset:
     marks = {scene.call_mark(c) for c in calls}
     if any(n.external for n in scn.nodes.values()):
         marks.add("⇱")
+    if any(w.src == w.dst and w.call is None for w in scn.wires):
+        marks.add(kit.SELF_LOOP)
     if any(sn.node.is_stream for sn in scn.nodes.values()):
         marks.add(kit.STREAM_MARK)
     if any(getattr(sn.node, "is_role", False) for sn in scn.nodes.values()):
@@ -475,14 +478,17 @@ def drawn_call_marks(graph, depth: int, payloads: bool) -> frozenset:
 def legend_rows(g, view: str, *, depth: int, payloads: bool, events: str,
                 triggers: bool = True, access: bool = False, mods: bool = False,
                 drawn=None, sim: bool = False, checks: bool = False,
-                calls: frozenset | None = None) -> list:
-    """The legend rows (unwrapped) under a drawing of `g` in `view`, the same
-    live, --once and in the hosts (sigil frames draw): the view's own — the
-    graph's arrows (its compact boxes' marks when `drawn`, the drawing's rows,
-    has them), the tree's key (the wires mode `drawn` was drawn in, the call
-    marks it shows: `calls`, else drawn_call_marks), the flow view's wires, the
-    run view's markers — then (`sim`) a run's marks, the run view its path's
-    only, and (`checks`) the checks overlay's."""
+                calls: frozenset | None = None, arrows: bool = True) -> list:
+    """The legend rows (unwrapped) under a drawing of `g` in `view` — live (`?`),
+    --once and in the hosts (sigil frames draw, the playground): the view's
+    own — the graph's arrows (its compact boxes' marks when `drawn`, the
+    drawing's rows, has them), the tree's key (the wires mode `drawn` was
+    drawn in, the call marks it shows: `calls`, else drawn_call_marks), the
+    flow view's wires, the run view's markers — then (`sim`) a run's marks, the
+    run view its path's only, and (`checks`) the checks overlay's. `arrows`:
+    the graph's arrows rows; a host's pane (False) keeps only its compact
+    boxes' marks, as the live view's default footer shows no arrows, so the
+    pane's rows go to the drawing."""
     if view == "tree":
         legend = vtree.tree_legend(
             triggers, payloads, access, mods, events,
@@ -492,9 +498,11 @@ def legend_rows(g, view: str, *, depth: int, payloads: bool, events: str,
         legend = [vflow.flow_legend(triggers, payloads, access, mods, events)]
     elif view == "run":
         legend = [vrun.run_legend()]
-    else:
+    elif arrows:
         legend = [vgraph.graph_legend(triggers, payloads, access, mods, events,
                                       compact=vgraph.compact_drawn(drawn))]
+    else:
+        legend = [vgraph.compact_legend()] if vgraph.compact_drawn(drawn) else []
     if sim:
         legend += [path_legend()] if view == "run" else [sim_legend(view == "tree"),
                                                          path_legend()]
@@ -2571,7 +2579,7 @@ class ViewState:
             claims.append((5, lambda n: self.checks.panel(cols, min(n, CHECK_ROWS),
                                                           sl=self.slice) if n else []))
         if self.show_keys:
-            claims.append((1, lambda n: self._keys_rows(cols)[:n]))
+            claims.append((1, lambda n: self._keys_rows(cols, n)))
         placed = [(0, [self._legend_rule(cols)]), (0, [self._hint_row()])]
         left = room - FOOTER_ROWS
         for at, rows_of in claims:
@@ -2598,9 +2606,12 @@ class ViewState:
                     (count, (colour, None, bool(n_err)))]
         return row
 
-    def _keys_rows(self, cols: int) -> list:
-        """The `?` rows: the keys (and the sim keys), then the view's legend
-        (legend_rows), each wrapped to `cols`."""
+    def _keys_rows(self, cols: int, most: int) -> list:
+        """The `?` rows in at most `most`: the keys (and the sim keys), then the
+        view's legend (legend_rows), each wrapped to `cols`; when they don't
+        all fit, the last says `… N more` and where to see them."""
+        if most <= 0:
+            return []
         legend = legend_rows(self.view_graph, self.view, depth=self.drawn_depth,
                              payloads=self.payloads, events=self.events_mode,
                              triggers=self.show_triggers, access=self.show_access,
@@ -2609,7 +2620,11 @@ class ViewState:
                              calls=self._call_marks() if self.view == "tree" else None)
         keys = [keys_legend(self)] + ([sim_keys_legend(self.player, self.follow)]
                                       if self.sim_on else [])
-        return [ln for r in keys + legend for ln in wrap_legend(r, cols)]
+        rows = [ln for r in keys + legend for ln in wrap_legend(r, cols)]
+        if len(rows) <= most:
+            return rows
+        more = f"… {len(rows) - most + 1} more (a taller pane; the legend: sigil view --once)"
+        return rows[:most - 1] + [[(more, (kit.GREY["mid"], None, False))]]
 
     def _lint_rows(self, cols: int, most: int) -> list:
         """Lint in at most `most` rows: collapsed (the count is the hint
@@ -2835,11 +2850,20 @@ def follow_origin(origin: int, lo: int, size: int, view: int,
 
 def viewport(body, ox: int, oy: int, cols: int, vh: int):
     """`vh` rows of `body` seen through a cols-wide window whose top-left is drawing
-    cell (ox, oy); a negative origin leaves blank lead-in."""
+    cell (ox, oy); a negative origin leaves blank lead-in. A title rule
+    (kit.RuleRow) panned past its start is drawn from the window's left edge,
+    so its title stays readable (its rule still ends where the drawing does)."""
     pad = max(-ox, 0)
     out = []
     for y in range(oy, oy + vh):
-        row = kit.clip(body[y], max(ox, 0), cols - pad) if 0 <= y < len(body) else []
+        row = body[y] if 0 <= y < len(body) else []
+        if isinstance(row, kit.RuleRow) and ox > 0:     # its title at the left edge
+            seen = kit.row_len(row) - ox
+            title, (text, style) = row[:-1], row[-1]
+            row = kit.clip(title + [(text[:1] + "─" * max(seen - kit.row_len(title), 0),
+                                     style)], 0, min(seen, cols))
+        else:
+            row = kit.clip(row, max(ox, 0), cols - pad)
         out.append(([(" " * pad, None)] if pad and row else []) + row)
     return out
 

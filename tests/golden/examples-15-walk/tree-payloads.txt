@@ -1,7 +1,7 @@
    ── walk ────────────────────────────────────────────────────────
-┌─ loop @while node
-├─ ~|node| ◀━━━━━━━━━━━━━━━━┓┄┆ ${out.node} ┆
+┌─ ~|node| ◀━━━━━━━━━━━━━━━━┓┄┆ ${out.node} ┆
 ├─ *|visited| ≋ ◀━━━━━━━━━┓┄┃┄┆ ${state.visited} ++ [${out.node}] ┆
+├─ loop @while node       ┃ ┃
 ├─ [Walker] ──────────●   ┃ ┃
 └─ [Planner] ◀────────┴━━━◆━◆┄┆ next({Node}) ┆
    [Fetcher] ───────────●

@@ -1,10 +1,14 @@
- [MCP.r] ▾   [MCP.w] ▾    ── [MCP.r] := { … } ────────────────────    ── [MCP.w] := { … } ────
+── L2 · [MCP.r] ──    ── [MCP.r] := { … } ────────────────────
 
-                           [Surface]   [Hydrator]   [Materializer]     [Surface]   [Validator]
+     [MCP.r] ▾         [Surface]   [Hydrator]   [Materializer]
+
+── L2 · [MCP.w] ──    ── [MCP.w] := { … } ────────────────────
+
+     [MCP.w] ▾                 [Surface]   [Validator]
 
 arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
        ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
        ▼ [A]/ in path  │ from [A]/ out of path  compact boxes: ~ mutable · * stream · ‹N› role
-        · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻ recursion  ⇱ host op
+        · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
 
 examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 units
