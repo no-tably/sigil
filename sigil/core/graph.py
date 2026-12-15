@@ -353,6 +353,9 @@ class Note:
     # on its line. The header places no node of its own, so a first arm's or
     # member's glyph would be the wrong home.
     block: Optional[int] = None
+    # The `see: PATH[#anchor]` links its comment lines make (one per comment line
+    # that starts with `see:`, sigil.core.comments.see_link), as written.
+    links: tuple = ()
 
 
 @dataclass
@@ -674,8 +677,10 @@ def range_members(g, home: dict, lo: int, hi: int) -> set:
 def section_size(g, lo: int, hi: int) -> int:
     """The nodes homed in a section's lines [lo, hi), at every level (a unit
     defined there brings its own): what `view --slices` shows and lint's SGL196
-    finds 0 of."""
-    return sum(len(range_members(cur, homes(cur), lo, hi)) for cur, _o, _l in walk_depth(g))
+    finds 0 of). A node written at two levels (at the top and inside a unit
+    defined there) counts once."""
+    return len(set().union(*(range_members(cur, homes(cur), lo, hi)
+                             for cur, _o, _l in walk_depth(g))))
 
 
 def section_of(secs, line) -> int:

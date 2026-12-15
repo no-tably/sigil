@@ -42,7 +42,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import NamedTuple, Optional
 
-from sigil.core.graph import (  # noqa: F401  (section_ranges, homes, END: slice.<name> too)
+from sigil.core.graph import (
     END, homes, kind_spec, node_label, range_members, section_ranges, section_size)
 
 STUB = "slice_stub"                 # Node.attrs key: a node at the slice's boundary

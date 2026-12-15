@@ -1786,7 +1786,7 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
     out += info_lines(head + (f" · {mode}" if mode else ""), legend_w)
     status = 0
     if do_lint:
-        diags = kit.run_lint(text, dialect)
+        diags = kit.run_lint(text, dialect, path.parent)
         if diags and sl is not None:
             inside, outside = split_diags(diags, sl)
             out.append(f"lint: {lint_count(diags)} ({len(inside)} in slice)")
@@ -2048,7 +2048,7 @@ class ViewState:
             self.memo = kit.FrameMemo()    # what the last document's frames kept goes
         except Exception as exc:       # keep the last good graph on screen
             self.error = f"parse failed: {type(exc).__name__}: {exc}"
-        self.diags = kit.run_lint(text, self.dialect)
+        self.diags = kit.run_lint(text, self.dialect, self.path.parent)
         if self.error is None:
             self._resolve_focus()
         self.checks = None             # re-checked when next shown

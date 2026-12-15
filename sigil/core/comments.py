@@ -13,9 +13,10 @@
                     never a note
     prose           prose_lines(walk): the lines that hold only a comment
                     (Graph.prose; slices and lint's SGL196 count them)
-    links           see_link(text), see_links(texts): `# see: PATH[#anchor]`,
-                    normative detail kept outside the design (lint's SGL199
-                    checks PATH; the export lists them under "See")
+    links           see_link(text), link_text(text): `# see: PATH[#anchor]`,
+                    normative detail kept outside the design (the parser keeps
+                    them as Note.links; lint's SGL199 checks PATH; the export
+                    lists them under "See")
 
 Pure functions; no I/O.
 """
@@ -219,12 +220,11 @@ def see_link(text: str) -> Optional[tuple]:
     return (m.group("path"), m.group("anchor") or "") if m else None
 
 
-def see_links(texts) -> list:
-    """Every `see: PATH[#anchor]` written in `texts` (notes, a description:
-    comments joined), as written (`docs/x.md#limits`), in order, once each."""
-    found = (m.group(0).strip()[4:].strip().rstrip(".,;:)")
-             for t in texts for m in _SEE_RE.finditer(t))
-    return list(dict.fromkeys(found))
+def link_text(text: str) -> Optional[str]:
+    """A comment's `see:` link as written (`docs/x.md#limits`) when it is one
+    (see_link); else None."""
+    link = see_link(text)
+    return None if link is None else link[0] + (f"#{link[1]}" if link[1] else "")
 
 
 def is_ack_line(text: str) -> bool:

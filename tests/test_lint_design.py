@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from sigil.analyse import lint  # noqa: E402
-from sigil.core.comments import see_link, see_links  # noqa: E402
+from sigil.core.comments import see_link  # noqa: E402
 from sigil.core.parse import parse_document  # noqa: E402
 from sigil.model import slice as sl  # noqa: E402
 
@@ -121,6 +121,20 @@ class DeadEndRoutes(unittest.TestCase):
         self.assertEqual(found("#!craft\n" + self.TEXT, "SGL198"), [("info", 2)])
         self.assertEqual(found("#!sketch\n" + self.TEXT, "SGL198"), [("info", 2)])
 
+    def test_a_composition_subtree_or_a_machine_is_no_dead_end(self):
+        bare = "#!spec\n[A] -> [B] !> [Handler]\n[Handler]\n"
+        self.assertEqual(found(bare, "SGL198"), [("warn", 2)])
+        self.assertEqual(found(bare + "  \\-> [Part]\n", "SGL198"), [])
+        self.assertEqual(found("#!spec\n[A] -> [B] !> [M]\nstate [M] {\n"
+                               "  Idle -<Go>-> Busy\n}\n", "SGL198"), [])
+
+    def test_an_implied_edge_is_no_flow_out(self):
+        # `=> <Done>` makes [H] emit <Done>: implied, so [H] still drops the error
+        text = "#!spec\n[A] -> [B] !> [H]\n[A] -> [H] : f() => <Done>\n"
+        self.assertTrue(any(e.src == "H_service" and e.implied
+                            for e in parse_document(text).edges))
+        self.assertEqual(found(text, "SGL198"), [("warn", 2)])
+
 
 class SeeLinks(unittest.TestCase):
     """D4: SGL199, and `# see:` in the export."""
@@ -129,8 +143,23 @@ class SeeLinks(unittest.TestCase):
         self.assertEqual(see_link("see: docs/x.md#limits"), ("docs/x.md", "limits"))
         self.assertEqual(see_link("see: a.md."), ("a.md", ""))
         self.assertIsNone(see_link("we see: nothing"))
-        self.assertEqual(see_links(["Prose. see: a.md#b", "see: c.md, then"]),
-                         ["a.md#b", "c.md"])
+
+    def test_a_note_keeps_the_links_of_its_comment_lines(self):
+        g = parse_document("#!spec\n# The API.\n# see: a.md#b\n# Callers see: nothing much.\n"
+                           "[Api] -> [Db]  # see: c.md, then\n")
+        self.assertEqual([n.links for n in g.notes], [("a.md#b",), ("c.md",)])
+
+    def test_prose_that_says_see_is_no_link_in_the_export(self):
+        # one reader: lint never checks `nothing`, so the export lists no link
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = Path(tmp) / "a.sigil"
+            spec.write_text("#!spec\n# Callers see: nothing much here.\n[C] -> [D]\n")
+            self.assertEqual(found(spec.read_text(), "SGL199", base=Path(tmp)), [])
+            out = Path(tmp) / "out"
+            p = subprocess.run([sys.executable, str(SIGIL), "export", str(spec), "--out",
+                                str(out)], capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertNotIn("## See", (out / "a" / "c.md").read_text())
 
     def test_a_missing_path_warns_only_with_a_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -159,6 +188,15 @@ class SeeLinks(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stderr)
             md = (out / "a" / "api.md").read_text()
             self.assertIn("## See\n\n- limits.md#rate\n", md)
+
+    def test_the_view_lints_beside_the_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = Path(tmp) / "a.sigil"
+            spec.write_text("#!spec\n# see: gone.md\n[A] -> [B]\n")
+            p = subprocess.run([sys.executable, str(SIGIL), "view", str(spec), "--once",
+                                "--tree"], capture_output=True, text=True)
+            self.assertIn("SGL199", p.stdout)
+            self.assertNotIn("lint: OK", p.stdout)
 
 
 class LimitDefault(unittest.TestCase):
@@ -238,6 +276,11 @@ class Slices(unittest.TestCase):
         s = sl.resolve(g, "L3")
         self.assertEqual((s.root, s.name), (("Core_service",), "L3: Api"))
         self.assertIn("H_service", sl.sliced(g, s).expansions["Api_service"].nodes)
+
+    def test_a_node_written_at_two_levels_counts_once(self):
+        g = parse_document("--- One ---\n[A] -> [U]\n[U] := { [A] -> [X]  [X] -> [Y] }\n")
+        sec = next(c for c in sl.candidates(g) if c.kind == "section")
+        self.assertEqual(sec.size, 4)                 # A, U, X, Y
 
     def test_slices_json_and_text(self):
         with tempfile.TemporaryDirectory() as tmp:

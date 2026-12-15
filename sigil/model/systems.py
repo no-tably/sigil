@@ -118,6 +118,8 @@ COMPONENTS
                 one, or under it): that one describes those flows (Flow.note);
                 for data, then the comments on its shape's fields (field_comments:
                 "`note?`: one line"), so they move its body hash, not its interface
+  see           the `# see: PATH[#anchor]` links those comments make (Note.links),
+                as written, in line order, once each
   interface     every flow in or out of it (Flow; a flow on from a `?>` guard's
                 data subject is the guard's caller's, guard_callers), with the peer, arrow, mode
                 (sync, async, return, failure, optional), payload, op, return,
@@ -244,6 +246,7 @@ class Component:
     systems: tuple                      # every candidate system, first seen first
                                         # (picks the home; also_in lists them sorted)
     description: tuple
+    see: tuple                          # `# see:` links of its description's notes
     flows: tuple                        # Flows touching it
     modifiers: tuple                    # (name, arg), sorted
     access: tuple                       # (mode, store glyph), sorted
@@ -1032,6 +1035,7 @@ def make_component(nid: str, insts: list, lines: tuple, facts: Facts) -> Compone
         systems=tuple(lay.candidates.get(nid, (lay.top,))),
         description=description(found, nid, facts.flow_lines)
         + tuple(facts.field_notes.get(nid, ())),
+        see=_dedup(ln for n in own_notes(found, nid, facts.flow_lines) for ln in n.links),
         flows=tuple(own),
         modifiers=tuple(sorted({norm_mod(m) for i in insts for m in i.mods},
                                key=_mod_key)),
@@ -1063,15 +1067,19 @@ def merged_attrs(insts: list) -> dict:
     return out
 
 
-def description(found: Index, nid: str, flow_lines: frozenset = frozenset()) -> tuple:
-    """The texts of the notes about a node (`found`: the document's Index), in
-    line order (an acknowledgement is never a note); `flow_lines`: the lines whose trailing
+def own_notes(found: Index, nid: str, flow_lines: frozenset = frozenset()) -> list:
+    """The notes about a node (`found`: the document's Index), in line order (an
+    acknowledgement is never a note); `flow_lines`: the lines whose trailing
     comment describes the flows they drew (flow_note_lines), so not the line's
     first node."""
-    notes = sorted((n for n in found.notes.get(nid, ())
-                    if not (n.kind == "inline" and n.edges and n.line in flow_lines)),
-                   key=lambda n: n.line)
-    return _dedup(ws(n.text) for n in notes)
+    return sorted((n for n in found.notes.get(nid, ())
+                   if not (n.kind == "inline" and n.edges and n.line in flow_lines)),
+                  key=lambda n: n.line)
+
+
+def description(found: Index, nid: str, flow_lines: frozenset = frozenset()) -> tuple:
+    """The texts of a node's own notes (own_notes), once each."""
+    return _dedup(ws(n.text) for n in own_notes(found, nid, flow_lines))
 
 
 def field_comments(graph, reading) -> dict:
