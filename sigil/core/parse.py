@@ -770,7 +770,10 @@ class _Builder:
             # Zoom: an expansion written in `--- Lk ---` (k >= 3) details a node of
             # the level k-1 expansions — `--- L3: [Handler] ---` nests under the
             # `[Handler]` inside `[Core] := { … }` (L2), not a top-level namesake.
-            if level >= 3:
+            # A data shape (`{D} := { fields }`) details no component: it stays
+            # where it is written (a `--- Shapes ---` section after `--- L4 ---`
+            # declares shared types, not Dispatcher's), so no unit owns it by zoom.
+            if level >= 3 and i not in self.pending_shapes:
                 for cand in by_level.get(level - 1, []):
                     for g2, _o, _l in walk_depth(cand):
                         tid = _find_node(g2, name, kind)
