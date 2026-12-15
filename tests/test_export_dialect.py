@@ -244,9 +244,12 @@ class Name(Tmp):
 class Delta(Tmp):
     def test_a_renamed_top_is_the_same_system(self):
         self.export(out="o")
-        # a renamed spec file takes --replace (one folder holds one spec's export)
-        for flags, stem in ((("--name", "store"), "shop"), (("--replace",), "renamed")):
+        # a renamed spec file takes --renamed-from (one folder holds one spec's export)
+        for flags, stem in ((("--name", "store"), "shop"),
+                            (("--renamed-from", "shop.sigil"), "renamed")):
             with self.subTest(flags=flags, stem=stem):
+                if stem == "renamed":
+                    (self.tmp / "shop.sigil").unlink()
                 d = read_json(self.export(*flags, stem=stem, out="o") / "delta.json")
                 self.assertEqual(d["renamed"]["to"], "store" if stem == "shop" else stem)
                 self.assertEqual(d["added"] + d["removed"] + d["rebuild"] + d["recheck"], [])

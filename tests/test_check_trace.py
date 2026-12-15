@@ -604,7 +604,7 @@ class Exploration(unittest.TestCase):
     def test_the_budget_counts_what_it_left_out(self):
         rep = ck.check(fixture("trace-206-k2.sigil"), k=2, budget=1, registry=REGISTRY)
         (f,) = cause_of(rep, "exploration budget")
-        self.assertIn("left 1 combination of up to 2 deviations unrun", f.hit.statement)
+        self.assertIn("left at least 1 combination of up to 2 deviations unrun", f.hit.statement)
         self.assertIn("budget=1 runs, k=2", f.hit.statement)
         self.assertEqual(rep.limits["budget"], 1)
 
@@ -771,7 +771,8 @@ class Exploration(unittest.TestCase):
         self.assertIn(f"left {cut.overlaps_left_out} overlap runs (an entry started while an "
                       f"earlier one runs; their frames reached the work cap: {cut.work} of "
                       f"{ct.BUDGET}) unrun", f.hit.statement)
-        self.assertIn("--budget N; above 256 it raises the work cap", f.hit.fix)
+        self.assertIn("no budget is known to run it all (the overlap runs stopped at "
+                      "the work cap (1 frames a run", f.hit.fix)
         self.assertIn("--overlaps listed", f.hit.fix)
 
     def test_the_overlap_runs_follow_the_deviation_runs(self):

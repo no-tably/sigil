@@ -22,9 +22,12 @@ Options:
     --k N        failure combinations explored per scenario (default: 1, spec 2)
     --budget N   runs one exploration may make: deviation combinations, then
                  (in spec) the state starts `Owner=State`, then overlap runs
-                 (default: rules.trace.BUDGET); the overlap runs also stop
-                 once their frames reach rules.trace.work_cap
-                 (WORK_PER_RUN frames per run of the budget, at least BUDGET's)
+                 (the `budget` limit: default sim.Limits().budget, or the
+                 document's `#% budget=N`; the flag wins, as --limit budget=N
+                 would); the overlap runs also stop once their frames reach
+                 rules.trace.work_cap (WORK_PER_RUN frames per run of the
+                 budget, at least BUDGET's). What it leaves unrun is an
+                 SGC090 hint: it never blocks a spec or the export gate
     --overlaps off|listed|all|N  overlap runs (a later entry started while an
                  earlier one's episode runs) to make: none; the listed starts
                  (sim.overlaps), alone and with each deviation; those, then every
@@ -36,7 +39,7 @@ Options:
                  `#%` line) and the defaults: a flag wins, raised or lowered;
                  repeatable
     --json       one JSON object: mode, k, limits (as the runs had them, the
-                 defaults grown to the document; with budget), limit_sources
+                 defaults grown to the document; budget among them), limit_sources
                  (each limit's source: default, scaled, document or flag), findings,
                  acknowledged; kind (a `#%` line); state_starts (in spec, when
                  the document has any: the `Owner=State` runs made, by name, and
@@ -408,14 +411,15 @@ class Doc:
     simulator's canonical scene and program), and `doc.access_mode(w)` (with
     `doc.declared_access` and `doc.writers`, memoised), which
     reads the dialect's extra read verbs (catalog §1 CG6). `doc.inv_heads` is the recognised
-    `@inv` heads: the core's INV_HEADS and the dialect's rule pack's. `doc.budget` and `doc.limits`
-    bound the simulator's exploration; they are reported in `--json` (catalog §1.3)."""
+    `@inv` heads: the core's INV_HEADS and the dialect's rule pack's. `doc.limits` (with
+    `doc.budget`, its `budget`) bound the simulator's exploration; they are reported in
+    `--json` (catalog §1.3)."""
 
     def __init__(self, text: str, mode: str, k: int, known: frozenset, dialect=None,
                  read_verbs: tuple = (), policy_words: tuple = (),
                  inv_heads: frozenset = frozenset(),
-                 budget: Optional[int] = None, limits=None,
-                 rule_ids: Optional[dict] = None, overlaps=None, walk=None, graph=None):
+                 limits=None, rule_ids: Optional[dict] = None, overlaps=None, walk=None,
+                 graph=None):
         self.text = text
         if walk is not None:         # the reading a caller made already (see walk)
             self.__dict__["walk"] = walk
@@ -433,7 +437,6 @@ class Doc:
         self.inv_heads = INV_HEADS | frozenset(inv_heads)  # the recognised @inv heads
         self.findings = []           # first-pass Findings (set before after_acks rules)
         self.ack_used = frozenset()  # lines of the acknowledgements that covered one
-        self._budget = budget        # None: the defaults (see budget, limits)
         self._limits = limits        # --limit's pairs or a sim.Limits (None: none given)
         self._overlaps = overlaps    # None: the mode's (DEFAULT_OVERLAPS)
         self.off = {}                # rule id → the `#%` words that turned it off
@@ -444,10 +447,11 @@ class Doc:
         """The id of the rule named `name` ("" when no rule has it)."""
         return next((i for i, n in self.names_by_id.items() if n == name), "")
 
-    @cached_property
-    def budget(self) -> Optional[int]:
-        """Runs one exploration may make (--budget; default: the trace module's)."""
-        return default_budget() if self._budget is None else self._budget
+    @property
+    def budget(self) -> int:
+        """Runs one exploration may make: the `budget` limit (--budget, the `#%`
+        line's `budget=N`, or the default)."""
+        return self.limits.budget
 
     @property
     def overlaps(self):
@@ -863,11 +867,13 @@ def exploration_rule(causes: list) -> Rule:
         for cause in causes:
             yield from cause(doc)
     return Rule(EXPLORATION[0], EXPLORATION[1], "hint",
-                ask="The simulator did not explore all of this. Is what it ran enough "
-                    "evidence?",
+                ask="The simulator did not explore all of this. A cut run blocks a spec; "
+                    "an unrun budget does not.",
                 why="Behavioural findings are only as complete as the exploration "
                     "behind them.",
-                fix="run with larger limits (--limit NAME=N) or budget (--budget N)",
+                fix="a cut run: raise that limit (`#% NAME=N` in the document, or "
+                    "--limit NAME=N) or acknowledge it on its entry's line; an unrun "
+                    "budget needs nothing",
                 match=match, family="0",
                 acknowledgeable=False, ack_document=False)
 
@@ -1107,12 +1113,6 @@ def is_acknowledged(f: Finding) -> bool:
     return bool(f.ack or root.ack)
 
 
-def default_budget() -> Optional[int]:
-    """The trace module's exploration budget (its BUDGET); None without one, since
-    then nothing explores."""
-    return _rule_module("trace").BUDGET if (_RULES / "trace.py").is_file() else None
-
-
 def limits_from(pairs: Iterable, base):
     """`base` (a sim.Limits) with each "name=N" of `pairs` set (sim.limits_from).
     Raises ValueError naming a malformed pair, an unknown name or a value below 1."""
@@ -1122,12 +1122,21 @@ def limits_from(pairs: Iterable, base):
 def limits_of(doc: Doc) -> dict:
     """The bounds in effect, as --json prints them: the Limits the runs had (the
     defaults grown to the document's size, sim.sized, so `--limit frames=N`
-    starts from the printed N), the trace budget and k (catalog §1.3)."""
+    starts from the printed N; the trace budget among them) and k (catalog §1.3)."""
     out = dict(doc.sim.sized(doc.limits, doc.sc)._asdict())
-    out["budget"] = doc.budget
     out["k"] = doc.k
     out["overlap_runs"] = doc.overlaps      # --overlaps (sim.Limits has its own "overlaps")
     return out
+
+
+def with_budget(limits, budget: Optional[int]):
+    """`limits` (--limit's pairs, a sim.Limits, or None) with --budget's N laid
+    over them as the `budget` limit's flag (None: `limits` as given)."""
+    if budget is None:
+        return limits
+    if isinstance(limits, _sim().Limits):
+        return limits._replace(budget=budget)
+    return tuple(limits or ()) + (f"budget={budget}",)
 
 
 def check(text: str, mode: Optional[str] = None, k: Optional[int] = None,
@@ -1137,10 +1146,11 @@ def check(text: str, mode: Optional[str] = None, k: Optional[int] = None,
     """Check a document. `mode` overrides its mode line; `pack` defaults to the
     dialect's rule pack (dialect_pack), whose read verbs, policy words and
     `@inv` heads the rules read; `registry` defaults to the core rules, every rule module beside
-    this file and the pack's rules. `budget` (runs per exploration) and `limits`
-    bound the simulator: --limit's "name=N" pairs, laid over the document's own
-    (its `#%` line's) and the defaults (sim.limits_for), or a sim.Limits used as
-    it is; `overlaps` (OVERLAPS or a number of runs)
+    this file and the pack's rules. `limits` bound the simulator: --limit's
+    "name=N" pairs, laid over the document's own (its `#%` line's) and the
+    defaults (sim.limits_for), or a sim.Limits used as it is; `budget` (runs per
+    exploration, --budget) is the `budget` limit given as a flag (with_budget);
+    `overlaps` (OVERLAPS or a number of runs)
     says which overlap runs it makes; None takes the defaults. `export` adds the
     export readiness rules to the default registry (a given `registry` runs as
     it is). `walk`: the document's reading (sigil.core.statements.read_document
@@ -1150,6 +1160,7 @@ def check(text: str, mode: Optional[str] = None, k: Optional[int] = None,
     kind line turns rule groups off (RULE_GROUPS; a `deterministic` kind makes no
     overlap runs unless `overlaps` is given); `all_rules` runs them anyway."""
     pack = dialect_pack(dialect) if pack is None else pack
+    limits = with_budget(limits, budget)
     registry = default_registry(pack.rules, export) if registry is None else registry
     lines = split_lines(text)
     mode = mode or read_mode(lines)
@@ -1167,7 +1178,7 @@ def check(text: str, mode: Optional[str] = None, k: Optional[int] = None,
     known = frozenset(CATALOG.values()) | {r.name for r in registry.values()}
     doc = Doc(text, mode, k, known, dialect, read_verbs=pack.read_verbs,
               policy_words=pack.policy_words, inv_heads=pack.inv_heads,
-              budget=budget, limits=limits, overlaps=overlaps,
+              limits=limits, overlaps=overlaps,
               rule_ids={r.id: r.name for r in registry.values()}, walk=walk, graph=graph)
     doc.off = dict.fromkeys(off, kind.text)
     first = [r for r in registry.values() if not r.after_acks]

@@ -284,8 +284,8 @@ class TestBuild(unittest.TestCase):
         # asks for fewer runs than the check's default (the examples above still find
         # what the default finds); what that leaves unrun is SGC090's count.
         pg = _load("sigil_playground_t2", SITE / "playground.py")
-        self.assertLess(pg.CHECK_RUNS, checker.default_budget())
         text = (_DIR / "tests" / "fixtures" / "coverage.sigil").read_text(encoding="utf-8")
+        self.assertLess(pg.CHECK_RUNS, checker.check(text, mode="craft").limits["budget"])
         r = json.loads(pg.check(json.dumps({"text": text, "mode": "craft"})))
         want = checker.check(text, mode="craft", k=1, budget=pg.CHECK_RUNS)
         self.assertEqual([(f["line"], f["rule"], f["message"]) for f in r["findings"]],

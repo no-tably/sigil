@@ -1913,8 +1913,8 @@ def loop_cap_cause(ck):
             yield ck.Hit(b.lines[0], f"the simulator ran this loop {runs} of its {times} "
                                      f"times (limits: iterations={limits.iterations})",
                          f"The simulator ran this loop {runs} of its {times} times "
-                         f"(limits: iterations={limits.iterations}). Are {runs} iterations "
-                         "enough evidence?",
+                         f"(limits: iterations={limits.iterations}). This does not "
+                         "block the export gate.",
                          anchor=("block", str(b.lines[0])), acknowledgeable=True,
                          fix="run with a larger iterations limit (`#% iterations=N` in "
                              "the document, or --limit iterations=N), or acknowledge on "

@@ -202,7 +202,7 @@ class CheckStartsFromTheDocument(unittest.TestCase):
             self.assertEqual((data["limits"]["frames"], data["limits"]["depth"]), (3000, 5))
             self.assertEqual((data["limit_sources"]["frames"], data["limit_sources"]["depth"],
                               data["limit_sources"]["hop"]), ("document", "flag", "default"))
-            self.assertNotIn("budget", data["limit_sources"])
+            self.assertEqual(data["limit_sources"]["budget"], "default")
             self.assertNotIn("kind", data)                # a line of limits names no kind
 
 

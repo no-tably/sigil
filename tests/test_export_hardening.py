@@ -189,8 +189,10 @@ class StableFolders(Tmp):
         self.assertEqual(self.export(SHOP, name="old.sigil")[0], 0)
         code, _printed, err = self.export(SHOP, "out", "new.sigil")
         self.assertEqual(code, 2)                    # another spec file's export
-        self.assertIn("--replace", err)
-        code, printed, err = self.export(SHOP, "out", "new.sigil", "--replace")
+        self.assertIn("--renamed-from old.sigil", err)
+        (self.tmp / "old.sigil").unlink()
+        code, printed, err = self.export(SHOP, "out", "new.sigil", "--renamed-from",
+                                         "old.sigil")
         self.assertEqual(code, 0, err)
         d = read_json(self.tmp / "out" / "delta.json")
         self.assertEqual(d["renamed"], {"from": "old", "to": "new"})
