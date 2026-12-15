@@ -1797,9 +1797,11 @@ def _call(fn, text, dialect):
     return fn(text, dialect=dialect) if dialect is not None else fn(text)
 
 
-def run_lint(text, dialect=None):
+def run_lint(text, dialect=None, base=None):
+    """The lint findings on a document; `base`: its folder, where `# see:` paths
+    are read (None: not checked), as `sigil lint FILE` reads them."""
     try:
-        return _call(_lint_document, text, dialect).diagnostics
+        return _lint_document(text, dialect=dialect, base=base).diagnostics
     except Exception as exc:   # a linter crash must not take the view down
         return [Diagnostic("error", 0, "lint-crash", f"{type(exc).__name__}: {exc}")]
 

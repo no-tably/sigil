@@ -26,9 +26,12 @@
 ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 executions.sigil: slice "L2: [Parser]" — 1 of 16 nodes, 3 of 18 edges, 3 stubs · #!spec
-lint: 2 info (1 in slice)
+lint: 3 info (1 in slice)
 info:47:SGL070: glyph [Builder] appears twice on one flow line. If it plays two roles, consider
   role-qualified names (e.g. [Builder.read] / [Builder.write]) or expand at L2 with `:= { ... }`.
 (outside) info:28:SGL070: glyph [Doc.walk] appears twice on one flow line. If it plays two roles,
   consider role-qualified names (e.g. [Doc.walk.read] / [Doc.walk.write]) or expand at L2 with `:= {
   ... }`.
+(outside) info:1:SGL196: prose-heavy: 15 of 42 non-blank lines are comments (36%, over a third).
+  Comments explain the wiring: move normative detail to a linked doc (`# see: path#anchor`) or turn
+  it into notation (`@inv`, `@timeout`, `^N`, a data shape).

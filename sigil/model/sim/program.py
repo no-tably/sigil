@@ -108,6 +108,22 @@ def limit_ceiling(pair: str) -> Optional[str]:
             f"{top}. Pass --limit {name}={int(value)} to go past it.")
 
 
+def limit_default(pair: str) -> Optional[str]:
+    """What a document says writing one valid "name=N" limit at its default
+    (Limits(); None: another value): nothing, though it reads as a fact about
+    the system — lint's SGL097. A scaled default (a Floor) is no written
+    value, so `frames=2000` is never one."""
+    if limit_problem(pair) is not None:
+        return None
+    name, _sep, value = pair.partition("=")
+    name = name.strip()
+    if getattr(Limits(), name) != int(value):
+        return None
+    return (f"{name}={int(value)} is the simulator's default: the line changes nothing. A "
+            f"limit says how far the simulator reads, not what the system does "
+            f"(`iterations=2` does not say a loop runs twice); drop it.")
+
+
 def limit_name(pair: str) -> str:
     """The name a "name=N" limit sets (as written, spaces cut)."""
     return pair.partition("=")[0].strip()

@@ -29,9 +29,10 @@ SYSTEMS (inferred, no syntax of their own)
   tree       every composition-tree root (a glyph with `\\-` branches) is a
              system holding every node of its tree below it.
 
-  A data expansion's header is no place the data is written when any other
-  level writes it: it is where its shape is written, and the level is its
-  candidate only when nothing else writes it. A field is no node (`{Meta}` alone
+  A data expansion's header declares the data at its level: the data lives
+  where its shape is written, and a level that writes it only as flow ends (a
+  unit that produces or carries it) refers to it there, as to any part
+  declared elsewhere (home_candidates). A field is no node (`{Meta}` alone
   or `rows: {Meta}`): a glyph a shape names only in its fields is no component.
 
   An expansion whose owner its level writes only on the `X := {` header (no
@@ -117,6 +118,8 @@ COMPONENTS
                 one, or under it): that one describes those flows (Flow.note);
                 for data, then the comments on its shape's fields (field_comments:
                 "`note?`: one line"), so they move its body hash, not its interface
+  see           the `# see: PATH[#anchor]` links those comments make (Note.links),
+                as written, in line order, once each
   interface     every flow in or out of it (Flow; a flow on from a `?>` guard's
                 data subject is the guard's caller's, guard_callers), with the peer, arrow, mode
                 (sync, async, return, failure, optional), payload, op, return,
@@ -175,6 +178,7 @@ from functools import partial
 from dataclasses import dataclass, field, replace
 from typing import Iterable, Mapping, NamedTuple, Optional
 
+from sigil.core.comments import is_ack_line
 from sigil.core.graph import header_only, walk_depth
 from sigil.core.lex import BLOCK_SENTINEL, GLYPH_BRACKETS, split_lines
 from sigil.core.parse import parse_glyph
@@ -242,6 +246,7 @@ class Component:
     systems: tuple                      # every candidate system, first seen first
                                         # (picks the home; also_in lists them sorted)
     description: tuple
+    see: tuple                          # `# see:` links of its description's notes
     flows: tuple                        # Flows touching it
     modifiers: tuple                    # (name, arg), sorted
     access: tuple                       # (mode, store glyph), sorted
@@ -479,10 +484,6 @@ class Layout:
                                         # as an end of its flows (see reference_only)
     strong: set = field(default_factory=set)         # (node id, system key) where a
                                         # graph of that level writes it otherwise
-    shaped: list = field(default_factory=list)       # (node id, system key) where a
-                                        # level writes the node only as a data shape's
-                                        # header: a candidate only when
-                                        # nothing else writes it (see shape_owner)
     follow: list = field(default_factory=list)       # expansion owners written as
                                         # such a reference where their header is: their
                                         # system nests under their home
@@ -498,9 +499,6 @@ def lay_out(graph, stem: str) -> Layout:
                  top_face=top_face_of(graph, stem))
     _lay_graph(graph, stem, lay)
     read = drop_reads(lay)
-    for nid, key in lay.shaped:         # written only where a shape is
-        if not lay.candidates.get(nid):
-            lay.candidates[nid] = [key]
     nest_headers(lay)
     lay.reads = frozenset(nid for nid in read if not lay.candidates.get(nid))
     return renamed(lay, named_keys(lay))
@@ -696,21 +694,20 @@ def _lay_level(g, key: str, lay: Layout) -> list:
     for nid in g.nodes:
         if nid not in member:
             local[nid] = key
-            on_header = header_only(g, nid)
-            if on_header and shape_owner(g, nid):
-                lay.shaped.append((nid, key))
-                continue
-            if on_header:
+            # A data shape written here declares its data here (`{X} := { … }`):
+            # the data lives where its shape is written.
+            shape = shape_owner(g, nid)
+            if not shape and header_only(g, nid):
                 lay.headers.append((nid, key))
                 continue
-            ref = reference_only(g, nid)
+            ref = None if shape else reference_only(g, nid)
             if ref is None:
                 lay.strong.add((nid, key))
                 lay.refs.pop((nid, key), None)
             elif (nid, key) not in lay.strong:
                 was = lay.refs.get((nid, key))
                 lay.refs[(nid, key)] = max(ref, was or ref, key=REF_RANK.index)
-            if ref == "owner" and nid not in lay.follow and not shape_owner(g, nid):
+            if ref == "owner" and nid not in lay.follow:
                 lay.follow.append(nid)
             _add(lay.candidates, nid, key)
             _tree_face(g, nid, key, roots, lay)
@@ -1038,6 +1035,7 @@ def make_component(nid: str, insts: list, lines: tuple, facts: Facts) -> Compone
         systems=tuple(lay.candidates.get(nid, (lay.top,))),
         description=description(found, nid, facts.flow_lines)
         + tuple(facts.field_notes.get(nid, ())),
+        see=_dedup(ln for n in own_notes(found, nid, facts.flow_lines) for ln in n.links),
         flows=tuple(own),
         modifiers=tuple(sorted({norm_mod(m) for i in insts for m in i.mods},
                                key=_mod_key)),
@@ -1069,15 +1067,19 @@ def merged_attrs(insts: list) -> dict:
     return out
 
 
-def description(found: Index, nid: str, flow_lines: frozenset = frozenset()) -> tuple:
-    """The texts of the notes about a node (`found`: the document's Index), in
-    line order, acknowledgements aside; `flow_lines`: the lines whose trailing
+def own_notes(found: Index, nid: str, flow_lines: frozenset = frozenset()) -> list:
+    """The notes about a node (`found`: the document's Index), in line order (an
+    acknowledgement is never a note); `flow_lines`: the lines whose trailing
     comment describes the flows they drew (flow_note_lines), so not the line's
     first node."""
-    notes = sorted((n for n in found.notes.get(nid, ())
-                    if not (n.kind == "inline" and n.edges and n.line in flow_lines)),
-                   key=lambda n: n.line)
-    return _dedup(ws(n.text) for n in notes if not is_ack_text(n.text))
+    return sorted((n for n in found.notes.get(nid, ())
+                   if not (n.kind == "inline" and n.edges and n.line in flow_lines)),
+                  key=lambda n: n.line)
+
+
+def description(found: Index, nid: str, flow_lines: frozenset = frozenset()) -> tuple:
+    """The texts of a node's own notes (own_notes), once each."""
+    return _dedup(ws(n.text) for n in own_notes(found, nid, flow_lines))
 
 
 def field_comments(graph, reading) -> dict:
@@ -1099,7 +1101,7 @@ def field_comments(graph, reading) -> dict:
             body = range(head, closes[head] - 1)               # 0-based body lines
             texts = []
             for k in body:
-                if k not in comments or is_ack_text(comments[k][0]):
+                if k not in comments or is_ack_line(comments[k][0]):
                     continue
                 text, own = comments[k]
                 line = k if not own else next(
@@ -1110,10 +1112,6 @@ def field_comments(graph, reading) -> dict:
                 out.setdefault(nid, [])
                 out[nid] += [t for t in texts if t not in out[nid]]
     return {nid: tuple(ts) for nid, ts in out.items()}
-
-
-def is_ack_text(text: str) -> bool:
-    return text.strip().startswith("accepts:")
 
 
 def granted_access(found: Index, nid: str, glyphs: dict) -> tuple:
@@ -1226,7 +1224,7 @@ def flow_notes(g) -> dict:
     acknowledgement is none. The views read the same notes (scene.trailing_notes)."""
     out = {}
     for n in g.notes:
-        if n.kind == "inline" and n.edges and not is_ack_text(n.text):
+        if n.kind == "inline" and n.edges:
             for key in n.edges:
                 out.setdefault((n.line, key), ws(n.text))
     return out
@@ -1525,7 +1523,7 @@ def system_description(found: Index, lay: Layout, key: str, face: Optional[str],
              for n in g.notes if n.node is None and n.block is None]
     if face is not None:
         texts += description(found, face, flow_lines)
-    return _dedup(ws(t) for t in texts if not is_ack_text(t))
+    return _dedup(ws(t) for t in texts)
 
 
 def system_declarations(found: Index, lay: Layout, key: str) -> tuple:

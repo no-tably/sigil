@@ -14,9 +14,10 @@ without these rules and their names stay known (check.CORE_NAMES). Rules
                          depend on one another in a cycle: info in sketch and
                          craft, warn in spec; acknowledged on the header of any
                          unit in the cycle (never document-wide)
-    SGC177 large-unit    a unit with more than structure.LARGE built members
-                         (actors never count): info in craft and spec, hidden
-                         in sketch
+    SGC177 large-unit    a unit with more than structure.LARGE components
+                         (its data shapes, events and stores are its contract
+                         and actors are no members: neither counts): info in
+                         craft and spec, hidden in sketch
 
 Both read the structure reading's units (sigil.model.structure.units_of: the
 export model's systems), so `sigil view --structure` lists exactly what these
@@ -126,15 +127,15 @@ def find_unit_cycles(ck, doc):
 
 def large_hit(ck, unit, top: str, limit: int, doc):
     where = unit_name(unit.key, top)
-    n = len(unit.members)
+    n = _structure().components(unit)
     return ck.Hit(
         unit_line(unit, doc),
-        f"{where} has {n} members (over {limit}): it does not scan at a glance",
-        f"{where} has {n} members. Do some of them form a unit of their own?",
+        f"{where} has {n} components (over {limit}): it does not scan at a glance",
+        f"{where} has {n} components. Do some of them form a unit of their own?",
         anchor=("unit", unit.key),
-        fix="group the members that work together into an expansion of their own, "
+        fix="group the components that work together into an expansion of their own, "
             "or acknowledge the size",
-        scopes=(("members", str(n)),))
+        scopes=(("components", str(n)),))
 
 
 def find_large_units(ck, doc):
@@ -159,10 +160,10 @@ def rules(ck) -> list:
                 match=lambda doc: find_unit_cycles(ck, doc), family="17",
                 severity_in=(("craft", "info"),), ack_document=False),
         ck.Rule("SGC177", "large-unit", "advisory",
-                ask="This unit has many members. Do some form a unit of their own?",
+                ask="This unit has many components. Do some form a unit of their own?",
                 why="A unit past a handful of built parts no longer reads at a glance; "
                     "a reader has to hold its whole membership to follow one flow.",
-                fix="group members that work together into an expansion of their own",
+                fix="group components that work together into an expansion of their own",
                 match=lambda doc: find_large_units(ck, doc), family="17",
                 severity_in=(("craft", "info"), ("spec", "info"))),
     ]

@@ -8,6 +8,7 @@ reads the text again.
     read_statement(k, code, lx) → Statement   one statement, as the walk reads it
     read_fields(st) → fields | None           a data expansion's line as its fields
     level_statements(doc), data_shapes(doc)   where those lines are
+    field_statements(doc)                     the shapes' field lines (no flows)
 
 The reading: the lines with their block strings folded (lex.fold_block_strings)
 and the dialect's prepasses run (`result` takes what a prepass reports; a
@@ -423,6 +424,25 @@ def is_shape(it) -> bool:
     block body of a core data glyph)."""
     return isinstance(it, Definition) and it.kind == "data" and it.glyph is None \
         and it.form == "block" and it.body is not None
+
+
+def _shape_opens(kind: Optional[str], glyph: Optional[str], rhs: str) -> bool:
+    """Whether a data definition's right-hand side (strings masked) opens its
+    shape's body with no space after the `{`: `{S} := {a, b: {X}}` is the same
+    shape as `{S} := { a, b: {X} }`, whatever the whitespace. The body's `}` ends
+    the right-hand side or comes before its modifiers (`{S} := {a} @inv …`);
+    one never closed on the line goes on below, as a spaced one does."""
+    if kind != "data" or glyph is not None or not rhs.startswith("{"):
+        return False
+    cut = close_at(rhs[1:], 1)
+    return cut is None or rhs[cut + 2:].strip()[:1] in ("", "@")
+
+
+def field_statements(doc: "Doc") -> frozenset:
+    """id() of every statement that is a data shape's line of fields
+    (read_fields): it writes the shape, not a flow, so no flow rule judges it."""
+    return frozenset(id(st) for _d, sts in data_shapes(doc) for st in sts
+                     if read_fields(st) is not None)
 
 
 def data_shapes(doc: "Doc") -> list:
@@ -1188,8 +1208,9 @@ class _DocReader:
         masked = mask_strings(rhs)
         rcol = code.col + at + lead            # the column rhs starts at
         item = len(self.items)
-        if EXPANSION_OPEN_RE.match(masked) or masked.endswith("{"):
-            if EXPANSION_OPEN_RE.match(masked):
+        opens = EXPANSION_OPEN_RE.match(masked) or _shape_opens(kind, glyph, masked)
+        if opens or masked.endswith("{"):
+            if opens:
                 piece, pcol = rhs[1:], rcol + 1
             else:
                 piece, pcol = "", rcol + len(rhs)

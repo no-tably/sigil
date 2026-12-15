@@ -42,10 +42,10 @@ import re
 from dataclasses import dataclass, replace
 from typing import NamedTuple, Optional
 
-from sigil.core.graph import kind_spec, node_label, node_lines
+from sigil.core.graph import (
+    END, homes, kind_spec, node_label, range_members, section_ranges, section_size)
 
 STUB = "slice_stub"                 # Node.attrs key: a node at the slice's boundary
-END = 10 ** 9                       # the last section runs to the end of the document
 HIDDEN = -1                         # Block.parent of a block the slice empties: no view's
                                     # top level (parent None) nor any block's child
 
@@ -63,13 +63,17 @@ class Candidate(NamedTuple):
     """Something to slice: kind section | unit | tree | state, its name as a
     spec names it (`L2: Campaign`, `[Narrator]`), its line, how many nodes it
     holds, the other names that give the same slice (a section that defines
-    one unit: that unit), and the units it sits inside (a nested unit)."""
+    one unit: that unit), the units it sits inside (a nested unit), the last
+    line it is written on (`line`..`end`: the lines to read to edit it) and
+    how many of those lines are prose (Graph.prose: comment-only lines)."""
     kind: str
     name: str
     line: int
     size: int
     aliases: tuple = ()
     path: tuple = ()
+    end: int = 0
+    comments: int = 0
 
 
 @dataclass(frozen=True)
@@ -109,21 +113,6 @@ class Slice:
 def section_label(sec) -> str:
     """`--- L2: Campaign ---` → `L2: Campaign`; a topic header its title."""
     return f"{sec.level}: {sec.title}" if sec.level else sec.title
-
-
-def section_ranges(g) -> list:
-    """[(lo, hi)] per section of g: its header line up to the next header."""
-    secs = list(getattr(g, "sections", None) or [])
-    return [(s.line, secs[i + 1].line if i + 1 < len(secs) else END)
-            for i, s in enumerate(secs)]
-
-
-def homes(g) -> dict:
-    """{node id: line}: where each node of g lives — its definition
-    (Graph.defs), else where it is first written (node_lines)."""
-    out = node_lines(g)
-    out.update(getattr(g, "defs", None) or {})
-    return out
 
 
 def _walk(g, path=()):
@@ -189,29 +178,71 @@ def _label(g, nid) -> str:
 # Candidates
 # ---------------------------------------------------------------------------
 
-def _section_members(g, lo: int, hi: int) -> set:
-    return _range_members(g, homes(g), lo, hi)
-
-
 _NOT_PARTS = ("data", "event", "state", "alias")   # what a section holds besides its parts
+
+
+def _section_units(g, lo: int, hi: int) -> list:
+    """[(root path, node id)] of the outermost `:=` units (no data shape, no
+    machine) defined in lines [lo, hi), at any depth: a unit nested in one of
+    them is that one's."""
+    found = [(path, nid) for cur, path in _walk(g) for nid, line in (cur.defs or {}).items()
+             if lo <= line < hi and nid in cur.expansions
+             and cur.expansions[nid].role != "state" and cur.nodes[nid].kind != "data"]
+    return [(p, n) for p, n in found
+            if not any(p[:len(q) + 1] == q + (m,) for q, m in found)]
+
+
+def section_unit(g, lo: int, hi: int) -> Optional[tuple]:
+    """(root path, node id) of the one unit a section's lines [lo, hi) define
+    when it holds no other part (only data, events, machines, the unit's own
+    glyph wherever it is written, and what is inside the unit), at whatever
+    depth the unit is defined; else None. The
+    section and the unit are then one slice."""
+    units = _section_units(g, lo, hi)
+    if len(units) != 1:
+        return None
+    root, unit = units[0]
+    inner = root + (unit,)
+    for cur, path in _walk(g):
+        if path[:len(inner)] == inner:
+            continue
+        for m in range_members(cur, homes(cur), lo, hi):
+            if m != unit and cur.nodes[m].kind not in _NOT_PARTS and m not in cur.expansions:
+                return None
+    return units[0]
+
+
+def _prose(g, line: int, end: int) -> int:
+    """How many of lines line..end are prose (Graph.prose)."""
+    return sum(1 for k in getattr(g, "prose", ()) if line <= k <= end)
+
+
+def _end(g, cur, nid: str, line: int) -> int:
+    """The last line of a unit or machine defined on `line` (in graph `cur`):
+    the `}` that closes its body (Graph.closes), else its last statement."""
+    close = (getattr(g, "closes", None) or {}).get(line)
+    if close:
+        return close
+    sub = cur.expansions.get(nid)
+    hi = span(sub)[1] - 1 if sub is not None else line
+    return max(line, hi)
 
 
 def candidates(g) -> list:
     """Every slice the document has, in document order: its sections, its
     `:=` units (not data shapes) and state machines at any depth, and its
     composition roots that have children. A section that defines one unit
-    and holds no other part (only data, events, machines) has that unit as
-    an alias: the two slices show the same piece."""
+    and holds no other part (only data, events, machines; section_unit, at
+    any depth) has that unit as an alias: the two slices show the same piece.
+    Each gives its lines (`line`..`end`) and how many of them are prose."""
     out = []
+    last = getattr(g, "length", 0) or 0
     for sec, (lo, hi) in zip(g.sections, section_ranges(g)):
-        units = [nid for nid, line in (g.defs or {}).items()
-                 if lo <= line < hi and nid in g.expansions
-                 and g.expansions[nid].role != "state" and g.nodes[nid].kind != "data"]
-        members = _section_members(g, lo, hi)
-        others = [m for m in members - set(units)
-                  if g.nodes[m].kind not in _NOT_PARTS and m not in g.expansions]
-        alias = (_label(g, units[0]),) if len(units) == 1 and not others else ()
-        out.append(Candidate("section", section_label(sec), sec.line, len(members), alias))
+        one = section_unit(g, lo, hi)
+        alias = (_label(_graph_at(g, one[0]), one[1]),) if one else ()
+        end = max(sec.line, (hi - 1) if hi != END else last)
+        out.append(Candidate("section", section_label(sec), sec.line, section_size(g, lo, hi),
+                             alias, (), end, _prose(g, sec.line, end)))
     for cur, path in _walk(g):
         names = _path_labels(g, path)
         for nid, sub in cur.expansions.items():
@@ -219,12 +250,16 @@ def candidates(g) -> list:
             if n is None or (n.kind == "data" and sub.role != "state") or n.kind == "alias":
                 continue
             kind = "state" if sub.role == "state" else "unit"
-            out.append(Candidate(kind, _label(cur, nid), (cur.defs or {}).get(nid, 0),
-                                 _unit_size(cur, nid), (), names))
+            line = (cur.defs or {}).get(nid, 0)
+            end = _end(g, cur, nid, line)
+            out.append(Candidate(kind, _label(cur, nid), line, _unit_size(cur, nid), (),
+                                 names, end, _prose(g, line, end)))
         for t in cur.tree:
             if t.parent is None and subtree(cur, t.node) and t.node not in cur.expansions:
+                under = set(subtree(cur, t.node))
+                end = max([t.line] + [x.line for x in cur.tree if x.node in under and x.line])
                 out.append(Candidate("tree", _label(cur, t.node), t.line,
-                                     1 + len(subtree(cur, t.node)), (), names))
+                                     1 + len(under), (), names, end, _prose(g, t.line, end)))
     seen, uniq = set(), []
     for c in sorted(out, key=lambda c: (c.line, c.kind != "section")):
         if (c.kind, c.name, c.path) not in seen:
@@ -273,21 +308,11 @@ class _Part(NamedTuple):
     extra_edges: tuple = ()         # edge indices written in the range
 
 
-def _range_members(g, home: dict, lo: int, hi: int) -> set:
-    inside = lambda ln: bool(ln) and lo <= ln < hi
-    out = {nid for nid, ln in home.items() if nid in g.nodes and inside(ln)}
-    out |= {t.node for t in g.tree if inside(t.line)}
-    for a in g.access:
-        if inside(a.line):
-            out |= {x for x in (a.principal, a.store) if x in g.nodes}
-    return out
-
-
 def _range_part(g, name: str, ranges: list) -> _Part:
     home = homes(g)
     members, extra, spans = set(), [], list(ranges)
     for lo, hi in ranges:
-        members |= _range_members(g, home, lo, hi)
+        members |= range_members(g, home, lo, hi)
         extra += [i for i, e in enumerate(g.edges) if lo <= e.line < hi]
     for nid in members:
         if nid in g.expansions:
@@ -435,6 +460,12 @@ def _term(g, term: str) -> list:
         if idx is not None:
             ranges = section_ranges(g)
             secs = list(g.sections)
+            one = section_unit(g, *ranges[idx[0]]) if len(idx) == 1 else None
+            if one is not None and one[0]:
+                # the section is its one unit, nested in another (an alias): its
+                # lines are no slice of the top level, the unit is
+                return [_glyph_part(g, one[0], one[1], None)._replace(
+                    name=section_label(secs[idx[0]]))]
             name = ", ".join(section_label(secs[i]) for i in idx)
             if len(idx) > 1 and all(secs[i].level == secs[idx[0]].level for i in idx):
                 name = f"{secs[idx[0]].level} ({len(idx)} sections)"

@@ -51,10 +51,11 @@ REACH        per component: what it can drive (out) and what can drive it (in),
 PASS-THROUGHS a component (no data, event, store or actor, no unit's face) with
              exactly one caller and one callee, neither an actor, touching no
              actor: a layer that may isolate nothing.
-LARGE        the units with more than LARGE members (a unit past it does not
-             scan at a glance), largest first. Members are built parts only, so
-             actors never make a unit large. `sigil check`'s SGC177 large-unit
-             reads the same list.
+LARGE        the units with more than LARGE components (a unit past it does not
+             scan at a glance), largest first. Only components count: a unit's
+             data shapes, events and stores are its contract, not its parts
+             (CONTRACT_KINDS), and actors are no members. `sigil check`'s SGC177
+             large-unit reads the same list.
 REPEATED     a component written in two or more units neither of which
              encloses the others — declared there or named by one of its flows:
              one name is one entity, so it has no one home. The export model's
@@ -75,7 +76,8 @@ from typing import Mapping, NamedTuple, Optional
 from sigil.core.graph import walk_depth
 from sigil.model import systems
 
-LARGE = 9                                    # members past which a unit is large
+LARGE = 9                                    # components past which a unit is large
+CONTRACT_KINDS = ("data", "event", "store")  # a unit's contract: not counted as its parts
 CALL_MODES = frozenset({"sync", "async", "optional"})   # systems.ARROW_MODE values
 NOT_COUNTED = frozenset({"data"})            # carried through, never counted in reach
 NOT_PASS = frozenset({"data", "event", "store", "actor"})
@@ -109,6 +111,7 @@ class Unit:
     kind: str                    # "top" | "expansion" | "tree"
     parent: Optional[str]
     members: tuple               # glyphs of the built components homed here, written order
+    kinds: tuple                 # each member's kind, as members lists them
     internal: tuple              # FlowRefs with both ends in the unit
     calls: tuple                 # unit keys its flows depend on, sorted
     nests: tuple                 # unit keys nested in it, sorted
@@ -192,7 +195,7 @@ class Structure:
     edge: tuple
     reach: tuple
     pass_throughs: tuple
-    large: tuple                 # Units over LARGE members, largest first
+    large: tuple                 # Units over LARGE components, largest first
     repeated: tuple
     writers: tuple
 
@@ -255,11 +258,26 @@ def faces_of(model) -> dict:
     return {s.face: key for key, s in model.systems.items() if s.face is not None}
 
 
+def components(unit: Unit) -> int:
+    """How many of a unit's members are components: no data shape, event or
+    store (CONTRACT_KINDS)."""
+    return sum(k not in CONTRACT_KINDS for k in unit.kinds)
+
+
+def breakdown(unit: Unit) -> str:
+    """`5 components · 26 shapes · 5 events · 8 stores`: a unit's members by
+    kind, components always, the contract's kinds when it has them."""
+    nouns = dict(zip(CONTRACT_KINDS, ("shape", "event", "store")))
+    return " · ".join([count(components(unit), "component")] + [
+        count(n, nouns[k]) for k in CONTRACT_KINDS
+        for n in [unit.kinds.count(k)] if n])
+
+
 def large_units(u: Units) -> tuple:
-    """The units with more than LARGE members (built parts; actors aside),
-    largest first."""
-    return tuple(sorted((x for x in u.units if len(x.members) > LARGE),
-                        key=lambda x: (-len(x.members), x.key)))
+    """The units with more than LARGE components (CONTRACT_KINDS and actors
+    aside), largest first."""
+    return tuple(sorted((x for x in u.units if components(x) > LARGE),
+                        key=lambda x: (-components(x), x.key)))
 
 
 # ---------------------------------------------------------------------------
@@ -307,6 +325,8 @@ def make_unit(s, comps: dict, links: dict, children: dict,
     return Unit(key=s.key, name=s.name, kind=s.kind, parent=s.parent,
                 members=tuple(comps[nid].glyph for nid in s.members
                               if comps[nid].kind != "actor"),
+                kinds=tuple(comps[nid].kind for nid in s.members
+                            if comps[nid].kind != "actor"),
                 internal=tuple(ref(f, comps) for f in s.internal),
                 calls=tuple(sorted({b for (a, b) in links if a == s.key})),
                 nests=tuple(sorted(children.get(s.key, ()))),
@@ -647,7 +667,8 @@ def as_json(s: Structure) -> dict:
     return {
         "top": s.top,
         "units": [{"key": u.key, "name": u.name, "kind": u.kind, "parent": u.parent,
-                   "line": u.line, "members": list(u.members), "actors": list(u.actors),
+                   "line": u.line, "members": list(u.members), "kinds": list(u.kinds),
+                   "actors": list(u.actors),
                    "internal": [flow_json(f) for f in u.internal],
                    "calls": list(u.calls), "nests": list(u.nests),
                    "depends_on": list(u.depends_on)} for u in s.units],
@@ -661,7 +682,7 @@ def as_json(s: Structure) -> dict:
                    "in_actors": list(r.in_actors)} for r in s.reach],
         "pass_throughs": [{"component": p.component, "unit": p.unit, "caller": p.caller,
                            "callee": p.callee} for p in s.pass_throughs],
-        "large": [{"unit": u.key, "members": len(u.members)} for u in s.large],
+        "large": [{"unit": u.key, "components": components(u)} for u in s.large],
         "repeated": [{"component": r.component, "units": list(r.units)} for r in s.repeated],
         "writers": [{"store": w.store, "unit": w.unit,
                      "writers": [{"principal": p, "how": list(how)} for p, how in w.writers]}
@@ -671,13 +692,13 @@ def as_json(s: Structure) -> dict:
 
 
 def summary(s: Structure) -> str:
-    """`N units: c cycles, u up, e edge parts, p pass-throughs, l over 9 members, r
+    """`N units: c cycles, u up, e edge parts, p pass-throughs, l over 9 components, r
     names in two units, w stores with two or more writers`."""
     shared = sum(1 for w in s.writers if len(w.writers) > 1)
     return (f"{count(len(s.units), 'unit')}: {count(len(s.cycles), 'cycle')}, "
             f"{len(s.up)} up, {count(len(s.edge), 'edge part')}, "
             f"{count(len(s.pass_throughs), 'pass-through')}, "
-            f"{len(s.large)} over {LARGE} members, "
+            f"{len(s.large)} over {LARGE} components, "
             f"{count(len(s.repeated), 'name')} in two units, "
             f"{count(shared, 'store')} with two or more writers")
 

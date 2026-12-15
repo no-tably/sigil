@@ -105,6 +105,7 @@ def component_json(c: Component, components: dict) -> dict:
         "also_in": sorted(s for s in c.systems if s != c.home),
         "attrs": plain(c.attrs),
         "description": list(c.description),
+        "see": list(c.see),
         "interface": _sorted([flow_json(f, components, c.id) for f in c.flows]),
         "requirements": _compact({
             "modifiers": [list(m) for m in c.modifiers],

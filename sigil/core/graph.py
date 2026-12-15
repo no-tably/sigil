@@ -12,7 +12,8 @@ of it every layer above shares. No drawing here.
                     walk_breadth(g): g, then its expansions, breadth-first;
                     header_only(g, nid): g writes nid only on its `:=` header;
                     occurrences / matching_occurrences of the composition tree
-    where things    node_lines (first line a node is written on), section_of,
+    where things    node_lines (first line a node is written on), homes, section_of,
+                    section_ranges, range_members, section_size (a section's nodes),
                     edge_blocks (the control block an edge is drawn in)
     joins, access   drawn_join, access_kind, writer_badges; base_kind of an
                     edge kind (`access:w` → `access`)
@@ -153,6 +154,14 @@ from sigil.core.lex import GLYPH_BRACKETS, visible
 #               it has both), for the nodes of this graph that have one. A
 #               node's first mention (node_lines) can be far from its definition;
 #               slices (sigil.model.slice) home a node here.
+#   prose       the 1-based lines, in order, that hold prose and nothing else: a comment
+#               with no code, not an acknowledgement, the mode line, a `#%`
+#               or `#&` line or a block string's (comments.prose_lines); top
+#               level only. `length`: the document's line count, `closes`
+#               {header line: the line of the `}` that closes it} for every
+#               `{ … }` block, body and `state` machine (Walk.spans; top level
+#               only). Slices give a piece's line range and count its prose
+#               from these; lint's SGL196 reads the same prose lines.
 #   role        what this graph is when it hangs off a node: "expansion"|"state".
 #   mods        a `state` machine's modifiers written after its `}` (`} @inv
 #               ordered(id)`): its own record of them; its owner node has them too.
@@ -283,6 +292,10 @@ class Graph:
     # Where each node is defined: {node id: 1-based line of its `X := …` or
     # `state X { … }` header} (see "defs" above).
     defs: dict = field(default_factory=dict)
+    # The document's prose lines and its line count (see "prose" above).
+    prose: tuple = ()
+    length: int = 0
+    closes: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -340,6 +353,9 @@ class Note:
     # on its line. The header places no node of its own, so a first arm's or
     # member's glyph would be the wrong home.
     block: Optional[int] = None
+    # The `see: PATH[#anchor]` links its comment lines make (one per comment line
+    # that starts with `see:`, sigil.core.comments.see_link), as written.
+    links: tuple = ()
 
 
 @dataclass
@@ -625,6 +641,46 @@ def node_lines(g, notes: bool = True) -> dict:
         if nid not in out and prev is not None:
             out[nid] = prev
     return out
+
+
+END = 10 ** 9                       # the last section runs to the end of the document
+
+
+def section_ranges(g) -> list:
+    """[(lo, hi)] per section of g: its header line up to the next header (END
+    for the last one)."""
+    secs = list(getattr(g, "sections", None) or [])
+    return [(s.line, secs[i + 1].line if i + 1 < len(secs) else END)
+            for i, s in enumerate(secs)]
+
+
+def homes(g) -> dict:
+    """{node id: line}: where each node of g lives — its definition
+    (Graph.defs), else where it is first written (node_lines)."""
+    out = node_lines(g)
+    out.update(getattr(g, "defs", None) or {})
+    return out
+
+
+def range_members(g, home: dict, lo: int, hi: int) -> set:
+    """The nodes of g homed (`home`: homes(g)) in lines [lo, hi), with the tree
+    entries and the access principals and stores written there."""
+    inside = lambda ln: bool(ln) and lo <= ln < hi
+    out = {nid for nid, ln in home.items() if nid in g.nodes and inside(ln)}
+    out |= {t.node for t in g.tree if inside(t.line)}
+    for a in g.access:
+        if inside(a.line):
+            out |= {x for x in (a.principal, a.store) if x in g.nodes}
+    return out
+
+
+def section_size(g, lo: int, hi: int) -> int:
+    """The nodes homed in a section's lines [lo, hi), at every level (a unit
+    defined there brings its own): what `view --slices` shows and lint's SGL196
+    finds 0 of). A node written at two levels (at the top and inside a unit
+    defined there) counts once."""
+    return len(set().union(*(range_members(cur, homes(cur), lo, hi)
+                             for cur, _o, _l in walk_depth(g))))
 
 
 def section_of(secs, line) -> int:

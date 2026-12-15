@@ -181,14 +181,18 @@ class Export(unittest.TestCase):
         m = self.model(DOC + "[Api] := {\n  [Parse] -> [Load]\n}\n")
         self.assertEqual(sorted(m.systems), ["Api", "d"])
 
-    def test_the_data_keeps_its_home_inside_a_unit(self):
-        # {Doc} written only in Core's flows, its shape at the top: homed in Core,
-        # as when its expansion was a system nested under its home.
+    def test_the_data_lives_where_its_shape_is_written(self):
+        # {Doc} carried by Core's flows, its shape at the top: the shape declares
+        # it there, and Core refers to it (campaign D6).
         text = ("#!spec\n(User) -> [Core] : go() => {Ok}\n[Core] := {\n"
-                "  [A] -> [B] : put({Doc}) => {Ok}\n  {Doc}\n}\n{Doc} := { path }\n")
+                "  [A] -> [B] : put({Doc}) => {Ok}\n}\n{Doc} := { path }\n")
         m = self.model(text)
         self.assertEqual(sorted(m.systems), ["Core", "d"])
-        self.assertEqual(m.components["Doc_data"].home, "Core")
+        self.assertEqual(m.components["Doc_data"].home, "d")
+        # its shape inside the unit homes it there
+        text = ("#!spec\n(User) -> [Core] : go({Doc}) => {Ok}\n[Core] := {\n"
+                "  [A] -> [B] : put({Doc}) => {Ok}\n  {Doc} := { path }\n}\n")
+        self.assertEqual(self.model(text).components["Doc_data"].home, "Core")
 
     def test_a_nested_glyph_written_elsewhere_keeps_that_home(self):
         text = ("#!spec\n(User) -> [Core] : go() => {Ok}\n[Core] := {\n"

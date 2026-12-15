@@ -395,7 +395,8 @@ def lines_of(items: Iterable[list]) -> list:
 
 
 def component_md(c: dict, home: str, folder: str) -> str:
-    """One component: kind, description, interface, requirements, lifecycle."""
+    """One component: kind, description, the `# see:` links its comments make,
+    interface, requirements, lifecycle."""
     also = c.get("also_in", [])
     head = [f"# {c['glyph']}", "",
             f"Kind: {c['kind']}. Lives in system `{home}` (folder `{folder}/`)."
@@ -409,6 +410,7 @@ def component_md(c: dict, home: str, folder: str) -> str:
     return "\n".join(
         head
         + section("Description", paragraphs(c.get("description", []))[:-1])
+        + section("See", [f"- {link}" for link in c.get("see", [])])
         + section("Interface",
                   lines_of(component_flow_item(c["glyph"], f) for f in c.get("interface", [])),
                   "No flows in or out.")

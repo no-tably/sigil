@@ -151,7 +151,7 @@ class LargeUnit(unittest.TestCase):
                 (f,) = [f for f in run(text, mode).findings if f.rule.id == "SGC177"]
                 self.assertEqual((f.line, f.severity, f.hidden), (1, "info", hidden))
         (f,) = [f for f in run(text, "spec").findings if f.rule.id == "SGC177"]
-        self.assertIn("`Big` has 10 members (over 9)", f.message)
+        self.assertIn("`Big` has 10 components (over 9)", f.message)
 
     def test_a_zoomed_units_ack_on_its_header_is_used(self):
         """`--- L3 ---` `[Big] := {` details the [Big] of an L2 expansion: its
@@ -173,19 +173,21 @@ class LargeUnit(unittest.TestCase):
         text = big(9, "  (U) -> [M0] : go({X}) => {Y}\n  [M8] -> (Os) : call({X}) => {Y}\n")
         self.assertEqual(ours(run(text, "spec").findings), [])
 
-    def test_stores_events_and_data_count(self):
+    def test_stores_events_and_data_never_count(self):
+        # they are the unit's contract, not its parts: only components count
         for extra in ("  [M8] -> |S| : put({X}) => {Ok}\n", "  [M8] ~> <E>\n",
                       "  {D} -> [M0]\n"):
             with self.subTest(extra):
-                self.assertEqual(ours(run(big(9, extra), "spec").findings),
-                                 [(1, "SGC177", "info")])
+                self.assertEqual(ours(run(big(9, extra), "spec").findings), [])
+        self.assertEqual(ours(run(big(10, "  {D} -> [M0]\n"), "spec").findings),
+                         [(1, "SGC177", "info")])
 
     def test_the_top_level_says_it_on_its_first_statement(self):
         text = "#!spec\n\n" + "".join(f"[T{i}] -> [T{i + 1}] : go({{X}}) => {{Y}}\n"
                                       for i in range(10))
         (f,) = [f for f in run(text).findings if f.rule.id == "SGC177"]
         self.assertEqual(f.line, 3)
-        self.assertIn("the top level has 11 members", f.message)
+        self.assertIn("the top level has 11 components", f.message)
 
 
 class OneReading(unittest.TestCase):

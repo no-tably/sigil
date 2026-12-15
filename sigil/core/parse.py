@@ -27,6 +27,7 @@ from sigil.core.statements import (
     BlockClose, BlockMods, BlockOpen, Blank, Declaration, Definition, Doc, Flow,
     Note as NoteItem, SectionHead, StateEnd, StateHead, Walk, field_name, is_shape,
     level_statements, read_document, read_fields)
+from sigil.core.comments import is_ack_line, link_text, prose_lines
 from sigil.core.tokens import lexicon, mod_pair, scan_mods
 
 # ---------------------------------------------------------------------------
@@ -631,6 +632,15 @@ def _resolve_principal(g: Graph, name: str) -> Optional[str]:
     return None
 
 
+def _note(node: Optional[str], comments: list, kind: str, edges: tuple = (),
+          block: Optional[int] = None) -> Note:
+    """The Note of comment lines `comments` [(text, 1-based line)]: their texts
+    joined, at the first one's line, with the `see:` link each line makes."""
+    links = (link_text(t) for t, _ln in comments)
+    return Note(node, " ".join(t for t, _ln in comments), comments[0][1], kind, edges,
+                block, tuple(dict.fromkeys(ln for ln in links if ln)))
+
+
 class _Frame:
     """An open control block while its body is built (`idx` into Graph.blocks;
     None for a dialect keyword's block, which the model does not draw)."""
@@ -716,7 +726,8 @@ class _Builder:
                 else:
                     self._flow_line(it.line, it.statement, it.arm)
             elif isinstance(it, NoteItem):
-                self.above.append((it.text, self.ln(it.line)))
+                if not is_ack_line(it.text):    # an acknowledgement is no note
+                    self.above.append((it.text, self.ln(it.line)))
             elif isinstance(it, Blank):          # a blank line detaches waiting comments
                 self._detach()
             elif isinstance(it, Declaration):
@@ -851,8 +862,7 @@ class _Builder:
         """The waiting comments precede no statement: before the document's first
         one (top level) they are its header — a document note — else dropped."""
         if self.above and self.top and not self.seen:
-            self.graph.notes.append(Note(None, " ".join(t for t, _ln in self.above),
-                                         self.above[0][1], "block"))
+            self.graph.notes.append(_note(None, self.above, "block"))
         self.above.clear()
 
     def attach_block(self, bi: int, k: int, body: str):
@@ -861,21 +871,21 @@ class _Builder:
         body statement shares the header's line (that statement takes it)."""
         self.seen = True
         if self.above:
-            self.graph.notes.append(Note(None, " ".join(t for t, _ln in self.above),
-                                         self.above[0][1], "block", block=bi))
+            self.graph.notes.append(_note(None, self.above, "block", block=bi))
         trailing = self.comment(k)
-        if trailing and not trailing[1] and not body.strip():
-            self.graph.notes.append(Note(None, trailing[0], self.ln(k), "inline", block=bi))
+        if trailing and not trailing[1] and not body.strip() and not is_ack_line(trailing[0]):
+            self.graph.notes.append(_note(None, [(trailing[0], self.ln(k))], "inline",
+                                          block=bi))
         self.above.clear()
 
     def attach(self, node_id, k: int, edges: tuple = ()):
         self.seen = True
         if node_id and self.above:
-            self.graph.notes.append(Note(node_id, " ".join(t for t, _ln in self.above),
-                                         self.above[0][1], "block"))
+            self.graph.notes.append(_note(node_id, self.above, "block"))
         trailing = self.comment(k)
-        if node_id and trailing and not trailing[1]:
-            self.graph.notes.append(Note(node_id, trailing[0], self.ln(k), "inline", edges))
+        if node_id and trailing and not trailing[1] and not is_ack_line(trailing[0]):
+            self.graph.notes.append(_note(node_id, [(trailing[0], self.ln(k))], "inline",
+                                          edges))
         self.above.clear()
 
     def _drop(self, k: int, reason: str):
@@ -1232,6 +1242,8 @@ def parse_document(text: str, dialect=None, walk: Optional[Walk] = None) -> Grap
         walk = read_document(text, dialect)
     graph = _build(walk, dialect)
     graph.kind = walk.kind
+    graph.prose, graph.length = tuple(sorted(prose_lines(walk))), len(walk.lines)
+    graph.closes = dict(walk.spans)
     if walk.bodies:
         _attach_block_strings(graph, {k + 1: body for k, body in walk.bodies.items()})
     return graph

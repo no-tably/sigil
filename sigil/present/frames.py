@@ -429,7 +429,7 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
     out["legend"] = packed([ln for r in legend for ln in app.wrap_legend(r, cols)], styles,
                            tables)
     side["legend"] = side_tables(tables)
-    diags = kit.run_lint(text, dialect)
+    diags = kit.run_lint(text, dialect, path.parent)
     mode = kit.doc_mode(text)
     head = (slicer.summary(path.name, sl, vg) if sl is not None
             else f"{path.name}: {len(g.nodes)} nodes, {len(g.edges)} edges")

@@ -112,7 +112,7 @@ Options:
                      depends on (calls / nests); cycles between units and flows
                      into an enclosing unit; the parts that call an actor; reach
                      per component (what it can drive and be driven by), largest
-                     first; pass-throughs; units over 9 members; a name declared
+                     first; pass-throughs; units over 9 components; a name declared
                      in two units; writers per store. --json: the same as data.
                      Any mode, exit status 0.
 
@@ -1295,7 +1295,7 @@ def structure_text(s, width: int = SIM_WIDTH) -> list[str]:
 
     def unit_line(u) -> list:
         where = f" in {u.parent}" if u.parent is not None else ""
-        lines = [f"  {u.key}  {u.kind}{where} · {structure.count(len(u.members), 'member')} · "
+        lines = [f"  {u.key}  {u.kind}{where} · {structure.breakdown(u)} · "
                  f"{structure.count(len(u.internal), 'internal flow')}"]
         lines += _fact_lines("  members", list(u.members), width) if u.members else []
         lines += _fact_lines("  calls", list(u.calls), width) if u.calls else []
@@ -1323,8 +1323,9 @@ def structure_text(s, width: int = SIM_WIDTH) -> list[str]:
     section("pass-throughs (one caller, one callee, no actor)",
             [f"  {p.component} in {p.unit}: {p.caller} → {p.component} → {p.callee}"
              for p in s.pass_throughs])
-    section(f"units over {structure.LARGE} members",
-            [f"  {u.key}  {len(u.members)} members" for u in s.large])
+    section(f"units over {structure.LARGE} components",
+            [f"  {u.key}  {structure.count(structure.components(u), 'component')}"
+             for u in s.large])
     section("a name declared in two units (one name, one entity)",
             [f"  {r.component}: {' · '.join(r.units)}" for r in s.repeated])
     section("writers per store",
@@ -1785,7 +1786,7 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
     out += info_lines(head + (f" · {mode}" if mode else ""), legend_w)
     status = 0
     if do_lint:
-        diags = kit.run_lint(text, dialect)
+        diags = kit.run_lint(text, dialect, path.parent)
         if diags and sl is not None:
             inside, outside = split_diags(diags, sl)
             out.append(f"lint: {lint_count(diags)} ({len(inside)} in slice)")
@@ -2047,7 +2048,7 @@ class ViewState:
             self.memo = kit.FrameMemo()    # what the last document's frames kept goes
         except Exception as exc:       # keep the last good graph on screen
             self.error = f"parse failed: {type(exc).__name__}: {exc}"
-        self.diags = kit.run_lint(text, self.dialect)
+        self.diags = kit.run_lint(text, self.dialect, self.path.parent)
         if self.error is None:
             self._resolve_focus()
         self.checks = None             # re-checked when next shown
@@ -2860,17 +2861,21 @@ def check_focus(path: Path, focus: str, dialect=None) -> None:
 
 
 def slices_text(cands: list) -> list[str]:
-    """--slices: one candidate a row — kind, name, `:line`, size, `= alias`,
+    """--slices: one candidate a row — kind, name, `:line-end` (the lines to
+    read to edit it), size, the share of those lines that is prose, `= alias`,
     `in [Owner]` for a nested unit."""
     if not cands:
         return ["no slices: the document has no sections, units or trees"]
     w = max(len(c.name) for c in cands)
+    lines = [f":{c.line}-{c.end}" for c in cands]
+    span = max(len(x) for x in lines)
     out = []
-    for c in cands:
+    for c, at in zip(cands, lines):
         alias = f"  = {', '.join(c.aliases)}" if c.aliases else ""
         where = f"  in {' › '.join(c.path)}" if c.path else ""
-        out.append(f"{c.kind:<8} {visible(c.name):<{w}}  :{c.line:<5} {c.size:>4} nodes"
-                   f"{alias}{where}".rstrip())
+        share = round(100 * c.comments / (c.end - c.line + 1)) if c.end >= c.line else 0
+        out.append(f"{c.kind:<8} {visible(c.name):<{w}}  {at:<{span}} {c.size:>4} nodes "
+                   f"{share:>3}% prose{alias}{where}".rstrip())
     return out
 
 
@@ -2880,7 +2885,8 @@ def slices_reading(path: Path, dialect=None, as_json: bool = False) -> int:
     g = kit._call(parse.parse_document, read_source(path), dialect)
     cands = slicer.candidates(g)
     if as_json:
-        print(json.dumps([{"kind": c.kind, "name": c.name, "line": c.line, "size": c.size,
+        print(json.dumps([{"kind": c.kind, "name": c.name, "line": c.line, "end": c.end,
+                           "size": c.size, "comments": c.comments,
                            "aliases": list(c.aliases), "inside": list(c.path)}
                           for c in cands], indent=2, ensure_ascii=False))
     else:

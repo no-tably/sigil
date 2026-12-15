@@ -220,8 +220,8 @@ class TestFocusFlags(unittest.TestCase):
         import json
         r = run_view(str(self.FIXTURE), "--slices", "--json")
         data = json.loads(r.stdout)
-        self.assertEqual(data[0], {"kind": "section", "name": "L1: Saga", "line": 6, "size": 3,
-                                   "aliases": [], "inside": []})
+        self.assertEqual(data[0], {"kind": "section", "name": "L1: Saga", "line": 6, "end": 12,
+                                   "size": 3, "comments": 0, "aliases": [], "inside": []})
 
     def test_slices_is_a_reading_of_its_own(self):
         r = run_view(str(self.FIXTURE), "--slices", "--sim", "happy")
