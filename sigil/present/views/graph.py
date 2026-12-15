@@ -1526,7 +1526,7 @@ def _framed(content: "kit.Canvas", title_runs: list, canvas=None,
             fit: int | None = None) -> "kit.Canvas":
     """A titled frame around a drawing: ╭╌ title ╌╌╮ / ╎ … ╎ / ╰╌╌╌╯ (light dashed).
     `canvas`: the Canvas class drawn on (the flow view's rounds its corners).
-    `fit`: the frame's most columns — a longer title is cut, `↺ loop @while …`,
+    `fit`: the frame's most columns — a longer title is cut, `loop @while …`,
     its tags (_Title) kept (a wider drawing is its caller's to fit)."""
     room = None if fit is None else max(fit - 6, 1)
     if room is not None and kit.row_len(title_runs) > room:
@@ -2146,13 +2146,11 @@ def compose(g, depth: int, payloads: bool, notes: str = "off", triggers: bool = 
     step taken only when the one before still doesn't fit: (a) a section too
     wide because of its payload chips draws each chip as a marker letter
     (┆ a ┆) with the payload beside its letter in a panel at the bottom-right;
-    (b) every section laid out again to fit (layout's `wrap`): a layer too
-    wide wraps onto the layers below it, rows and frames kept inside the width;
     (a2) with `boxes` "auto", every box drawn as one row (compact boxes: the
     label alone, its brackets carrying its shape — layout's `compact`);
-    (b) every section laid out again to fit (layout's `wrap`) — with compact
-    boxes under auto: a layer too
-    wide wraps onto the layers below it, rows and frames kept inside the width;
+    (b) every section laid out again to fit (layout's `wrap`), with compact
+    boxes under auto: a layer too wide wraps onto the layers below it, rows
+    and frames kept inside the width;
     (c) a row still too wide (a box wider than the width, or more edges passing
     a layer than it holds) leaves a hint under the drawing (kit.wide_hint).
     `boxes` (BOXES): auto also compacts a drawing that fits the width but is
@@ -2547,7 +2545,7 @@ def graph_legend(triggers: bool = True, payloads: bool = False, access: bool = F
         ev = (kit.colour_of("kinds-event"), None, False)
         row += [(kit._stroke_sample("->") * 2 + _head("->") + " <E>", ev),
                 (" emits  ", mid)]
-    row += [("╭╌ ↺ ∥ ◇ □", kit.FRAME_STYLE), (" block frame  ", mid),
+    row += [("╭╌ ∥ ◇ □", kit.FRAME_STYLE), (" block frame  ", mid),
             ("┄‹arm›┄", (kit.EDGE_COLOR["arm"], None, False)), (" branch arm  ", mid),
             ("━┷━ &", kit.LABEL_STYLE), (" join: all  ", mid), ("&?", kit.LABEL_STYLE),
             (" race  ", mid), ("/", kit.LABEL_STYLE), (" one of  ", mid),

@@ -37,7 +37,7 @@ wire) and a simulation frame (vgraph's
 sim_look: lit and muted wires, tokens on their cells, labels by status, badges).
 `:=` expansions and state machines are drawn as parts under the document's, like
 the graph view's sections. A control block's flows are drawn in its frame under
-its part, as the graph view frames them (`╭╌ ↺ loop @while … ╌╮`, nested blocks
+its part, as the graph view frames them (`╭╌ loop @while … ╌╮`, nested blocks
 nested; a branch's arms are dotted wires labelled ‹arm›). A joined endpoint's
 wire carries its join just before its head (`─&▶`, `─&?▶`, `─/▶`, as the tree's
 `◀&`): each target of `-> [A] & [B]`, the target of `[A] & [B] ->`.
@@ -2105,7 +2105,7 @@ def flow_legend(triggers: bool = True, payloads: bool = False, access: bool = Fa
     row += [("─┬─", wire), (" one source  ", mid), ("─┴─", wire), (" one target  ", mid),
             ("─│─", wire), (" crossing  ", mid), ("▶┐", wire), (" stacked heads  ", mid),
             ("╰──╯", wire), (" back to an earlier column  ", mid),
-            ("╭╌ ↺ ∥ ◇ □", kit.FRAME_STYLE), (" block frame  ", mid),
+            ("╭╌ ∥ ◇ □", kit.FRAME_STYLE), (" block frame  ", mid),
             ("┄‹arm›┄", (kit.EDGE_COLOR["arm"], None, False)), (" branch arm  ", mid),
             ("&▶", kit.LABEL_STYLE), (" join: all  ", mid), ("&?▶", kit.LABEL_STYLE),
             (" race  ", mid), ("/▶", kit.LABEL_STYLE), (" one of  ", mid)]

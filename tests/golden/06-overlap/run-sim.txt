@@ -32,11 +32,11 @@
 run    █ working  ░ waiting  ◆ lands  ╰──▶ call  ╰╌╌▶ async  ╰━━▶ produces  ╰══▶ broadcast
        ╰──✖ error  ───↩ reply  ✖ fails on arrival  ✕ failed  ⊘ cancelled  ↺ self-call  ↻k depth k
        ∥k at once  ┤ base case  ⇱ host  • reached  ◌ spawning  ┆ episode  ≈ quiet ticks
-       ↺k iteration k  ▼ now  ▸ running
+       ik iteration k  ▼ now  ▸ running
 path   the hops taken so far:  ①② its branches  ✖ failed  ⊘ cancelled  ×N repeated
        ▸ the hop now (bold in colour)
 
-06-overlap.sigil: 9 nodes, 14 edges, 0 expansions · #!sketch
+06-overlap.sigil: 9 nodes, 14 edges, 0 units · #!sketch
 
 sim Builder.claim:fallback (claim fails 1×, falls back to "taken"): ok · 167 frames
 path   ①–④ …   ⑤ [Builder] -> |Ledger| ✖   ⑥ [Builder] !> [Status] -> |Export|

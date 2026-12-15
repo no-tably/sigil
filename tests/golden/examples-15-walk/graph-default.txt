@@ -9,7 +9,7 @@
           │ [Web] ⇱ │
           └─────────┘
 
-╭╌ ↺ loop @while node ╌╌╌╌╌╌╌╌╌╮
+╭╌ loop @while node ╌╌╌╌╌╌╌╌╌╌╌╮
 ╎        ┌──────────┐          ╎
 ╎        │ [Walker] │          ╎
 ╎        └──────────┘          ╎
@@ -26,5 +26,10 @@
 ╎ ┗━━━━━━━━━┛   ┕━━━━━━━━━━━━┛ ╎
 ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-examples-15-walk.sigil: 6 nodes, 4 edges, 0 expansions · #!spec
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op
+
+examples-15-walk.sigil: 6 nodes, 4 edges, 0 units · #!spec
 lint: OK

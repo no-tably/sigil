@@ -27,6 +27,11 @@
                  │ Dead │            │ ◉ │
                  ╰──────╯            ╰───╯
 
-examples-03.sigil: 1 nodes, 0 edges, 1 expansions
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op
+
+examples-03.sigil: 1 nodes, 0 edges, 1 unit
 warn:1:SGL002: first content line is not a mode declaration (#!spec / #!sketch / #!craft). Got:
   'state {Job} {'

@@ -1,27 +1,27 @@
-   ── L1 · crawl ──────────────────────────────────────────
-   (Operator) #1 ─────────────────────────●
-   [Scheduler] ↺ #2 ◀─────────────────────┴━◆─●
-   {Plan} ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
-   [Crawler] ↺ #3 ◀───────────────────────●───┴─────○─●
-   [Fetcher] #4 ◀─────────────────────────┴─●───✖─▶ ╎ │
-   (Web) ⇱ ◀────────────────────────────────┘   │ │ ╎ │
-   <FetchFailed> ◀──────────────────────────────┘ │ ╎ │
-   |Robots| ◀─────────────────────────────────────┘ ╎ │
-   [Metrics] ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘ │
-                                                      │
-┌─ [Parser] #5 ◀──────────────────────────────●─┬─────┘
-│  ├┄┄ [Lexer] ───────────────────────────●   │ │
-│  └┄┄ [Builder] ↻ ◀──────────────────────┘┄┄┄│┄│┄┄┄┄┄┄┄#10
-│                                             │ │
-│  [Doc.walk] ↻ ◀─────────────────────────────┘ │
-├─ [Indexer] #7 ──────────────────────────●─✖───●
-└─ ↺ loop @each page of {Site}.pages #8   │ │
-   |Index| ◀──────────────────────────────┴─┘
-   {Site}
-   [Notifier] ⇱ #9
-
-   [[follow]] #6
-   └┄┄ [Crawler] ↻
+   ── L1 · crawl ────────────────────────────────────────
+   (Operator) #1 ───────────────────────●
+   [Scheduler] ↺ #2 ◀───────────────────┴━◆─●
+   {Plan} ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
+   [Crawler] ↺ #3 ◀─────────────────────●───┴─────○─●
+   [Fetcher] #4 ◀───────────────────────┴─●───✖─▶ ╎ │
+   (Web) ⇱ ◀──────────────────────────────┘   │ │ ╎ │
+   <FetchFailed> ◀────────────────────────────┘ │ ╎ │
+   |Robots| ◀───────────────────────────────────┘ ╎ │
+   [Metrics] ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘ │
+   [Doc.walk] ↻ ◀─────────────────────────────┐     │
+┌─ [Indexer] #7 ────────────────────────●─✖─● │     │
+│  |Index| ◀────────────────────────────┴─┘ │ │     │
+│  {Site}                                   │ │     │
+│  [Notifier] ⇱ #9                          │ │     │
+│                                           │ │     │
+│  [[follow]] #6                            │ │     │
+│  └┄┄ [Crawler] ↻                          │ │     │
+│                                           │ │     │
+│  ── L2 · [Parser] ─────────────────────────────────────
+├─ [Parser] #5 ◀────────────────────────────┴─●─────┘
+│  ├┄┄ [Lexer] ─────────────────────────●
+│  └┄┄ [Builder] ↻ ◀────────────────────┘┄┄┄┄┄┄┄┄┄┄┄┄┄#10
+└─ loop @each page of {Site}.pages #8
 
 ── notes ──
 
@@ -54,7 +54,7 @@ tree   ─ contains  ┄ := internals  & has  * spawns  ? when  $ from data  @ a
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour  ↺ self-call  ↻ recursion
        ⇱ host-provided (opaque)
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 
-executions.sigil: 16 nodes, 18 edges, 2 expansions · #!spec
+executions.sigil: 16 nodes, 18 edges, 2 units · #!spec

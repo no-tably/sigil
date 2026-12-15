@@ -43,7 +43,7 @@ tokens ride the transits (● out, ○ a reply). Without a scenario chosen the v
 draws the happy run's final frame and says so. Given a width the notes move
 below the drawing, then the timeline wraps into bands (each with its own ruler
 and the lanes active in it), then labels are cut. Long quiet stretches fold
-into one ≈ column. The ruler says where a loop's next iteration starts (`↺2`).
+into one ≈ column. The ruler says where a loop's next iteration starts (`i2`).
 
 compose_run() returns the rows the app prints, the same shape as the other
 views' compose functions; the facts are sim.timeline()'s. Drawing primitives
@@ -75,7 +75,7 @@ PENDING = "◌"                      # a spawned lane whose spawn hop still flie
 EPISODE, QUIET, NOW, NOW_COL, RUNNING = "┆", "≈", "▼", "┊", "▸"
 LEVEL = "↻"
 PAR = "∥"                          # `∥k`: a lane's k-th row of activations at once
-ITERATION = "↺"                    # `↺k` on the ruler: a loop's k-th iteration starts
+ITERATION = "i"                    # `ik` on the ruler: a loop's k-th iteration starts
 GUTTER = 2                         # the ▸ column and a space before the labels
 LABEL_MAX = 24                     # a longer label is cut with …
 NOTE_GAP = 3                       # columns between the timeline and the notes
@@ -514,7 +514,7 @@ def _label_runs(ln, scn, numbered: set, tick: int, marks) -> list:
 
 
 SCALE_GAP = 2                             # blanks between two of the ruler's scale labels
-STEPS = (1, 2, 5, 10, 20, 50, 100)        # a crowded ruler shows every step-th `↺k`
+STEPS = (1, 2, 5, 10, 20, 50, 100)        # a crowded ruler shows every step-th `ik`
 
 
 class _Mark(NamedTuple):
@@ -546,7 +546,7 @@ def _marks(fr: _Frame, tl, witnessed: tuple, step: int = 1) -> list:
     """The ruler's run marks, in the order they are placed, whatever the
     playhead: each finding's number at the tick this run shows it, `epN` where
     an episode starts (in its run colour when it began while another ran:
-    _start_style), `↺k` where a loop's k-th iteration starts (k ≥ 2; only
+    _start_style), `ik` where a loop's k-th iteration starts (k ≥ 2; only
     every step-th k when step > 1)."""
     st = _styles()
     out = [_Mark(fr.cols.of[t], kit.check_glyph(m), kit.check_mark_style(m), t)
@@ -624,7 +624,7 @@ class _Ruler:
 
 def _thinned(fr: _Frame, tl, witnessed: tuple, lo: int, hi: int,
              room: Optional[int], ruler: Optional[_Ruler] = None) -> list:
-    """The run marks for a row of their own: the fewest `↺k` dropped — every
+    """The run marks for a row of their own: the fewest `ik` dropped — every
     step-th iteration, the smallest step at which none of them crowds out
     another (findings and episodes first). Only those in columns lo … hi - 1
     (`ruler`: the frame's labels, _Ruler)."""
@@ -652,10 +652,10 @@ def _rulers(fr: _Frame, tl, lo: int, hi: int, x0: int, witnessed: tuple = (),
             ruler: Optional[_Ruler] = None) -> list:
     """The ruler over columns lo … hi - 1, as rows: the playhead `▼t`, the run
     marks (_marks) and the time scale (_scale), each only where it touches no
-    label placed before it, no finding or `↺k` right of the playhead. One row when every
+    label placed before it, no finding or `ik` right of the playhead. One row when every
     mark fits beside the scale over the whole band (columns lo … whole - 1;
     None: hi), whatever the playhead, so the drawing holds still in a run;
-    else two — the run marks over the scale, their `↺k` thinned to every
+    else two — the run marks over the scale, their `ik` thinned to every
     step-th iteration (_thinned). room: the columns after x0 a label may reach
     (None: any). `ruler`: the frame's labels (_Ruler), shared by its bands.
     Every label outside lo … end - 1 is read by nothing here, so only those
@@ -673,10 +673,6 @@ def _rulers(fr: _Frame, tl, lo: int, hi: int, x0: int, witnessed: tuple = (),
     top = _due(_thinned(fr, tl, witnessed, lo, end, room, ruler), fr.tick)
     return [_ruler_row(_place(top, lo, hi, room), lo, x0),
             _ruler_row(_place(now + _due(scale, fr.tick), lo, hi, room), lo, x0)]
-
-
-def _plural(n: int, word: str) -> str:
-    return f"{n} {word}{'' if n == 1 else 's'}"
 
 
 def _call_word(carries: Optional[str]) -> str:
@@ -851,14 +847,14 @@ def lane_notes(tl, scn, numbered: set, tick: int, final: bool) -> dict:
         lost = [m for m in ended if m.how == "cancelled"]
         if len(attempts) > 1 and failed_in and all(m.how == "failed" for m in ended
                                                    if m.attempt):
-            cl.append(Clause(f"{_plural(len(attempts), 'attempt')}{so_far}, each fails", OUTCOME,
+            cl.append(Clause(f"{kit.plural(len(attempts), 'attempt')}{so_far}, each fails", OUTCOME,
                              f"{len(attempts)} attempts fail"))
         elif failed_in:
             cl.append(Clause("its call fails on arrival", OUTCOME, "fails on arrival"))
         elif lost:
             cl.append(Clause("cancelled on the way: lost", OUTCOME, "lost"))
         elif len(attempts) > 1:
-            cl.append(Clause(f"{_plural(len(attempts), 'attempt')}{so_far}", REPEAT))
+            cl.append(Clause(f"{kit.plural(len(attempts), 'attempt')}{so_far}", REPEAT))
         fb = [m for m in replies if m.how == "fallback"
               and m.end is not None and m.end <= tick]
         if fb:

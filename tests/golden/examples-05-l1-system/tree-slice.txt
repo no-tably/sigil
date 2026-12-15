@@ -1,4 +1,4 @@
-── L1 · System ────────────────────────────────
+── L2 · [Core] ────────────────────────────────
 [Core] ───────────────────◀ [Edge] ⋯ → [Data] ⋯
 ├┄┄ [LB] ───────────●
 ├┄┄ [App] ◀─────────┴─▶─●
@@ -9,7 +9,7 @@ tree   ─ contains  ┄ := internals  & has  * spawns  ? when  $ from data  @ a
        = gathers  _ one of  (N) weight
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 
 examples-05-l1-system.sigil: slice "L2: [Core]" — 1 of 4 nodes, 2 of 3 edges, 2 stubs · #!sketch

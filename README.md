@@ -47,7 +47,12 @@ view, its default):
 ├─▶┘                           │
 ╰──────────────────────────────╯
 
-shortener.sigil: 7 nodes, 8 edges, 0 expansions · #!sketch
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+
+shortener.sigil: 7 nodes, 8 edges, 0 units · #!sketch
 lint: OK
 ```
 
@@ -77,6 +82,11 @@ the graph, tree, flow and run views live):
                       ┌─────────┐
                       │ [Stats] │
                       └─────────┘
+
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op
 ```
 
 `--sim all` runs both of its paths — the happy one, and a lookup that fails — and

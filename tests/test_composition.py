@@ -168,6 +168,7 @@ class TestTreeView(unittest.TestCase):
             p.write_text(ECS)
             st = view.ViewState(p, do_lint=False, tree=True)
             st.reload(force=True)
+            st.key("?")                                    # the keys and the view's legend
             text = "\n".join("".join(t for t, _ in r) for r in st.frame(140, 40))
             self.assertIn("& has", text)
             self.assertIn("◀ target", text)

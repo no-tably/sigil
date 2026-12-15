@@ -120,7 +120,8 @@ class TestEventsToggle(unittest.TestCase):
 
     def test_live_legends_follow_the_mode(self):
         def footer(st):
-            return text(st._footer_rows(200))
+            st.show_keys = True                      # the legends are behind ?
+            return text(st._footer_rows(200, 200))
         st = self.state()                            # graph, nodes
         self.assertNotIn("emits", footer(st))
         st.key("v")                                  # graph, land

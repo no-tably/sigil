@@ -18,4 +18,13 @@
 
         [Picker] ──▶ [Packer] ▸ ╌╌▶ <Shipped>
 
-07-export.sigil: 10 nodes, 8 edges, 2 expansions · #!spec
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error
+       ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target
+       ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column
+       ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm
+       &▶ join: all  &?▶ race  /▶ one of  ↺ self-call
+       ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+
+07-export.sigil: 10 nodes, 8 edges, 2 units · #!spec

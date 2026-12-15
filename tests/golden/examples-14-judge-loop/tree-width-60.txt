@@ -20,9 +20,8 @@ wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe
        ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger  ›─ emits
        ◀ target  ─│─ crossing  ■ lane: its source's colour
        ⇱ host-provided (opaque)
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›
-       □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
-       ── ── section
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns
+       ◀& joined: all  ◀&? race  ◀/ one of  ── ── section
 
-examples-14-judge-loop.sigil: 14 nodes, 10 edges, 0
-  expansions · #!spec
+examples-14-judge-loop.sigil: 14 nodes, 10 edges, 0 units
+  · #!spec

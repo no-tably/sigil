@@ -1,8 +1,10 @@
+── L2 · [MCP.r] ──
 [MCP.r]
 ├┄┄ [Surface]
 ├┄┄ [Hydrator]
 └┄┄ [Materializer]
 
+── L2 · [MCP.w] ──
 [MCP.w]
 ├┄┄ [Surface]
 └┄┄ [Validator]
@@ -13,8 +15,7 @@ tree   ─ contains  ┄ := internals  & has  * spawns  ? when
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe
        ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger  ›─ emits
        ◀ target  ─│─ crossing  ■ lane: its source's colour
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›
-       □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
-       ── ── section
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns
+       ◀& joined: all  ◀&? race  ◀/ one of  ── ── section
 
-examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 expansions
+examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 units

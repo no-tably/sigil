@@ -1,40 +1,40 @@
-                                               ── L1 · crawl ───────────────────────────────────────
-╭ E1 a call carrying an        ╮ ────────#>    (Operator) ─────────────────────────●
-│ internal op-call: the        │  ┌──────#>    [Scheduler] ↺ ◀─────────────────────┴━◆─●
-╰ scheduler asks, the target…  ╯  │            {Plan} ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
-                                  │ ┌────#>    [Crawler] ↺ ◀───────────────────────●───┴─────○─●
-                                  │ │ ┌──#>    [Fetcher] ◀─────────────────────────┴─●───✖─▶ ╎ │
-╭ E2 an op-call as the TARGET: ╮ ─┘ │ │        (Web) ⇱ ◀─────────────────────────────┘   │ │ ╎ │
-│ the scheduler runs plan()    │    │ │        <FetchFailed> ◀───────────────────────────┘ │ ╎ │
-╰ itself and gets {Plan} back… ╯    │ │        |Robots| ◀──────────────────────────────────┘ ╎ │
-                                    │ │        [Metrics] ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘ │
-╭ E4 a self-call bounded as a  ╮ ───┘ │                                                        │
-│ whole: every attempt of      │  ┌───│──#> ┌─ [Parser] ◀──────────────────────────────●─┬─────┘
-╰ throttle() fits in 2s · E5…  ╯  │   │     │  ├┄┄ [Lexer] ────────────────────────●   │ │
-                                  │   │     │  └┄┄ [Builder] ↻ ◀───────────────────┘┄┄┄│┄│┄┄┄┄┄┄┄┆a┆
-╭ E6 an external op: the far   ╮ ─│───┘     │                                          │ │
-│ side is host-provided and    │  │         │  [Doc.walk] ↻ ◀──────────────────────────┘ │
-╰ opaque; it may fail · E7 a…  ╯  │ ┌────#> ├─ [Indexer] ──────────────────────────●─✖───●
-                                  │ │ ┌──#> └─ ↺ loop @each page of {Site}.pages   │ │
-╭ E9 recursion through a       ╮ ─┘ │ │        |Index| ◀───────────────────────────┴─┘
-│ method-style glyph: one call │    │ │        {Site}
-╰ per child, depth unstated    ╯  ┌─│─│──#>    [Notifier] ⇱
-                                  │ │ │
-                                  │ │ │ ┌#>    [[follow]]
-╭ E11 several calls into one   ╮ ─│─┘ │ │      └┄┄ [Crawler] ↻
-│ target: reserve, then write; │  │   │ │
-╰ on failure release           ╯  │   │ │
-                                  │   │ │
-╭ a call repeated once per     ╮ ─│───┘ │
-╰ page                         ╯  │     │
-                                  │     │
-╭ E12 an external op as the    ╮ ─┘     │
-│ target: the notifier reaches │        │
-╰ the host, far side unnamed   ╯        │
-                                        │
-╭ E10 recursion through an     ╮ ───────┘
-│ alias: follow() calls itself │                              ┆a┆ # the builder recurses into nested
-╰ on every outgoing link       ╯                                  blocks
+                                                 ── L1 · crawl ─────────────────────────────────────
+╭ E1 a call carrying an internal ╮ ────────#>    (Operator) ───────────────────────●
+│ op-call: the scheduler asks,   │  ┌──────#>    [Scheduler] ↺ ◀───────────────────┴━◆─●
+╰ the target runs start()        ╯  │            {Plan} ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
+                                    │ ┌────#>    [Crawler] ↺ ◀─────────────────────●───┴─────○─●
+                                    │ │ ┌──#>    [Fetcher] ◀───────────────────────┴─●───✖─▶ ╎ │
+╭ E2 an op-call as the TARGET:   ╮ ─┘ │ │        (Web) ⇱ ◀───────────────────────────┘   │ │ ╎ │
+│ the scheduler runs plan()      │    │ │        <FetchFailed> ◀─────────────────────────┘ │ ╎ │
+╰ itself and gets {Plan} back ·… ╯    │ │        |Robots| ◀────────────────────────────────┘ ╎ │
+                                      │ │        [Metrics] ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘ │
+╭ E4 a self-call bounded as a    ╮ ───┘ │        [Doc.walk] ↻ ◀──────────────────────────┐     │
+│ whole: every attempt of        │  ┌───│──#> ┌─ [Indexer] ────────────────────────●─✖─● │     │
+╰ throttle() fits in 2s · E5…    ╯  │   │     │  |Index| ◀─────────────────────────┴─┘ │ │     │
+                                    │   │     │  {Site}                                │ │     │
+                                    │ ┌─│──#> │  [Notifier] ⇱                          │ │     │
+╭ E6 an external op: the far     ╮ ─│─│─┘     │                                        │ │     │
+│ side is host-provided and      │  │ │   ┌#> │  [[follow]]                            │ │     │
+╰ opaque; it may fail · E7 a…    ╯  │ │   │   │  └┄┄ [Crawler] ↻                       │ │     │
+                                    │ │   │   │                                        │ │     │
+╭ E11 several calls into one     ╮ ─┘ │   │   │  ── L2 · [Parser] ──────────────────────────────────
+│ target: reserve, then write;   │    │ ┌─│#> ├─ [Parser] ◀────────────────────────────┴─●─────┘
+╰ on failure release             ╯    │ │ │   │  ├┄┄ [Lexer] ──────────────────────●
+                                      │ │ │   │  └┄┄ [Builder] ↻ ◀─────────────────┘┄┄┄┄┄┄┄┄┄┄┄┄┄┆a┆
+                                    ┌─│─│─│#> └─ loop @each page of {Site}.pages
+╭ E12 an external op as the      ╮ ─│─┘ │ │
+│ target: the notifier reaches   │  │   │ │
+╰ the host, far side unnamed     ╯  │   │ │
+                                    │   │ │
+╭ E10 recursion through an       ╮ ─│───│─┘
+│ alias: follow() calls itself   │  │   │
+╰ on every outgoing link         ╯  │   │
+                                    │   │
+╭ E9 recursion through a method- ╮ ─│───┘
+│ style glyph: one call per      │  │
+╰ child, depth unstated          ╯  │
+                                    │                         ┆a┆ # the builder recurses into nested
+│ a call repeated once per page  │ ─┘                             blocks
 
 ── notes ──
 
@@ -47,7 +47,7 @@ tree   ─ contains  ┄ := internals  & has  * spawns  ? when  $ from data  @ a
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour  ↺ self-call  ↻ recursion
        ⇱ host-provided (opaque)
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 
-executions.sigil: 16 nodes, 18 edges, 2 expansions · #!spec
+executions.sigil: 16 nodes, 18 edges, 2 units · #!spec

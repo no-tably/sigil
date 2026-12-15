@@ -154,19 +154,19 @@ class TestFrameTitlesFit(unittest.TestCase):
              "  [Worker] -> |Q|\n  [Worker] -> [Thing]\n}\n")
 
     def test_a_frame_title_is_cut_to_the_width(self):
-        # `╭╌ ↺ loop @while |Q|.nonempty ╌╮` (32) once overflowed --width 28 with no hint
+        # `╭╌ loop @while |Q|.nonempty ╌╮` (30) once overflowed --width 28 with no hint
         g = parse(self.BLOCK)
         for compose in (lambda: vgraph.compose(g, 1, False, width=28),
                         lambda: vflow.compose_flow(g, 1, False, width=28)):
             rows = text_rows(compose()[0])
             self.assertLessEqual(max(len(r) for r in rows), 28, "\n".join(rows))
-            self.assertIn("╭╌ ↺ loop @while |Q|.non… ╌╮", rows)
+            self.assertIn("╭╌ loop @while |Q|.nonem… ╌╮", rows)
 
     def test_a_cut_frame_title_keeps_its_note_tag(self):
         g = parse((_DIR / "tests" / "fixtures" / "executions.sigil").read_text())
-        rows = text_rows(vflow.compose_flow(g, 1, False, notes="markers", width=40)[0])
-        self.assertLessEqual(max(len(r) for r in rows), 40)
-        self.assertIn("╭╌ ↺ loop @each page of {Site}.pa… #8 ╌╮", rows)
+        rows = text_rows(vflow.compose_flow(g, 1, False, notes="markers", width=36)[0])
+        self.assertLessEqual(max(len(r) for r in rows), 36)
+        self.assertIn("╭╌ loop @each page of {Site}.… #8 ╌╮", rows)
 
 
 class TestPanelsFit(unittest.TestCase):
@@ -279,7 +279,8 @@ class TestInfoLines(unittest.TestCase):
             path.write_text("#!sketch\n[?] -> <?> -> [?]\n")
             st = view.ViewState(path)
             st.reload(force=True)
-            rows = text_rows(st._footer_rows(40))
+            st.key("l")                                     # the lint panel open
+            rows = text_rows(st._footer_rows(40, 60))
         at = next(i for i, r in enumerate(rows) if r.startswith("info:"))
         self.assertTrue(rows[at + 1].startswith("  "))      # its message carries on below
         self.assertTrue(all(len(r) <= 40 for r in rows))

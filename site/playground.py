@@ -98,9 +98,9 @@ def _packed(rows, sides: dict, field: str) -> list:
 def _legend(o: dict, g, sim: bool, sides: dict | None = None) -> list:
     """The view's legend rows (the tree's key, the flow view's wires, the run's
     markers), wrapped."""
-    rows = frames.legend_rows(g, o["view"], depth=o["depth"], payloads=o["payloads"],
-                              events=o["events"], sim=sim, triggers=o["triggers"],
-                              access=o["access"], mods=o["mods"])
+    rows = app.legend_rows(g, o["view"], depth=o["depth"], payloads=o["payloads"],
+                           events=o["events"], sim=sim, triggers=o["triggers"],
+                           access=o["access"], mods=o["mods"])
     width = min(app.LEGEND_WIDTH, o["width"] or app.LEGEND_WIDTH)
     return _packed([ln for r in rows for ln in app.wrap_legend(r, width)],
                    {} if sides is None else sides, "legend")

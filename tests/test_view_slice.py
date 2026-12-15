@@ -131,6 +131,7 @@ class TestLint(_Doc):
     def test_live_lint_panel_says_how_many_are_outside(self):
         st = app.ViewState(self.path, view="graph", focus="A")
         st.reload(force=True)
+        st.key("l")                                      # the panel open (a count by default)
         text = "\n".join(plain(st.frame(100, 60)))
         self.assertIn("error:3 ", text)
         self.assertNotIn("error:5 ", text)

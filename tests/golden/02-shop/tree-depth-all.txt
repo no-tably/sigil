@@ -29,7 +29,7 @@ tree   ─ contains  ┄ := internals  & has  * spawns  ? when  $ from data  @ a
        = gathers  _⎫ one of  (N) weight
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 
-02-shop.sigil: 7 nodes, 6 edges, 2 expansions · #!sketch
+02-shop.sigil: 7 nodes, 6 edges, 2 units · #!sketch

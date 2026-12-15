@@ -33,16 +33,16 @@
 │ [Notifier] #9 ⇱ │ │ [[follow]] #6 ▾ │
 └─────────────────┘ └─────────────────┘
 
-╭╌ ↺ loop @each page of {Site}.pages #8 ╌╮
-╎           ┌──────────────┐             ╎
-╎           │ [Indexer] #7 │             ╎
-╎           └──────────────┘             ╎
-╎                   │                    ╎
-╎                   ▼                    ╎
-╎           ┌───────────────┐            ╎
-╎           │ [Parser] #5 ▾ │            ╎
-╎           └───────────────┘            ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ loop @each page of {Site}.pages #8 ╌╮
+╎          ┌──────────────┐            ╎
+╎          │ [Indexer] #7 │            ╎
+╎          └──────────────┘            ╎
+╎                  │                   ╎
+╎                  ▼                   ╎
+╎          ┌───────────────┐           ╎
+╎          │ [Parser] #5 ▾ │           ╎
+╎          └───────────────┘           ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 ── notes ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -70,4 +70,9 @@
    unnamed
 #10 the builder recurses into nested blocks
 
-executions.sigil: 16 nodes, 18 edges, 2 expansions · #!spec
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op
+
+executions.sigil: 16 nodes, 18 edges, 2 units · #!spec

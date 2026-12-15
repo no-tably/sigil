@@ -13,8 +13,8 @@ tree   ─ contains  & has  * spawns  ? when  $ from data  @ attached  ! alerts 
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour  ↺ self-call  ↻ recursion
        ⇱ host-provided (opaque)
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 wires  ┬● ●┤ ◀ a trunk: every flow of one kind into one target (or out of one source) on one lane
 
-05-executions.sigil: 8 nodes, 10 edges, 0 expansions · #!sketch
+05-executions.sigil: 8 nodes, 10 edges, 0 units · #!sketch

@@ -18,7 +18,7 @@
     ↻2                                                                       ╰██░
     ↻3                                                                         ╰█┤
 
-               ep2                                             ↺2                                ep3
+               ep2                                             i2                                ep3
                  80        90        100       110       120       130       140       150       160
   [Parser]    ┆               ╭──▶█░░░░░░░░░░░░░░█░░░░░░░░───↩ ╭──▶█░░░░░░░░░░░░░░█░░░░░░░░───↩ ┆
     [Lexer]   ┆               │    █░░░░░░░░░░░░░│             │    █░░░░░░░░░░░░░│             ┆
@@ -51,9 +51,9 @@ happy run (every default) · ok · 163 frames   x plays it   [ ] another scenari
 run    █ working  ░ waiting  ◆ lands  ╰──▶ call  ╰╌╌▶ async  ╰━━▶ produces  ╰══▶ broadcast
        ╰──✖ error  ───↩ reply  ✖ fails on arrival  ✕ failed  ⊘ cancelled  ↺ self-call  ↻k depth k
        ∥k at once  ┤ base case  ⇱ host  • reached  ◌ spawning  ┆ episode  ≈ quiet ticks
-       ↺k iteration k  ▼ now  ▸ running
+       ik iteration k  ▼ now  ▸ running
 
-executions.sigil: 16 nodes, 18 edges, 2 expansions · #!spec
+executions.sigil: 16 nodes, 18 edges, 2 units · #!spec
 info:28:SGL070: glyph [Doc.walk] appears twice on one flow line. If it plays two roles, consider
   role-qualified names (e.g. [Doc.walk.read] / [Doc.walk.write]) or expand at L2 with `:= { ... }`.
 info:47:SGL070: glyph [Builder] appears twice on one flow line. If it plays two roles, consider

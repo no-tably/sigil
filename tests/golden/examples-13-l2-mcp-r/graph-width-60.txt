@@ -14,4 +14,12 @@
          │ [Surface] │ │ [Validator] │
          └───────────┘ └─────────────┘
 
-examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 expansions
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error
+       ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame
+       ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race
+       / one of  ▼ [A]/ in path  │ from [A]/ out of path
+       ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op
+
+examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 units

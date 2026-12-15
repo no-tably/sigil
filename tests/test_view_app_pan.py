@@ -1,5 +1,9 @@
 """XY pan in the app (view.py): keys and SGR mouse (drag, wheel), the `f` fit
-toggle, clamping, home / centre, input split mid-sequence, exact frame sizes.
+toggle, clamping, home / centre, input split mid-sequence, exact frame sizes;
+the default layout (campaign B1–B6): the chrome budget and its one hint row,
+auto's pick by what the wrapped drawing costs, a drawing centred across and
+top-aligned, a resize that re-homes unless the reader panned, z across, pan
+opening on the entry.
 """
 
 import sys
@@ -40,9 +44,22 @@ class _Doc(unittest.TestCase):
 
 
 class TestPlacement(unittest.TestCase):
-    def test_home_is_the_start_even_when_it_fits(self):
-        self.assertEqual(view.home_origin(4, 10), 0)
-        self.assertEqual(view.home_origin(40, 10), 0)
+    def test_a_narrow_drawing_is_centred_across(self):
+        self.assertEqual(view.lead_in(40, 100), 30)
+        self.assertEqual(view.lead_in(41, 100), 29)
+        self.assertEqual(view.lead_in(100, 100), 0)
+        self.assertEqual(view.lead_in(140, 100), 0)              # wider: at its edge
+
+    def test_home_x_opens_on_the_entry(self):
+        body = ([kit.RuleRow([("── A " + "─" * 195, None)]), []]
+                + [[(" " * 120, None), ("[Entry]", None)]] * 3 + [[]]
+                + [[("[Far] " + "x" * 194, None)]])
+        self.assertEqual(view.home_x(body, 40, 20), 120 + 7 // 2 - 20)   # the entry centred
+        self.assertEqual(view.home_x([[("x" * 30, None)]], 40, 20), 0)  # fits: lead_in's
+        wide = [[(" " * 10, None), ("y" * 100, None)], [], [("z" * 200, None)]]
+        self.assertEqual(view.home_x(wide, 40, 20), 10)          # a wider entry: its start
+        self.assertEqual(view.home_x([[(" " * 300, None), ("e", None)], [], [("z" * 310, None)]],
+                                     40, 20), 270)               # never past the end
 
     def test_centre(self):
         self.assertEqual(view.centre_origin(40, 10), 15)
@@ -118,11 +135,15 @@ class TestFitToggle(_Doc):
         st.key("o")
         self.assertTrue(view.keys_legend(st)[at + 1][1][2])
 
-    def test_auto_picks_by_the_overflow(self):
-        self.assertEqual(view.pick_layout(80, 500, 100, 40), "wrap")    # it fits across
-        self.assertEqual(view.pick_layout(200, 20, 100, 40), "wrap")    # wide, short
-        self.assertEqual(view.pick_layout(120, 400, 100, 40), "pan")    # tall, a bit wide
-        self.assertEqual(view.pick_layout(200, 80, 100, 40), "wrap")    # as much across as down
+    def test_auto_picks_by_what_wrapping_costs(self):
+        pick = view.pick_layout
+        self.assertEqual(pick((80, 500), (80, 500), 100, 40), "wrap")      # it fits across
+        self.assertEqual(pick((164, 222), (144, 223), 144, 37), "wrap")   # wrap fits, as tall
+        self.assertEqual(pick((220, 447), (140, 466), 144, 37), "wrap")
+        self.assertEqual(pick((120, 400), (100, 600), 100, 40), "wrap")   # 1.5× exactly
+        self.assertEqual(pick((120, 400), (100, 601), 100, 40), "pan")    # grows too tall
+        self.assertEqual(pick((200, 10), (100, 30), 100, 40), "wrap")     # taller, still fits
+        self.assertEqual(pick((200, 50), (130, 60), 100, 40), "pan")      # wrap can't fit
         st = self.state(WIDE, payloads=True)
         st.frame(40, 60)                                  # wide and short: wrapped
         self.assertEqual(st.placing, "wrap")
@@ -195,12 +216,19 @@ class TestPan(_Doc):
         st.frame(60, 20)
         self.assertEqual(st.sy, 0)
         self.assertIn("[N0]", "\n".join(plain(st.frame(60, 20))))
-        st.key("z")
-        st.frame(60, 20)
-        self.assertEqual(st.sy, (len(st._rows) - st._vh) // 2)
-        st.key("g")
-        st.frame(60, 20)
-        self.assertEqual(st.sy, 0)
+        st = self.state(WIDE, payloads=True)          # wider than 40: z has room across
+        st.key("f")
+        st.frame(40, 12)
+        for _ in range(3):
+            st.key("down")
+        st.frame(40, 12)
+        self.assertEqual(st.sy, 3)
+        st.key("z")                                   # centred across, its row kept
+        st.frame(40, 12)
+        self.assertEqual((st.sx, st.sy), (view.centre_origin(st._width, 40), 3))
+        st.key("g")                                   # home: the entry, the top row
+        st.frame(40, 12)
+        self.assertEqual((st.sx, st.sy), (view.home_x(st._rows, 40, st._vh), 0))
 
     def test_view_toggle_goes_home(self):
         st = self.state(TALL)
@@ -243,6 +271,125 @@ class TestMouse(_Doc):
         st.mouse(view.Mouse(66, 5, 5, False))
         st.frame(60, 20)
         self.assertEqual(st.sx, x0 - view.SCROLL_X)
+
+
+class TestDefaultLayout(_Doc):
+    """The view a reader gets with no keys (campaign B1–B4)."""
+
+    SIZES = ((60, 20), (80, 24), (100, 30), (144, 40), (200, 60))
+
+    def test_the_drawing_keeps_all_but_three_rows(self):
+        for text, errors in ((TALL, 0), (WIDE, 0), ("[A] -> [B] : go(\n", 1)):
+            for v in view.VIEWS:
+                self.path.write_text(text)
+                st = view.ViewState(self.path, view=v)
+                st.reload(force=True)
+                for cols, rows in self.SIZES:
+                    frame = plain(st.frame(cols, rows))
+                    self.assertGreaterEqual(st._vh, rows - 3 - errors, (v, cols, rows))
+                    self.assertTrue(frame[-1 - errors].startswith("? keys · l lint: "),
+                                    frame[-3:])
+
+    def test_the_first_lint_error_is_said_under_the_hint(self):
+        st = self.state("[A] -> [B] : go(\n")
+        st.do_lint = True
+        frame = plain(st.frame(80, 24))
+        self.assertRegex(frame[-2], r"^\? keys · l lint: \dE \dW$")
+        self.assertTrue(frame[-1].startswith("error:1 "))
+
+    def test_question_mark_shows_keys_and_legend_within_a_third(self):
+        st = self.state(WIDE)
+        self.assertNotIn("keys   ", "\n".join(plain(st.frame(100, 30))))
+        self.assertTrue(st.key("?"))
+        frame = plain(st.frame(100, 30))
+        self.assertTrue(any(ln.startswith("keys   ") for ln in frame))
+        self.assertTrue(any(ln.startswith("arrows ") for ln in frame))   # the graph's legend
+        self.assertLessEqual(30 - st._vh, max(3, 30 // 3))
+        st.key("l")
+        st.key("c")
+        for cols, rows in self.SIZES:
+            st.frame(cols, rows)
+            self.assertLessEqual(rows - st._vh, max(3, rows // 3), (cols, rows))
+        st.key("?")
+        st.key("l")
+        st.key("c")
+        self.assertEqual(st.frame(100, 30)[-1][0][0], "?")
+
+    def test_l_opens_the_lint_panel(self):
+        st = self.state("#!sketch\n" + SMALL)
+        self.assertNotIn("lint: OK", plain(st.frame(80, 24)))
+        st.key("l")
+        self.assertIn("lint: OK", plain(st.frame(80, 24)))
+
+    def test_a_narrow_drawing_is_centred_and_top_aligned(self):
+        for layout in ("wrap", "pan"):
+            st = self.state(SMALL, layout=layout)
+            body, w = st.natural()
+            frame = plain(st.frame(100, 24))
+            drawn = [ln for ln in frame[1:1 + st._vh]]
+            lead = min(len(ln) - len(ln.lstrip()) for ln in drawn if ln.strip())
+            self.assertEqual(lead, (100 - w) // 2, layout)
+            self.assertEqual(drawn[0].strip(), plain(body)[0].strip(), layout)
+
+    def test_a_resize_re_homes_unless_panned(self):
+        st = self.state(TALL, view="tree")
+        st.frame(200, 120)
+        st.frame(90, 30)
+        fresh = self.state(TALL, view="tree")
+        fresh.frame(90, 30)
+        self.assertEqual((st.sx, st.sy), (fresh.sx, fresh.sy))
+        st = self.state(TALL, view="tree", layout="pan")
+        st.frame(60, 20)
+        for _ in range(20):
+            st.key("down")
+        st.frame(60, 20)
+        at = st.sy / len(st._rows)
+        st.frame(60, 12)                                # the reader's place kept
+        self.assertAlmostEqual(st.sy / len(st._rows), at, delta=0.05)
+        st.key("g")
+        st.frame(60, 20)
+        st.frame(60, 12)                                # home again: re-homed
+        self.assertEqual(st.sy, 0)
+
+    def test_o_and_f_re_home_unless_panned(self):
+        st = self.state(TALL, layout="pan")
+        st.frame(60, 20)
+        st.key("f")
+        st.frame(60, 20)
+        self.assertEqual(st.sy, 0)
+        for _ in range(5):
+            st.key("down")
+        st.frame(60, 20)
+        st.key("f")
+        st.frame(60, 20)
+        self.assertGreater(st.sy, 0)                   # panned: kept
+
+    def test_pan_opens_on_the_entry(self):
+        # A narrow first section centred within a wide second one: column 0 is blank.
+        text = ("--- A ---\n[Entry] -> [Next]\n--- B ---\n"
+                + "".join(f"[Hub] -> [Wide{i}]\n" for i in range(12)))
+        st = self.state(text, layout="pan")
+        frame = plain(st.frame(40, 20))
+        self.assertTrue(any("[Entry]" in ln for ln in frame[1:1 + st._vh]))
+        self.assertGreater(st.sx, 0)
+
+
+class TestHostLayout(_Doc):
+    def test_frames_draw_says_home_x_and_picks_as_the_live_view(self):
+        from sigil.present import frames
+        text = ("--- A ---\n[Entry] -> [Next]\n--- B ---\n"
+                + "".join(f"[Hub] -> [Wide{i}]\n" for i in range(12)))
+        self.path.write_text(text)
+        for v in ("graph", "flow", "tree"):
+            for cols, rows in ((40, 20), (80, 24), (200, 60)):
+                st = view.ViewState(self.path, view=v, do_lint=False)
+                st.reload(force=True)
+                st.frame(cols, rows)
+                out = frames.draw(self.path, v, width=cols, height=st._vh)
+                self.assertEqual(out["layout"], st.placing, (v, cols))
+                self.assertIn("home_x", out)
+                if st.placing == "pan":
+                    self.assertEqual(out["home_x"], st.sx, (v, cols))
 
 
 if __name__ == "__main__":

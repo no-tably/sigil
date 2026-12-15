@@ -47,15 +47,15 @@
 
                           <Signal> ▾   (Courier) ▾
 
-╭╌ ↺ loop @each x of {Items} ╌╮  ╭╌ ↺ loop @while |Q|.nonempty ╌╌╌╌╌╌╮
-╎     [Worker] ↺ ──▶ |Q|      ╎  ╎ [Worker] ↺ ╌╌▶ <metric> ──▶ |Obs| ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ loop @each x of {Items} ╌╮  ╭╌ loop @while |Q|.nonempty ╌╌╌╌╌╌╌╌╮
+╎    [Worker] ↺ ──▶ |Q|     ╎  ╎ [Worker] ↺ ╌╌▶ <metric> ──▶ |Obs| ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-╭╌ ↺ loop @until {Job}.state = done ╌╮  ╭╌ ↺ loop @times 3 ╌╌╌╮  ╭╌ ∥ parallel @all ╌╌╌╌╌╌╮
-╎         [Poller] ──▶ [Api]         ╎  ╎ [Pinger] ──▶ (Peer) ╎  ╎ [Api] ─┬─▶┐[Inventory] ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╎        ├─✖┘            ╎
-                                                                 ╎        ╰─▶ [Fraud]     ╎
-                                                                 ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ loop @until {Job}.state = done ╌╮  ╭╌ loop @times 3 ╌╌╌╌╌╮  ╭╌ ∥ parallel @all ╌╌╌╌╌╌╮
+╎        [Poller] ──▶ [Api]        ╎  ╎ [Pinger] ──▶ (Peer) ╎  ╎ [Api] ─┬─▶┐[Inventory] ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╎        ├─✖┘            ╎
+                                                               ╎        ╰─▶ [Fraud]     ╎
+                                                               ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 ╭╌ ∥ parallel @any ╌╌╌╌╮  ╭╌ ∥ parallel @none ╌╌╮  ╭╌ ◇ branch on {Request}.kind ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
 ╎ [Api] ─┬─▶ [MirrorA] ╎  ╎ [Api] ╌╌▶ [Metrics] ╎  ╎ {Request} ┄┬a▶ [Reader] ───┬─▶ |DB| ──▶ |WAL| ╎
@@ -120,7 +120,12 @@ b┆[Bullet]/
                                         Free ───────a▶ Away
                                         a┆<assign>
 
-coverage.sigil: 127 nodes, 75 edges, 7 expansions · #!sketch
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+
+coverage.sigil: 127 nodes, 75 edges, 7 units · #!sketch
 info:83:SGL070: glyph [Tree.walk] appears twice on one flow line. If it plays two roles, consider
   role-qualified names (e.g. [Tree.walk.read] / [Tree.walk.write]) or expand at L2 with `:= { ...
   }`.

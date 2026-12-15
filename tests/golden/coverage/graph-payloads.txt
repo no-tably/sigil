@@ -86,52 +86,53 @@
 
                               <Signal> ▾   (Courier) ▾
 
-        ╭╌ ↺ loop @each x of {Items} ╌╮  ╭╌ ↺ loop @while |Q|.nonempty ╌╮
-        ╎          [Worker]           ╎  ╎           [Worker]           ╎
-        ╎              │              ╎  ╎               ╎              ╎
-        ╎              │              ╎  ╎               ▼              ╎
-        ╎       ┆pop => {Job}┆        ╎  ╎           <metric>           ╎
-        ╎              │              ╎  ╎               │              ╎
-        ╎              ▼              ╎  ╎               ▼              ╎
-        ╎             |Q|             ╎  ╎             |Obs|            ╎
-        ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ loop @each x of {Items} ╌╮  ╭╌ loop @while |Q|.nonempty ╌╮  ╭╌ loop @until {Job}.state = done ╌╮
+╎         [Worker]          ╎  ╎          [Worker]          ╎  ╎             [Poller]             ╎
+╎             │             ╎  ╎              ╎             ╎  ╎                 │                ╎
+╎             │             ╎  ╎              ▼             ╎  ╎                 ▼                ╎
+╎      ┆pop => {Job}┆       ╎  ╎          <metric>          ╎  ╎               [Api]              ╎
+╎             │             ╎  ╎              │             ╎  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╎             ▼             ╎  ╎              ▼             ╎
+╎            |Q|            ╎  ╎            |Obs|           ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-        ╭╌ ↺ loop @until {Job}.state = done ╌╮  ╭╌ ↺ loop @times 3 ╌╮
-        ╎              [Poller]              ╎  ╎      [Pinger]     ╎
-        ╎                  │                 ╎  ╎          │        ╎
-        ╎                  ▼                 ╎  ╎          ▼        ╎
-        ╎                [Api]               ╎  ╎       (Peer)      ╎
-        ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ loop @times 3 ╌╮  ╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
+╎     [Pinger]    ╎  ╎                    [Api]                          ╎
+╎         │       ╎  ╎                      │                            ╎
+╎         ▼       ╎  ╎    ┌─────────────────┼──────────────────┐         ╎
+╎      (Peer)     ╎  ╎    │                 │                  │         ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╎ ┆score┆   ┆reserve => {Hold}┆   ┆release({Hold})┆ ╎
+                     ╎     │                    │         │              ╎
+                     ╎     ▼                    ▼         ✖              ╎
+                     ╎  [Fraud]                 [Inventory]              ╎
+                     ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-        ╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮  ╭╌ ∥ parallel @any ╌╌╌╌╌╌╌╌╮
-        ╎                    [Api]                          ╎  ╎           [Api]          ╎
-        ╎                      │                            ╎  ╎             │            ╎
-        ╎    ┌─────────────────┼──────────────────┐         ╎  ╎      ┌──────┴──────┐     ╎
-        ╎    │                 │                  │         ╎  ╎      ▼             ▼     ╎
-        ╎ ┆score┆   ┆reserve => {Hold}┆   ┆release({Hold})┆ ╎  ╎  [MirrorA]     [MirrorB] ╎
-        ╎     │                    │         │              ╎  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
-        ╎     ▼                    ▼         ✖              ╎
-        ╎  [Fraud]                 [Inventory]              ╎
-        ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
-
-        ╭╌ ∥ parallel @none ╌╮  ╭╌ ◇ branch on {Request}.kind ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
-        ╎        [Api]       ╎  ╎                  ◇ {Request}.kind                    ╎
-        ╎          ╎         ╎  ╎                          ┆                           ╎
-        ╎          ▼         ╎  ╎            ┌┄┄┄┄┄┄┄┄┬┄┄┄┄┴┄┄┄┄┬┄┄┄┄┄┄┄┐              ╎
-        ╎      [Metrics]     ╎  ╎            ┆        ┆         ┆       ┆              ╎
-        ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╎         ┆read┆   ┆write┆   ┆admin┆   ┆_┆             ╎
-                                ╎            ┆      ┆             ┆     ┆              ╎
-                                ╎      ┌┄┄┄┄┄┘      ┆             ┆     └┄┄┄┄┄┄┄┄┐     ╎
-                                ╎      ▼            ▼             ▼              ▼     ╎
-                                ╎  [Reader]     [Writer]     [AdminSvc]     <Rejected> ╎
-                                ╎      │            │                                  ╎
-                                ╎      └───┐  ┌─────┘                                  ╎
-                                ╎          ▼  ▼                                        ╎
-                                ╎          |DB|                                        ╎
-                                ╎            │                                         ╎
-                                ╎            ▼                                         ╎
-                                ╎          |WAL|                                       ╎
-                                ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ ∥ parallel @any ╌╌╌╌╌╌╌╌╮  ╭╌ ∥ parallel @none ╌╮
+╎           [Api]          ╎  ╎        [Api]       ╎
+╎             │            ╎  ╎          ╎         ╎
+╎      ┌──────┴──────┐     ╎  ╎          ▼         ╎
+╎      ▼             ▼     ╎  ╎      [Metrics]     ╎
+╎  [MirrorA]     [MirrorB] ╎  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+                                                                  ┆a┆ {Cart}
+╭╌ ◇ branch on {Request}.kind ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮          ┆b┆ {creds}
+╎                  ◇ {Request}.kind                    ╎          ┆c┆ charge(amount) ↩ {Receipt}
+╎                          ┆                           ╎          ┆d┆ score({Cart})
+╎            ┌┄┄┄┄┄┄┄┄┬┄┄┄┄┴┄┄┄┄┬┄┄┄┄┄┄┄┐              ╎          ┆e┆ ⇱ http.get(${url})
+╎            ┆        ┆         ┆       ┆              ╎          ┆f┆ false
+╎         ┆read┆   ┆write┆   ┆admin┆   ┆_┆             ╎          ┆g┆ {retries: 3, mode: "x"}
+╎            ┆      ┆             ┆     ┆              ╎          ┆h┆ "ack"
+╎      ┌┄┄┄┄┄┘      ┆             ┆     └┄┄┄┄┄┄┄┄┐     ╎          ┆i┆ [1, 2, 3]
+╎      ▼            ▼             ▼              ▼     ╎          ┆j┆ 0.5
+╎  [Reader]     [Writer]     [AdminSvc]     <Rejected> ╎          ┆k┆ null
+╎      │            │                                  ╎          ┆l┆ ${state.history} ++ [${out}]
+╎      └───┐  ┌─────┘                                  ╎          ┆m┆ ${state.count} + 1
+╎          ▼  ▼                                        ╎          ┆n┆ ${a} || {b: 1}
+╎          |DB|                                        ╎          ┆o┆ ${n} * 2 - ${m} / 4
+╎            │                                         ╎          ┆p┆ """You are a strict rubric…"""
+╎            ▼                                         ╎          ┆q┆ ↺ run()
+╎          |WAL|                                       ╎          ┆r┆ ↻ child
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯          ┆s┆ query => {Rows}
 
 ── Composition ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -227,26 +228,10 @@
                                                ▼ <assign>
                                             ⟨Away⟩
 
-                                                                  ┆a┆ {Cart}
-                                                                  ┆b┆ {creds}
-                                                                  ┆c┆ charge(amount) ↩ {Receipt}
-                                                                  ┆d┆ score({Cart})
-                                                                  ┆e┆ ⇱ http.get(${url})
-                                                                  ┆f┆ false
-                                                                  ┆g┆ {retries: 3, mode: "x"}
-                                                                  ┆h┆ "ack"
-                                                                  ┆i┆ [1, 2, 3]
-                                                                  ┆j┆ 0.5
-                                                                  ┆k┆ null
-                                                                  ┆l┆ ${state.history} ++ [${out}]
-                                                                  ┆m┆ ${state.count} + 1
-                                                                  ┆n┆ ${a} || {b: 1}
-                                                                  ┆o┆ ${n} * 2 - ${m} / 4
-                                                                  ┆p┆ """You are a strict rubric…"""
-                                                                  ┆q┆ ↺ run()
-                                                                  ┆r┆ ↻ child
-                                                                  ┆s┆ query => {Rows}
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  compact boxes: ~ mutable · * stream · ‹N› role
+        · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻ recursion  ⇱ host op  ╭┄{…}┄╯ payload  ↩
+        returns
 
-compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
-
-coverage.sigil: 127 nodes, 75 edges, 7 expansions · #!sketch
+coverage.sigil: 127 nodes, 75 edges, 7 units · #!sketch

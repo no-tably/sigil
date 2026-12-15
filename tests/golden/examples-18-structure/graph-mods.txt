@@ -23,4 +23,9 @@
                                          │ {Hits} │     │ |Replica| │
                                          └────────┘     └───────────┘
 
-examples-18-structure.sigil: 14 nodes, 12 edges, 0 expansions · #!sketch
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op  ┆@… ×N┆ modifiers
+
+examples-18-structure.sigil: 14 nodes, 12 edges, 0 units · #!sketch

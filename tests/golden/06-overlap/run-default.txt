@@ -33,7 +33,7 @@ happy run (every default) · ok · 137 frames   x plays it   [ ] another scenari
 run    █ working  ░ waiting  ◆ lands  ╰──▶ call  ╰╌╌▶ async  ╰━━▶ produces  ╰══▶ broadcast
        ╰──✖ error  ───↩ reply  ✖ fails on arrival  ✕ failed  ⊘ cancelled  ↺ self-call  ↻k depth k
        ∥k at once  ┤ base case  ⇱ host  • reached  ◌ spawning  ┆ episode  ≈ quiet ticks
-       ↺k iteration k  ▼ now  ▸ running
+       ik iteration k  ▼ now  ▸ running
 
-06-overlap.sigil: 9 nodes, 14 edges, 0 expansions · #!sketch
+06-overlap.sigil: 9 nodes, 14 edges, 0 units · #!sketch
 lint: OK

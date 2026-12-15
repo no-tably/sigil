@@ -6,4 +6,10 @@
 
 [[Retry]]
 
-examples-10.sigil: 7 nodes, 7 edges, 0 expansions
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+       ┄┄r read  ┄┄w write  ┄┄b borrow  ┄┄ƀ borrow(read)  1w writers
+
+examples-10.sigil: 7 nodes, 7 edges, 0 units

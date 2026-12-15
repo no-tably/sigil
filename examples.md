@@ -653,7 +653,7 @@ loop @while node {
 flow; `●` a lane's source, `◀` each target):
 
 ```text
-── systems ───────────────────────────
+── arena ─────────────────────────────
 [Ship]
 ├─& {Transform} ◀────────────────┬─┐
 ├─& {Health} ◀───────────────────│─│─┐
@@ -667,6 +667,7 @@ flow; `●` a lane's source, `◀` each target):
 ├─& {Health} ◀───────────│───│─│─│─│─┤
 └─{shattered}? [Shard] ◀━│━┓ │ │ │ │ │
                          │ ┃ │ │ │ │ │
+── systems ───────────────────────────
 [Physics] ───────────────│─┃─│─│─● │ │
 [Steering] ◀─────────────┴─┃─│─│───● │
 [Homing] ──────────────────┃─● │     │
@@ -814,7 +815,7 @@ where the prose says — `{Order}` in `Cancelled`, `[Checkout]` back in `Idle`.
 **Tree view** (`sigil view FILE --tree`):
 
 ```text
-── wiring ─────────────────────────────
+── structure ──────────────────────────
 [Router] ◀────────────────────────────┐
 ├─(3)─ [ZoneA] ─────────────────●     │
 └─(1)─ [ZoneB] ─────────────●   │     │
@@ -829,6 +830,7 @@ where the prose says — `{Order}` in `Cancelled`, `[Checkout]` back in `Idle`.
 ├─_ [PrimaryPsp] ⎫ ◀──────┘ │ │ ╎ ╎ ┃ │
 └─_ [StandbyPsp] ⎭ ◀────────┘ │ ╎ ╎ ┃ │
                               │ ╎ ╎ ┃ │
+── wiring ─────────────────────────────
 (User) ───────────────────────●─╎─╎─┃─●
 {Hits} ◀━━━━━━━━━━━━━━━━━━━━━━━━╎━╎━┛
 |Primary| ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌○ ╎

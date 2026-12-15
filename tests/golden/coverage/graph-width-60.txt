@@ -137,65 +137,64 @@
 
                     <Signal> ▾   (Courier) ▾
 
-            ╭╌ ↺ loop @each x of {Items} ╌╮
-            ╎           [Worker]          ╎
-            ╎               │             ╎
-            ╎               ▼             ╎
-            ╎              |Q|            ╎
-            ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+           ╭╌ loop @each x of {Items} ╌╮
+           ╎          [Worker]         ╎
+           ╎              │            ╎
+           ╎              ▼            ╎
+           ╎             |Q|           ╎
+           ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-            ╭╌ ↺ loop @while |Q|.nonempty ╌╮
-            ╎           [Worker]           ╎
-            ╎               ╎              ╎
-            ╎               ▼              ╎
-            ╎           <metric>           ╎
-            ╎               │              ╎
-            ╎               ▼              ╎
-            ╎             |Obs|            ╎
-            ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+           ╭╌ loop @while |Q|.nonempty ╌╮
+           ╎          [Worker]          ╎
+           ╎              ╎             ╎
+           ╎              ▼             ╎
+           ╎          <metric>          ╎
+           ╎              │             ╎
+           ╎              ▼             ╎
+           ╎            |Obs|           ╎
+           ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-            ╭╌ ↺ loop @until {Job}.state = done ╌╮
-            ╎              [Poller]              ╎
-            ╎                  │                 ╎
-            ╎                  ▼                 ╎
-            ╎                [Api]               ╎
-            ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+           ╭╌ loop @until {Job}.state = done ╌╮  ╭╌ loop @times 3 ╌╮
+           ╎             [Poller]             ╎  ╎     [Pinger]    ╎
+           ╎                 │                ╎  ╎         │       ╎
+           ╎                 ▼                ╎  ╎         ▼       ╎
+           ╎               [Api]              ╎  ╎      (Peer)     ╎
+           ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-            ╭╌ ↺ loop @times 3 ╌╮  ╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╮
-            ╎      [Pinger]     ╎  ╎          [Api]           ╎
-            ╎          │        ╎  ╎            │ │           ╎
-            ╎          ▼        ╎  ╎     ┌──────┴─┼────┐      ╎
-            ╎       (Peer)      ╎  ╎     │        └────┼─┐    ╎
-            ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╎     ▼             ▼ ✖    ╎
-                                   ╎  [Fraud]     [Inventory] ╎
-                                   ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+           ╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╮  ╭╌ ∥ parallel @any ╌╌╌╌╌╌╌╌╮
+           ╎          [Api]           ╎  ╎           [Api]          ╎
+           ╎            │ │           ╎  ╎             │            ╎
+           ╎     ┌──────┴─┼────┐      ╎  ╎      ┌──────┴──────┐     ╎
+           ╎     │        └────┼─┐    ╎  ╎      ▼             ▼     ╎
+           ╎     ▼             ▼ ✖    ╎  ╎  [MirrorA]     [MirrorB] ╎
+           ╎  [Fraud]     [Inventory] ╎  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+           ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-            ╭╌ ∥ parallel @any ╌╌╌╌╌╌╌╌╮  ╭╌ ∥ parallel @none ╌╮
-            ╎           [Api]          ╎  ╎        [Api]       ╎
-            ╎             │            ╎  ╎          ╎         ╎
-            ╎      ┌──────┴──────┐     ╎  ╎          ▼         ╎
-            ╎      ▼             ▼     ╎  ╎      [Metrics]     ╎
-            ╎  [MirrorA]     [MirrorB] ╎  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
-            ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+           ╭╌ ∥ parallel @none ╌╮
+           ╎        [Api]       ╎
+           ╎          ╎         ╎
+           ╎          ▼         ╎
+           ╎      [Metrics]     ╎
+           ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-            ╭╌ ◇ branch on {Request}.kind ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
-            ╎                  ◇ {Request}.kind                    ╎
-            ╎                          ┆                           ╎
-            ╎            ┌┄┄┄┄┄┄┄┄┬┄┄┄┄┴┄┄┄┄┬┄┄┄┄┄┄┄┐              ╎
-            ╎            ┆        ┆         ┆       ┆              ╎
-            ╎         ┆read┆   ┆write┆   ┆admin┆   ┆_┆             ╎
-            ╎            ┆      ┆             ┆     ┆              ╎
-            ╎      ┌┄┄┄┄┄┘      ┆             ┆     └┄┄┄┄┄┄┄┄┐     ╎
-            ╎      ▼            ▼             ▼              ▼     ╎
-            ╎  [Reader]     [Writer]     [AdminSvc]     <Rejected> ╎
-            ╎      │            │                                  ╎
-            ╎      └───┐  ┌─────┘                                  ╎
-            ╎          ▼  ▼                                        ╎
-            ╎          |DB|                                        ╎
-            ╎            │                                         ╎
-            ╎            ▼                                         ╎
-            ╎          |WAL|                                       ╎
-            ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+           ╭╌ ◇ branch on {Request}.kind ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
+           ╎                  ◇ {Request}.kind                    ╎
+           ╎                          ┆                           ╎
+           ╎            ┌┄┄┄┄┄┄┄┄┬┄┄┄┄┴┄┄┄┄┬┄┄┄┄┄┄┄┐              ╎
+           ╎            ┆        ┆         ┆       ┆              ╎
+           ╎         ┆read┆   ┆write┆   ┆admin┆   ┆_┆             ╎
+           ╎            ┆      ┆             ┆     ┆              ╎
+           ╎      ┌┄┄┄┄┄┘      ┆             ┆     └┄┄┄┄┄┄┄┄┐     ╎
+           ╎      ▼            ▼             ▼              ▼     ╎
+           ╎  [Reader]     [Writer]     [AdminSvc]     <Rejected> ╎
+           ╎      │            │                                  ╎
+           ╎      └───┐  ┌─────┘                                  ╎
+           ╎          ▼  ▼                                        ╎
+           ╎          |DB|                                        ╎
+           ╎            │                                         ╎
+           ╎            ▼                                         ╎
+           ╎          |WAL|                                       ╎
+           ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 ── Composition ─────────────────────────────────────────────────────────────────
 
@@ -290,7 +289,13 @@
 graph: a row is 80 wide, 60 here;
 the tree view reads narrow panes best
 
-compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ ·
-               ▸ collapsed  ▾ shown
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error
+       ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame
+       ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race
+       / one of  ▼ [A]/ in path  │ from [A]/ out of path
+       compact boxes: ~ mutable · * stream · ‹N› role
+        · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻
+        recursion  ⇱ host op
 
-coverage.sigil: 127 nodes, 75 edges, 7 expansions · #!sketch
+coverage.sigil: 127 nodes, 75 edges, 7 units · #!sketch

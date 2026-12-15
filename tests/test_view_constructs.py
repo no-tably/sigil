@@ -96,7 +96,7 @@ branch on {Request}.kind {
 class TestBlocks(unittest.TestCase):
     def test_graph_frames_carry_their_titles(self):
         out = graph(BLOCKS)
-        for title in ("╭╌ ↺ loop @while |Q|.nonempty ╌", "╭╌ ∥ parallel @all ╌",
+        for title in ("╭╌ loop @while |Q|.nonempty ╌", "╭╌ ∥ parallel @all ╌",
                       "╭╌ □ checkout ╌", "╭╌ □ [Handler] @owns |Conn| ╌",
                       "╭╌ ◇ branch on {Request}.kind ╌"):
             self.assertIn(title, out)
@@ -128,10 +128,10 @@ class TestBlocks(unittest.TestCase):
     def test_nested_blocks_nest(self):
         doc = "parallel @all {\n  [A] -> [C]\n  loop @times 2 {\n    [A] -> [B]\n  }\n}\n"
         out = graph(doc)
-        self.assertRegex(line_with(out, "↺ loop @times 2"), r"^╎ ╭╌ ↺ loop @times 2")
+        self.assertRegex(line_with(out, "loop @times 2"), r"^╎ ╭╌ loop @times 2")
         t = tree(doc)
         self.assertIn("┌─── ∥ parallel @all", t)
-        self.assertRegex(line_with(t, "↺ loop @times 2"), r"^│ ├─ ↺ loop @times 2")
+        self.assertRegex(line_with(t, "loop @times 2"), r"^│ ├─ loop @times 2")
         self.assertRegex(line_with(t, "[B]"), r"^└─└─ \[B\]")
 
     def test_tree_brackets_headers_and_arm_labels(self):
@@ -139,7 +139,7 @@ class TestBlocks(unittest.TestCase):
             for entry, arm in (("[Reader]", "‹read›"), ("[Writer]", "‹write›")):
                 self.assertIn(f"{entry} {arm}", out)
         out = tree(BLOCKS)
-        self.assertRegex(out, r"┌─+ ↺ loop @while \|Q\|\.nonempty")
+        self.assertRegex(out, r"┌─+ loop @while \|Q\|\.nonempty")
         self.assertRegex(line_with(out, "|Obs|"), r"^[│ ]*└─+ \|Obs\|")
         self.assertIn("◇ branch on {Request}.kind", out)
         for entry, arm in (("[Reader]", "‹read›"), ("[Writer]", "‹write›"),
@@ -514,7 +514,7 @@ class TestInternalsAndOneOf(unittest.TestCase):
         out = tree(self.DOC)
         self.assertRegex(out, r"(?m)^\S* *├┄┄ \[Router\]")
         self.assertRegex(out, r"[├└]── \[Hull\]")          # contains stays solid
-        self.assertIn("┆   ↺ loop", out)                    # the rail runs on dotted
+        self.assertIn("┆   loop", out)                    # the rail runs on dotted
         self.assertNotRegex(out, r"[├└]── \[Router\]")
 
     def test_nested_members_keep_dotted_rails(self):
@@ -647,10 +647,10 @@ class TestBlockAndDocumentNotes(unittest.TestCase):
 
     def test_a_header_comment_on_a_loop_frame(self):
         doc = "[A] -> [B]\nloop @times 3 {   # bounded\n  [A] -> [C]\n}\n"
-        self.assertIn("↺ loop @times 3 #1", graph(doc, notes="markers"))
+        self.assertIn("loop @times 3 #1", graph(doc, notes="markers"))
         # An inline comment trails its line: the header row's right margin.
-        self.assertRegex(line_with(tree(doc, notes="markers"), "↺ loop"), r"↺ loop @times 3 ┄.*#1$")
-        self.assertIn("# bounded", line_with(tree(doc, notes="callouts"), "↺ loop"))
+        self.assertRegex(line_with(tree(doc, notes="markers"), "loop @"), r"loop @times 3 ┄.*#1$")
+        self.assertIn("# bounded", line_with(tree(doc, notes="callouts"), "loop @"))
 
     def test_no_notes_mode_tags_nothing(self):
         self.assertNotIn("#1", graph(self.DOC))

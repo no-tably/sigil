@@ -104,12 +104,13 @@ class DrawTest(unittest.TestCase):
         self.assertGreater(widest(panned), 30)                  # the natural layout
         self.assertEqual(run_pane(*wide)["layout"], "wrap")     # auto without a height
         g = parse_document(SHOP.read_text(encoding="utf-8"))
-        rows, w = app.compose_view(g, "graph", depth=1, payloads=False, notes="off",
-                                   triggers=True, spaced=True, width=None, access=False,
-                                   mods=False, events="nodes")
+        kw = dict(depth=1, payloads=False, notes="off", triggers=True, spaced=True,
+                  access=False, mods=False, events="nodes")
         for height in (5, 400):
+            rows, w = app.compose_view(g, "graph", width=None, rows=height, **kw)
+            fit, fw = app.compose_view(g, "graph", width=30, rows=height, **kw)
             self.assertEqual(run_pane(*wide, "--height", str(height))["layout"],
-                             app.pick_layout(w, len(rows), 30, height))
+                             app.pick_layout((w, len(rows)), (fw, len(fit)), 30, height))
 
     def test_wide_and_zero_width_characters_become_one_cell(self):
         tables: list = []

@@ -163,7 +163,9 @@ class Frames(_Doc):
         full = frames.draw(self.path, "graph", boxes="full")
         compact = frames.draw(self.path, "graph", boxes="compact")
         self.assertLess(len(compact["frames"][0]), len(full["frames"][0]))
-        self.assertGreater(len(compact["legend"]), len(full["legend"]))
+        said = lambda d: "".join(t for row in d["legend"] for t, _s in row)
+        self.assertIn("⟨state⟩", said(compact))           # the compact boxes' marks
+        self.assertNotIn("⟨state⟩", said(full))
         off = frames.draw(self.path, "tree", wires="off")
         self.assertNotIn("error", off)
 

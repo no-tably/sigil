@@ -70,12 +70,12 @@
 
                           <Signal> ▾   (Courier) ▾
 
-    ╭╌ ↺ loop @each x of {Items} ╌╌╮  ╭╌ ↺ loop @while |Q|.nonempty ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
+    ╭╌ loop @each x of {Items} ╌╌╌╌╮  ╭╌ loop @while |Q|.nonempty ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
     ╎ [Worker] ↺ ────────────▶ |Q| ╎  ╎ [Worker] ↺ ╌╌╌╌╌╌╌╌╌╌╌╌▶ <metric> ──▶ |Obs| ╎
     ╎ ╰─● ┆ @deadline 2s ┆         ╎  ╎ ╰─● ┆ @deadline 2s ┆                        ╎
     ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-    ╭╌ ↺ loop @until {Job}.state = done ╌╌╌╮  ╭╌ ↺ loop @times 3 ╌╌╌╮
+    ╭╌ loop @until {Job}.state = done ╌╌╌╌╌╮  ╭╌ loop @times 3 ╌╌╌╌╌╮
     ╎ [Poller] ──▶ [Api]                   ╎  ╎ [Pinger] ──▶ (Peer) ╎
     ╎              @sla p99<100ms, avail>… ╎  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
     ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
@@ -152,4 +152,10 @@ b┆[Bullet]/
                                         Free ───────a▶ Away
                                         a┆<assign>
 
-coverage.sigil: 127 nodes, 75 edges, 7 expansions · #!sketch
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+       ┆@… ×N┆ modifiers
+
+coverage.sigil: 127 nodes, 75 edges, 7 units · #!sketch

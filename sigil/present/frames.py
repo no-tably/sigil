@@ -20,7 +20,10 @@ JSON object (the document read with the dialect, coloured with --theme, else the
 dialect's THEME, else the default): {"file",
 "view", "width", "layout" (what was drawn: wrap — fitted to --width — or pan —
 the natural layout; auto picks as the live view does for a --width × --height
-pane, wrap without --height), "styles": [[fg hex|null, bg hex|null, bold]],
+pane, wrap without --height), "home_x" (the column a host's pan starts at: a
+drawing wider than --width opens on its entry, as the live view's does
+(app.home_x); 0 for one that fits, which the host centres across its pane),
+"styles": [[fg hex|null, bg hex|null, bold]],
 "frames": [rows], "legend": rows, "summary", "lint": [lines], "scenarios":
 [names], and with --scenario "scenario", "status": [a line per frame], "log":
 [the latest log line per frame], "say": [the narration line per frame: the
@@ -35,9 +38,10 @@ whole design's; a spec that names nothing: {"error": "focus: …"}); a row is
 [[text, style id], …]. A run is drawn a window at a time, every frame of it:
 frames --from … --from + --count - 1 (default 0 and WINDOW; --from last: the
 window that ends at the run's last frame), so the host asks for the next window
-as it plays on. The legend is the tree's key, the flow view's or the run
-view's, then a run's marks (the run view: its path's only; without --scenario
-it draws the happy run). A document or view that cannot be drawn: {"error"}.
+as it plays on. The legend is the view's, as the live view's ? shows it
+(app.legend_rows: the graph's arrows, the tree's key, the flow view's wires or
+the run view's markers), then a run's marks (the run view: its path's only;
+without --scenario it draws the happy run). A document or view that cannot be drawn: {"error"}.
 
 With any cluster longer than one code point drawn, also "clusters": {field:
 side tables} for the fields "frames" (a list per frame), "path" (a list per
@@ -71,10 +75,6 @@ from sigil.model import scene
 from sigil.model import sim as simulator
 from sigil.model import slice as slicer
 from sigil.present import app, kit
-from sigil.present.views import flow as vflow
-from sigil.present.views import graph as vgraph
-from sigil.present.views import run as vrun
-from sigil.present.views import tree as vtree
 
 # cure (vendored; Present's __init__ puts it on the path): the packed wire
 from cure.core.buffer.rows import Rows
@@ -301,38 +301,16 @@ def lint_line(diags) -> str:
 def placing(g, name: str, layout: str, width: int | None, height: int | None,
             kw: dict) -> str:
     """wrap | pan: what `layout` draws in a width × height pane — auto as the
-    live view picks (app.pick_layout on the natural drawing; wrap without a
-    height or a width)."""
+    live view picks (app.pick_layout on the natural drawing and the drawing
+    fitted to `width`, each composed as `kw` says — its "rows" the pane's
+    height; wrap without a height or a width)."""
     if layout != "auto":
         return layout
     if not width or not height:
         return "wrap"
     rows, w = app.compose_view(g, name, **{**kw, "width": None})
-    return app.pick_layout(w, len(rows), width, height)
-
-
-def legend_rows(g, view_name: str, *, depth: int, payloads: bool, events: str, sim: bool,
-                triggers: bool = True, access: bool = False, mods: bool = False,
-                drawn=None) -> list:
-    """The legend rows of a drawing (unwrapped): the tree's key, the flow view's
-    wires or the run view's markers, then (`sim`) a run's marks — the run view:
-    its path's only. `drawn`: the drawing's rows — a graph's compact boxes
-    and a tree's wires mode add their rows."""
-    legend = []
-    if view_name == "tree":
-        legend += vtree.tree_legend(triggers, payloads, access, mods, events,
-                                    calls=app.drawn_call_marks(g, depth, payloads),
-                                    wires_mode=vtree.wires_drawn(drawn))
-    elif view_name == "graph" and vgraph.compact_drawn(drawn):
-        legend.append(vgraph.compact_legend())
-    elif view_name == "flow":
-        legend.append(vflow.flow_legend(triggers, payloads, access, mods, events))
-    elif view_name == "run":
-        legend.append(vrun.run_legend())
-    if sim:
-        legend += ([app.path_legend()] if view_name == "run"
-                   else [app.sim_legend(view_name == "tree"), app.path_legend()])
-    return legend
+    fit, fw = app.compose_view(g, name, **{**kw, "width": width}) if w > width else (rows, w)
+    return app.pick_layout((w, len(rows)), (fw, len(fit)), width, height)
 
 
 def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None = None,
@@ -422,9 +400,10 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
         return {"error": f"scenario: {exc}"}
     except LookupError as exc:
         return {"error": str(exc)}
+    out["home_x"] = app.home_x(rows, width, height or len(rows)) if width else 0
     cols = min(app.LEGEND_WIDTH, width or app.LEGEND_WIDTH)
-    legend = legend_rows(vg, view_name, depth=depth, payloads=payloads, events=events,
-                         sim=bool(scenario), drawn=rows)
+    legend = app.legend_rows(vg, view_name, depth=depth, payloads=payloads, events=events,
+                             sim=bool(scenario), drawn=rows)
     tables = []
     out["legend"] = packed([ln for r in legend for ln in app.wrap_legend(r, cols)], styles,
                            tables)

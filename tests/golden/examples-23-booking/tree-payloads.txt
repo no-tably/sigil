@@ -11,7 +11,7 @@ tree   ─ contains  & has  * spawns  ? when  $ from data  @ attached  ! alerts 
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour  ⇱ host-provided (opaque)
        ┄┆{…}┆ payload, on its target row
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 
-examples-23-booking.sigil: 6 nodes, 5 edges, 0 expansions · #!spec
+examples-23-booking.sigil: 6 nodes, 5 edges, 0 units · #!spec

@@ -30,4 +30,9 @@
 │ [Ship] │ │ [Bullet] │ │ [Asteroid] │
 └────────┘ └──────────┘ └────────────┘
 
-examples-16-arena.sigil: 14 nodes, 9 edges, 0 expansions · #!sketch
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op  ┄┄r read  ┄┄w write  ┄┄b borrow  ┄┄ƀ borrow(read)  1w writers
+
+examples-16-arena.sigil: 14 nodes, 9 edges, 0 units · #!sketch

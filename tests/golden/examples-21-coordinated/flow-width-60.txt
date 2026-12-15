@@ -3,5 +3,14 @@
 [Coordinator] ──▶ |Directives|
 [Worker‹N›] ────▶ |Reports|
 
-examples-21-coordinated.sigil: 4 nodes, 2 edges, 0
-  expansions · #!spec
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error
+       ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target
+       ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column
+       ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm
+       &▶ join: all  &?▶ race  /▶ one of  ↺ self-call
+       ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+
+examples-21-coordinated.sigil: 4 nodes, 2 edges, 0 units
+  · #!spec

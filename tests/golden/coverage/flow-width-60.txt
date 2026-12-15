@@ -62,19 +62,19 @@
 
      <Signal> ▾   (Courier) ▾
 
-    ╭╌ ↺ loop @each x of {Items} ╌╮
-    ╎     [Worker] ↺ ──▶ |Q|      ╎
-    ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+    ╭╌ loop @each x of {Items} ╌╮
+    ╎    [Worker] ↺ ──▶ |Q|     ╎
+    ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-    ╭╌ ↺ loop @while |Q|.nonempty ╌╌╌╌╌╌╮
+    ╭╌ loop @while |Q|.nonempty ╌╌╌╌╌╌╌╌╮
     ╎ [Worker] ↺ ╌╌▶ <metric> ──▶ |Obs| ╎
     ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-    ╭╌ ↺ loop @until {Job}.state = done ╌╮
-    ╎         [Poller] ──▶ [Api]         ╎
-    ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+    ╭╌ loop @until {Job}.state = done ╌╮
+    ╎        [Poller] ──▶ [Api]        ╎
+    ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-    ╭╌ ↺ loop @times 3 ╌╌╌╮  ╭╌ ∥ parallel @all ╌╌╌╌╌╌╮
+    ╭╌ loop @times 3 ╌╌╌╌╌╮  ╭╌ ∥ parallel @all ╌╌╌╌╌╌╮
     ╎ [Pinger] ──▶ (Peer) ╎  ╎ [Api] ─┬─▶┐[Inventory] ╎
     ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╎        ├─✖┘            ╎
                              ╎        ╰─▶ [Fraud]     ╎
@@ -149,4 +149,13 @@ b┆[Bullet]/
                     Free ───────a▶ Away
                     a┆<assign>
 
-coverage.sigil: 127 nodes, 75 edges, 7 expansions · #!sketch
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error
+       ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target
+       ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column
+       ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm
+       &▶ join: all  &?▶ race  /▶ one of  ↺ self-call
+       ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+
+coverage.sigil: 127 nodes, 75 edges, 7 units · #!sketch

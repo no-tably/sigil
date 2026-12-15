@@ -1,34 +1,34 @@
-   ── L1 · crawl ───────────────────────────────────────
-   (Operator) ─────────────────────────●
-   [Scheduler] ↺ ◀─────────────────────┴━◆─●┄┄┄┄┄┄┄┄┄┆a┆
-   {Plan} ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
-   [Crawler] ↺ ◀───────────────────────●───┴─────○─●┄┆b┆
-   [Fetcher] ◀─────────────────────────┴─●───✖─▶┄╎┄│┄┆c┆             ┆a┆ ↺ plan({Seed}) ↩ {Plan}
-   (Web) ⇱ ◀─────────────────────────────┘┄┄┄│┄│┄╎┄│┄┆d┆                 start({Seed})
-   <FetchFailed> ◀───────────────────────────┘ │ ╎ │                 ┆b┆ ↺ throttle(${host})
-   |Robots| ◀──────────────────────────────────┘┄╎┄│┄┆e┆                 crawl({Plan}) ↩ {Site}
-   [Metrics] ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘┄│┄┆f┆             ┆c┆ fetch(${url})
-                                                   │                 ┆d┆ ⇱ http.get(${url})
-┌─ [Parser] ◀──────────────────────────────●─┬─────┘┄┆g┆             ┆e┆ allowed(${url})
-│  ├┄┄ [Lexer] ────────────────────────●   │ │                       ┆f┆ count(${host})
-│  └┄┄ [Builder] ↻ ◀───────────────────┘┄┄┄│┄│┄┄┄┄┄┄┄┆h┆             ┆g┆ parse({Page}) ↩ {Doc}
-│                                          │ │                           parse({Page}) ↩ {Doc}
-│  [Doc.walk] ↻ ◀──────────────────────────┘┄│┄┄┄┄┄┄┄┆i┆             ┆h┆ ↻ nest({Node})
-├─ [Indexer] ──────────────────────────●─✖───●                           build(tokens) ↩ {Doc}
-└─ ↺ loop @each page of {Site}.pages   │ │                           ┆i┆ ↻ child
-   |Index| ◀───────────────────────────┴─┘┄┄┄┄┄┄┄┄┄┄┄┆j┆                 {Doc}
-   {Site}                                                            ┆j┆ reserve(${shard}) ↩ {Lease}
-   [Notifier] ⇱ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┆k┆                 write({Doc}, {Lease})
-                                                                         ✖ release({Lease})
-   [[follow]]                                                        ┆k┆ ⇱ mail.send(${report})
-   └┄┄ [Crawler] ↻ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┆l┆             ┆l┆ ↻ follow(.links)
+   ── L1 · crawl ─────────────────────────────────────
+   (Operator) ───────────────────────●
+   [Scheduler] ↺ ◀───────────────────┴━◆─●┄┄┄┄┄┄┄┄┄┆a┆
+   {Plan} ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
+   [Crawler] ↺ ◀─────────────────────●───┴─────○─●┄┆b┆
+   [Fetcher] ◀───────────────────────┴─●───✖─▶┄╎┄│┄┆c┆               ┆a┆ ↺ plan({Seed}) ↩ {Plan}
+   (Web) ⇱ ◀───────────────────────────┘┄┄┄│┄│┄╎┄│┄┆d┆                   start({Seed})
+   <FetchFailed> ◀─────────────────────────┘ │ ╎ │                   ┆b┆ ↺ throttle(${host})
+   |Robots| ◀────────────────────────────────┘┄╎┄│┄┆e┆                   crawl({Plan}) ↩ {Site}
+   [Metrics] ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘┄│┄┆f┆               ┆c┆ fetch(${url})
+   [Doc.walk] ↻ ◀──────────────────────────┐┄┄┄┄┄│┄┆g┆               ┆d┆ ⇱ http.get(${url})
+┌─ [Indexer] ────────────────────────●─✖─● │     │                   ┆e┆ allowed(${url})
+│  |Index| ◀─────────────────────────┴─┘┄│┄│┄┄┄┄┄│┄┆h┆               ┆f┆ count(${host})
+│  {Site}                                │ │     │                   ┆g┆ ↻ child
+│  [Notifier] ⇱ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄│┄│┄┄┄┄┄│┄┆i┆                   {Doc}
+│                                        │ │     │                   ┆h┆ reserve(${shard}) ↩ {Lease}
+│  [[follow]]                            │ │     │                       write({Doc}, {Lease})
+│  └┄┄ [Crawler] ↻ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄│┄│┄┄┄┄┄│┄┆j┆                   ✖ release({Lease})
+│                                        │ │     │                   ┆i┆ ⇱ mail.send(${report})
+│  ── L2 · [Parser] ──────────────────────────────────               ┆j┆ ↻ follow(.links)
+├─ [Parser] ◀────────────────────────────┴─●─────┘┄┆k┆               ┆k┆ parse({Page}) ↩ {Doc}
+│  ├┄┄ [Lexer] ──────────────────────●                                   parse({Page}) ↩ {Doc}
+│  └┄┄ [Builder] ↻ ◀─────────────────┘┄┄┄┄┄┄┄┄┄┄┄┄┄┆l┆               ┆l┆ ↻ nest({Node})
+└─ loop @each page of {Site}.pages                                       build(tokens) ↩ {Doc}
 
 tree   ─ contains  ┄ := internals  & has  * spawns  ? when  $ from data  @ attached  ! alerts
        = gathers  _ one of  (N) weight
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour  ↺ self-call  ↻ recursion
        ⇱ host-provided (opaque)  ↩ returns  ┄┆{…}┆ payload, on its target row
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 
-executions.sigil: 16 nodes, 18 edges, 2 expansions · #!spec
+executions.sigil: 16 nodes, 18 edges, 2 units · #!spec

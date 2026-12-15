@@ -67,5 +67,10 @@
                                                      │ ◉ │
                                                      ╰───╯
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 expansions · #!spec
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op
+
+examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
 lint: OK

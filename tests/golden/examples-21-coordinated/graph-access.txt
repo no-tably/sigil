@@ -13,4 +13,9 @@
 │ |Directives| 1w │   │ |Reports| 1w │
 └─────────────────┘   └──────────────┘
 
-examples-21-coordinated.sigil: 4 nodes, 2 edges, 0 expansions · #!spec
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op  ┄┄r read  ┄┄w write  ┄┄b borrow  ┄┄ƀ borrow(read)  1w writers
+
+examples-21-coordinated.sigil: 4 nodes, 2 edges, 0 units · #!spec

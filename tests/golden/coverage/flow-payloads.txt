@@ -57,15 +57,15 @@
 
                          <Signal> ▾   (Courier) ▾
 
-    ╭╌ ↺ loop @each x of {Items} ╌╮  ╭╌ ↺ loop @while |Q|.nonempty ╌╌╌╌╌╌╌╌╌╌╌╮
-    ╎   [Worker] ↺ ──────a▶ |Q|   ╎  ╎ [Worker] ↺ ╌╌╌╌╌╌╌▶ <metric> ──▶ |Obs| ╎
-    ╎   ╰─● ┆ ↺ run() ┆           ╎  ╎ ╰─● ┆ ↺ run() ┆                        ╎
-    ╎   a┆pop => {Job}            ╎  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
-    ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+    ╭╌ loop @each x of {Items} ╌╮  ╭╌ loop @while |Q|.nonempty ╌╌╌╌╌╌╌╌╌╌╌╌╌╮
+    ╎  [Worker] ↺ ──────a▶ |Q|  ╎  ╎ [Worker] ↺ ╌╌╌╌╌╌╌▶ <metric> ──▶ |Obs| ╎
+    ╎  ╰─● ┆ ↺ run() ┆          ╎  ╎ ╰─● ┆ ↺ run() ┆                        ╎
+    ╎  a┆pop => {Job}           ╎  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+    ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-    ╭╌ ↺ loop @until {Job}.state = done ╌╮  ╭╌ ↺ loop @times 3 ╌╌╌╮
-    ╎         [Poller] ──▶ [Api]         ╎  ╎ [Pinger] ──▶ (Peer) ╎
-    ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+    ╭╌ loop @until {Job}.state = done ╌╮  ╭╌ loop @times 3 ╌╌╌╌╌╮
+    ╎        [Poller] ──▶ [Api]        ╎  ╎ [Pinger] ──▶ (Peer) ╎
+    ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯  ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
     ╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮  ╭╌ ∥ parallel @any ╌╌╌╌╮  ╭╌ ∥ parallel @none ╌╌╮
     ╎ [Api] ───────────────┬a▶┐[Inventory] ╎  ╎ [Api] ─┬─▶ [MirrorA] ╎  ╎ [Api] ╌╌▶ [Metrics] ╎
@@ -139,4 +139,10 @@ b┆[Bullet]/
                                         Free ───────a▶ Away
                                         a┆<assign>
 
-coverage.sigil: 127 nodes, 75 edges, 7 expansions · #!sketch
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+       ─┆{…}┆─ payload  ↩ returns
+
+coverage.sigil: 127 nodes, 75 edges, 7 units · #!sketch

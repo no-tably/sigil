@@ -20,5 +20,18 @@ a┆{Query}   ╰─▶ [Payments] ───▶②
 ②──┬b▶ [PrimaryPsp]
    ╰c▶ [StandbyPsp]
 
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces
+       ──✖ error  ┄┄▶ maybe  ══▶ broadcast
+       ◀─▶ both ways  ╍╍▶ trigger
+       ─┬─ one source  ─┴─ one target
+       ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column
+       ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm
+       &▶ join: all  &?▶ race  /▶ one of
+       ↺ self-call  ↻ recursion  ⇱ host op
+       ▾ ▸ expansion below / not
+       ─┆{…}┆─ payload  ↩ returns
+       ┆@… ×N┆ modifiers
+
 examples-18-structure.sigil: 14 nodes, 12 edges, 0
-  expansions · #!sketch
+  units · #!sketch

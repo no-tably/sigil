@@ -8,4 +8,10 @@
 [Physics] ─────────────────┬─▶ {Transform}  ╰╌▶ <Destroyed> ──▶ [Spawner] ━━▶ [Shard]
 [Homing] ───── [Bullet]/ ──╯
 
-03-arena.sigil: 12 nodes, 7 edges, 0 expansions · #!sketch
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+       ─┆{…}┆─ payload  ↩ returns
+
+03-arena.sigil: 12 nodes, 7 edges, 0 units · #!sketch

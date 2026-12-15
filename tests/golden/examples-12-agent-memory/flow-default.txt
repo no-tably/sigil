@@ -21,5 +21,10 @@
                            │   <Retract> ╍╍╍╍╍▶┘            │
                            ╰─ <resolve> ────────────────────╯
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 expansions · #!spec
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ▾ ▸ expansion below / not
+
+examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
 lint: OK

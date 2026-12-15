@@ -33,15 +33,20 @@
 │ [Notifier] ⇱ │ │ [[follow]] ▾ │
 └──────────────┘ └──────────────┘
 
-╭╌ ↺ loop @each page of {Site}.pages ╌╮
-╎            ┌───────────┐            ╎
-╎            │ [Indexer] │            ╎
-╎            └───────────┘            ╎
-╎                  │                  ╎
-╎                  ▼                  ╎
-╎           ┌────────────┐            ╎
-╎           │ [Parser] ▾ │            ╎
-╎           └────────────┘            ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ loop @each page of {Site}.pages ╌╮
+╎           ┌───────────┐           ╎
+╎           │ [Indexer] │           ╎
+╎           └───────────┘           ╎
+╎                 │                 ╎
+╎                 ▼                 ╎
+╎          ┌────────────┐           ╎
+╎          │ [Parser] ▾ │           ╎
+╎          └────────────┘           ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-executions.sigil: 16 nodes, 18 edges, 2 expansions · #!spec
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op
+
+executions.sigil: 16 nodes, 18 edges, 2 units · #!spec
