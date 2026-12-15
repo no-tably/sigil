@@ -148,6 +148,11 @@ from sigil.core.lex import GLYPH_BRACKETS, visible
 #   kind        the document's `#%` system kind (sigil.core.kinds.Kind), as the
 #               walk read it once (Walk.kind); top level only (a body's graph
 #               keeps the defaults).
+#   defs        {node id: line}: where a node is DEFINED — the line of its
+#               `X := …` definition or `state X { … }` header (the earliest when
+#               it has both), for the nodes of this graph that have one. A
+#               node's first mention (node_lines) can be far from its definition;
+#               slices (sigil.model.slice) home a node here.
 #   role        what this graph is when it hangs off a node: "expansion"|"state".
 #   mods        a `state` machine's modifiers written after its `}` (`} @inv
 #               ordered(id)`): its own record of them; its owner node has them too.
@@ -275,6 +280,9 @@ class Graph:
     shapes: dict = field(default_factory=dict)
     # The document's `#%` kind (top level only; see "kind" above).
     kind: Kind = Kind()
+    # Where each node is defined: {node id: 1-based line of its `X := …` or
+    # `state X { … }` header} (see "defs" above).
+    defs: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

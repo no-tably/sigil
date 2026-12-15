@@ -7,6 +7,7 @@ export type ViewRequest = {
   depth: number
   scenario?: string
   payloads?: boolean
+  focus?: string // a slice spec (`sigil view --focus`): a section, a unit or glyph; several joined by commas
 }
 
 export type ViewName = 'graph' | 'tree' | 'flow' | 'run'
@@ -33,6 +34,8 @@ export type Drawing = {
   summary: string
   lint: string[]
   scenarios: string[]
+  slices?: string[] // the names `focus` can give
+  slice?: { name: string; spec: string; nodes: number; of: number; edges: number; stubs: number } // the slice drawn
   scenario?: string
   status?: string[]
   log?: string[]

@@ -44,7 +44,9 @@ const TOOL_DESCRIPTION = [
   'run when no scenario is given), redrawn on every save of the file. With',
   'scenario, the simulated run of that pathway (sigil view --sim names: happy, or',
   'one from the scenarios list the reply gives), shown at frame (0-based, or',
-  '"last") or played (play: true). Fields left out keep their last value.',
+  '"last") or played (play: true). With focus, one slice of a large design (a',
+  'section, a unit or glyph: the reply lists the slice names; "" clears it).',
+  'Fields left out keep their last value.',
   'The reply says where it is shown, the summary, lint, and the run at that',
   'frame; it does not return the drawing (sigil view --once prints that as text).',
   'Pick the view that fits: flow for request paths and failure routes;',
@@ -69,6 +71,11 @@ const TOOL_SCHEMA = {
     frame: { oneOf: [{ type: 'integer', minimum: 0 }, { const: 'last' }], description: 'The run frame to show (default: the last).' },
     play: { type: 'boolean', description: 'Play the run from the frame shown (true) or pause it (false).' },
     payloads: { type: 'boolean', description: 'Show flow payloads.' },
+    focus: {
+      type: 'string',
+      description: 'Show one slice: a --- section --- title or level (L2), a unit/glyph ([Narrator], {Quest}),' +
+        ' several joined by commas; "" shows the whole design. The reply lists the slice names.',
+    },
   },
 }
 
@@ -469,7 +476,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: 'sigil-pane',
       description: 'Show a Sigil file in the viewer pane (any width), reopen the last one, or set where it draws (display), how a wide drawing fits (layout) or whether a multiplexer opens it in a split or a tab (placement)',
-      argumentHint: '[FILE] [graph|tree|flow|run] [depth N|all] [sim SCENARIO] [frame N|last] [play] | display [mod|multiplex|auto] | layout [auto|wrap|pan] | placement [split|tab]',
+      argumentHint: '[FILE] [graph|tree|flow|run] [depth N|all] [sim SCENARIO] [frame N|last] [focus NAME] [play] | display [mod|multiplex|auto] | layout [auto|wrap|pan] | placement [split|tab]',
     })
     return started
   })

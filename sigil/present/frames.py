@@ -15,7 +15,7 @@ a terminal. The page (site/build_site.py's frames.json), the playground
 
 `sigil frames draw FILE [--view graph|tree|flow|run] [--depth N|all] [--width N]
 [--height N] [--layout auto|wrap|pan] [--scenario NAME [--from N|last]
-[--count N]] [--payloads] [--theme NAME] [--dialect D] [--limit NAME=N]…` prints one
+[--count N]] [--payloads] [--focus SPEC]… [--theme NAME] [--dialect D] [--limit NAME=N]…` prints one
 JSON object (the document read with the dialect, coloured with --theme, else the
 dialect's THEME, else the default): {"file",
 "view", "width", "layout" (what was drawn: wrap — fitted to --width — or pan —
@@ -28,7 +28,10 @@ latest beat in plain words, the live view's `›` line], "trail": [the episode's
 path so far per frame, in notation as text — the path row without its label,
 the hop now marked `▸`], "path": [the same row per frame as the live view
 draws it, at most two rows, the hop now bold], "outcome", "first": the run's
-frame the drawn frames start at, "last": the run's last frame}; a row is
+frame the drawn frames start at, "last": the run's last frame}, "slices": [the
+names --focus can give] and with --focus "slice": {"name", "spec", "nodes",
+"of", "edges", "stubs"} (the drawing and legend are that slice's, the run the
+whole design's; a spec that names nothing: {"error": "focus: …"}); a row is
 [[text, style id], …]. A run is drawn a window at a time, every frame of it:
 frames --from … --from + --count - 1 (default 0 and WINDOW; --from last: the
 window that ends at the run's last frame), so the host asks for the next window
@@ -66,6 +69,7 @@ from sigil.core.parse import parse_document
 from sigil.core.statements import read_document
 from sigil.model import scene
 from sigil.model import sim as simulator
+from sigil.model import slice as slicer
 from sigil.present import app, kit
 from sigil.present.views import flow as vflow
 from sigil.present.views import run as vrun
@@ -328,14 +332,16 @@ def legend_rows(g, view_name: str, *, depth: int, payloads: bool, events: str, s
 def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None = None,
          scenario: str | None = None, payloads: bool = False, theme: str | None = None,
          layout: str = "auto", height: int | None = None, start: int | None = 0,
-         count: int = WINDOW, limits=None, dialect=None) -> dict:
+         count: int = WINDOW, limits=None, dialect=None, focus: str | None = None) -> dict:
     """The JSON object `sigil frames draw` prints (see the module docstring); a
     run's frames are window(start, count, its last frame). `limits`: --limit's
     NAME=N pairs (None: none), laid over the document's own `#%` limits and the
     defaults (app.doc_limits), for the run drawn and the scenarios listed, as
     `sigil view` and `sigil check` use them: with no flag, the document's. `dialect`:
     a loaded dialect the document is read and linted with, whose THEME colours it
-    when no `theme` is given."""
+    when no `theme` is given. `focus`: a slice spec (sigil.model.slice) — the
+    drawing and its legend are that slice's, the run simulated on the whole
+    design."""
     try:
         kit.use_theme(theme, dialect)
     except ValueError as exc:
@@ -346,20 +352,32 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
         return {"error": f"{path}: {exc.strerror or exc}"}
     kit.use_dialect(dialect)
     g = parse_document(text, dialect=dialect)
+    try:
+        sl, vg = app.focus_slice(g, focus)
+    except slicer.SliceError as exc:
+        return {"error": "focus: " + slicer.error_text(exc),
+                "slices": slicer.candidate_names(g)}
+    run_view = view_name == "run"
+    dg = g if run_view else vg              # the graph drawn (the run view: the run's)
+    if sl is not None and run_view:
+        kw_keep = {"keep": app.slice_keep(vg)}
+    else:
+        kw_keep = {}
     limits = app.doc_limits(g, limits)
     events = app.DEFAULT_EVENTS.get(view_name, "land")
     kw = dict(depth=depth, payloads=payloads, notes="off", triggers=True, spaced=True,
-              width=width, access=False, mods=False, events=events)
+              width=width, access=False, mods=False, events=events, **kw_keep)
     styles = HexStyles()
     side: dict = {}                     # the side tables of every packed field
     out: dict = {"file": path.name, "view": view_name, "width": width}
     try:
-        out["layout"] = placing(g, view_name, layout, width, height, kw)
+        out["layout"] = placing(dg, view_name, layout, width, height, kw)
         if out["layout"] == "pan":
             kw["width"] = None
         if scenario:
             player = app.SimPlayer(g, scenario, limits)
-            shown = player.shown(scene.SceneOptions(events, True, False, depth))
+            shown = player.shown(scene.SceneOptions(events, True, False, depth),
+                                 None if (sl is None or run_view) else vg)
             picks = window(start, count, player.last)
             drawn, status, log, say, trail, path_rows = [], [], [], [], [], []
             side["frames"], side["path"] = [], []
@@ -367,7 +385,8 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
             memo = kit.FrameMemo()
             for at in picks:
                 player.at = at
-                rows, _w = app.compose_view(g, view_name, trace=shown, tick=at, memo=memo, **kw)
+                rows, _w = app.compose_view(dg, view_name, trace=shown, tick=at, memo=memo,
+                                            **kw)
                 tables: list = []
                 drawn.append(packed(rows, styles, tables))
                 side["frames"].append(side_tables(tables))
@@ -383,7 +402,7 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
                        trail=trail, path=path_rows, first=picks.start, last=player.last,
                        outcome=player.trace.outcome, choice=player.choice())
         else:
-            rows, _w = app.compose_view(g, view_name, **kw)
+            rows, _w = app.compose_view(dg, view_name, **kw)
             tables = []
             drawn = [packed(rows, styles, tables)]
             side["frames"] = [side_tables(tables)]
@@ -392,7 +411,7 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
     except LookupError as exc:
         return {"error": str(exc)}
     cols = min(app.LEGEND_WIDTH, width or app.LEGEND_WIDTH)
-    legend = legend_rows(g, view_name, depth=depth, payloads=payloads, events=events,
+    legend = legend_rows(vg, view_name, depth=depth, payloads=payloads, events=events,
                          sim=bool(scenario))
     tables = []
     out["legend"] = packed([ln for r in legend for ln in app.wrap_legend(r, cols)], styles,
@@ -400,8 +419,15 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
     side["legend"] = side_tables(tables)
     diags = kit.run_lint(text, dialect)
     mode = kit.doc_mode(text)
-    out["summary"] = (f"{path.name}: {len(g.nodes)} nodes, {len(g.edges)} edges"
-                      + (f" · {mode}" if mode else "") + " · " + lint_line(diags))
+    head = (slicer.summary(path.name, sl, vg) if sl is not None
+            else f"{path.name}: {len(g.nodes)} nodes, {len(g.edges)} edges")
+    out["summary"] = (head + (f" · {mode}" if mode else "") + " · " + lint_line(diags)
+                      + (f" ({sum(1 for d in diags if sl.covers(d.line))} in slice)"
+                         if sl is not None and diags else ""))
+    if sl is not None:
+        out["slice"] = {"name": sl.name, "spec": sl.spec, "nodes": len(sl.members),
+                        "of": sl.nodes_total, "edges": len(sl.edges), "stubs": len(sl.stubs)}
+    out["slices"] = slicer.candidate_names(g)
     out["lint"] = [d.format() for d in diags[:LINT_LINES]]
     try:
         canon = simulator.canonical(g)

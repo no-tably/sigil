@@ -240,25 +240,41 @@ class _Frame(NamedTuple):
     tick: int                  # the playhead's tick
     final: bool                # the run's last frame
     together: frozenset = frozenset()   # episodes (k) begun while another ran
+    outside: Optional[tuple] = None     # the lane standing for those outside a slice
+    n_outside: int = 0                  # how many lanes it stands for
 
 
 def _paint(tl, scn, tick: int, final: bool, probe: bool = False,
-           keep: frozenset = frozenset(), together: frozenset = frozenset()) -> _Frame:
+           keep: frozenset = frozenset(), together: frozenset = frozenset(),
+           inside: Optional[frozenset] = None) -> _Frame:
     """The grid of the timeline clipped at `tick`: bars, transits and their
     verticals, marks, the episode boundaries, the playhead and the tokens.
     `keep`: ticks never folded into ≈ (where the ruler marks a finding).
     `together`: the episodes (k) that begin while another runs (overlaps):
     each has only its start mark on the ruler (_marks), no ┆ boundary — a
-    boundary is drawn before an episode that begins after the run went quiet."""
+    boundary is drawn before an episode that begins after the run went quiet.
+    `inside`: a slice's node ids — the lanes of every other node share one
+    last row (_Frame.outside), drawn dim."""
     cols = _columns(tl, _busy_ticks(tl) | ({tick} if not final else set()) | keep)
     lanes = tuple(ln for ln in tl.lanes if ln.born <= tick)
-    rows = {ln.key: r for r, ln in enumerate(lanes)}
+    out_key, n_out = None, 0
+    if inside is not None:
+        out = [ln for ln in lanes if ln.node not in inside]
+        lanes = tuple(ln for ln in lanes if ln.node in inside)
+        rows = {ln.key: r for r, ln in enumerate(lanes)}
+        if out:
+            out_key, n_out = out[0].key, len(out)
+            rows.update({ln.key: len(lanes) for ln in out})
+            lanes += (out[0],)
+    else:
+        rows = {ln.key: r for r, ln in enumerate(lanes)}
     g = _Grid()
     st = _styles()
     col = cols.of
     kinds = {}
-    for ln in lanes:
-        kinds[ln.key] = _kind_of(scn, ln.node)
+    for ln in tl.lanes:
+        if ln.key in rows:
+            kinds[ln.key] = _kind_of(scn, ln.node)
     running = set()
     for s in tl.spans:                                         # bars
         r = rows.get(s.lane)
@@ -322,7 +338,13 @@ def _paint(tl, scn, tick: int, final: bool, probe: bool = False,
         for (r, cc), (glyph, style, kind) in list(g.cells.items()):
             if cc == c and kind in ("bar", "token", "mark", "head"):
                 g.cells[(r, cc)] = (glyph, kit.Probe(style or (None, None, False)), kind)
-    return _Frame(g, rows, lanes, frozenset(running), cols, tick, final, together)
+    if out_key is not None:                                    # the outside lane: dim
+        r_out = len(lanes) - 1
+        for (r, c), (glyph, style, kind) in list(g.cells.items()):
+            if r == r_out and kind not in ("", "rule"):
+                g.cells[(r, c)] = (glyph, st["dim"], kind)
+    return _Frame(g, rows, lanes, frozenset(running), cols, tick, final, together,
+                  out_key, n_out)
 
 
 def _paint_move(g: _Grid, m, rows: dict, col: dict, tick: int, scn, st: dict) -> None:
@@ -1002,7 +1024,8 @@ def happy_run(g, limits=None):
 
 def compose_run(g, trace=None, tick: Optional[int] = None, width: Optional[int] = None,
                 notes: str = "run", checks=None, show: Optional[int] = None, limits=None,
-                chosen: bool = True, probe: bool = False, depth: int = kit.ALL_DEPTH):
+                chosen: bool = True, probe: bool = False, depth: int = kit.ALL_DEPTH,
+                keep: Optional[frozenset] = None):
     """The run view as rows of (text, style) runs, plus its width. `trace`: a
     run on the canonical scene (sim.simulate's; None: the happy run, and the
     title says no scenario was chosen); `tick`: the frame shown (None: the
@@ -1014,7 +1037,10 @@ def compose_run(g, trace=None, tick: Optional[int] = None, width: Optional[int] 
     its number on the ruler at the tick it shows). `show`: instances per group before
     folding (sim.RUN_SHOW; 0: never fold). `probe`: the playhead's cells in
     kit.Probe styles (sim_focus). `depth`: the levels of expansions drawn
-    (--depth; a folded expansion's lanes fold into its node's lane)."""
+    (--depth; a folded expansion's lanes fold into its node's lane). `keep`:
+    a slice's node ids (sigil.model.slice) — the other nodes' lanes fold into
+    one dim `⋯ outside the slice (n)` lane under them; the ruler is the
+    whole run's."""
     if trace is None:
         trace, chosen = happy_run(g, limits), False
     prog = sim._program_of(trace.scene.graph)
@@ -1028,7 +1054,8 @@ def compose_run(g, trace=None, tick: Optional[int] = None, width: Optional[int] 
                               if name == trace.scenario.name and at <= tl.last),
                              key=lambda x: (x[1].number, x[0])))
     together = frozenset(k for k, others in overlaps(trace).items() if others)
-    fr = _paint(tl, scn, t, final, probe, frozenset(at for at, _m in witnessed), together)
+    fr = _paint(tl, scn, t, final, probe, frozenset(at for at, _m in witnessed), together,
+                keep)
     numbered = _shows_ordinal(tl, prog)
     st = _styles()
     node_marks = checks.nodes if checks is not None else {}
@@ -1038,7 +1065,13 @@ def compose_run(g, trace=None, tick: Optional[int] = None, width: Optional[int] 
             wire_marks.setdefault(ident[1], []).extend(ms)
     labels, label_w = {}, 0
     shown = {ln.key for ln in fr.lanes}
+    if fr.outside is not None:
+        lab = [(f"{kit.STUB_MARK} outside the slice ({fr.n_outside})", st["dim"])]
+        labels[fr.outside] = lab
+        label_w = kit.row_len(lab)
     for ln in tl.lanes:                 # every lane's widest label: the column holds still in a run
+        if keep is not None and ln.node not in keep:
+            continue
         depth = 0
         p = ln.parent
         while p is not None and depth < 50:
@@ -1060,6 +1093,8 @@ def compose_run(g, trace=None, tick: Optional[int] = None, width: Optional[int] 
         said = {k: v for k, v in said.items() if v}
     else:
         said = {}
+    if fr.outside is not None:
+        said = {k: v for k, v in said.items() if k != fr.outside}
     title = _title(trace, chosen)
     total = x0 + fr.cols.n
     room = (width - total - NOTE_GAP) if width is not None else None

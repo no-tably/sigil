@@ -30,6 +30,9 @@ Each input gets a directory `tests/golden/<input>/` with one file per variant:
   words, its `tNNN …` lines, left out — tests/ holds no task-like ids, and the
   path and outcome stay), run-width-80
   (the happy run at --width 80: notes shortened or below, bands);
+- `graph-slice.txt` / `tree-slice.txt` — `--focus L2` (one levelled section, its
+  stubs ` ⋯`, lint on in the graph's), for SLICE_INPUTS; `flow-slice-unit.txt` —
+  `--focus [Payments]` (a `:=` unit), for SLICE_UNIT_INPUTS;
 - `run-json-depth-<d>.txt` — what `sigil view <input>.sigil --run --json --depth <d>`
   prints (the happy run's timeline as JSON), for RUN_JSON_INPUTS at RUN_JSON_DEPTHS;
 - `mermaid.txt` — what `sigil export <input>.sigil --mermaid` prints;
@@ -88,6 +91,8 @@ RUN_INPUTS = ("executions",)    # beside the site examples, the inputs drawn in 
 NEXT_SCENARIO = "@next"         # Variant.sim: the first deviation after `happy`
 RUN_JSON_INPUTS = ("02-shop",)  # the inputs whose `--run --json` is kept, at each RUN_JSON_DEPTHS
 RUN_JSON_DEPTHS = (0, 1)
+SLICE_INPUTS = ("examples-05-l1-system", "executions")   # `--focus L2`: a levelled section
+SLICE_UNIT_INPUTS = ("02-shop",)                           # `--focus [Payments]`: a `:=` unit
 ALL_DEPTH = "all"
 # Set iteration order (string hashing) must not change a drawing; pinning the seed
 # keeps the goldens stable while a drawing that still depends on it gets fixed.
@@ -123,6 +128,7 @@ class Variant:
     sim: str | None = None      # a scenario (NEXT_SCENARIO: the first deviation after happy)
     json: bool = False          # `--run --json` (the timeline as JSON), not a drawing
     inputs: tuple[str, ...] | None = None   # only these inputs (None: as the view says)
+    focus: str | None = None    # `--focus SPEC`: one slice of the design (sigil.model.slice)
 
 
 def _variants() -> tuple[Variant, ...]:
@@ -144,8 +150,13 @@ def _variants() -> tuple[Variant, ...]:
             Variant("run-width-80", view="run", width=RUN_NARROW))
     run_json = tuple(Variant(f"run-json-depth-{d}", view="run", depth=d, json=True,
                              inputs=RUN_JSON_INPUTS) for d in RUN_JSON_DEPTHS)
+    slices = (Variant("graph-slice", view="graph", focus="L2", lint=True, inputs=SLICE_INPUTS),
+              Variant("tree-slice", view="tree", focus="L2", inputs=SLICE_INPUTS),
+              Variant("flow-slice-unit", view="flow", focus="[Payments]",
+                      inputs=SLICE_UNIT_INPUTS))
     return tuple(replace(v, name=f"{view}-{v.name}", view=view)
-                 for view in ("graph", "tree", "flow") for v in flavours) + wraps + runs + run_json
+                 for view in ("graph", "tree", "flow") for v in flavours) + wraps + runs \
+        + run_json + slices
 
 
 VARIANTS = _variants()
@@ -242,7 +253,7 @@ def draw(path: Path, v: Variant) -> str:
             return buf.getvalue()
         app.once(path, depth, v.payloads, v.lint, dialect=None, colour=v.colour,
                   notes=v.notes, width=v.width, access=v.access, mods=v.mods,
-                  view=v.view, sim=sim)
+                  view=v.view, sim=sim, focus=v.focus)
     out = buf.getvalue()
     if sim is not None:                 # the run in words: tNNN … lines, left out
         out = "".join(ln for ln in out.splitlines(True) if not _BEAT.match(ln))

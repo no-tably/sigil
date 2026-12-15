@@ -119,6 +119,21 @@ describe('requests', () => {
     expect(parseRequest({ file: 'a.sigil', view: 'side' }, null)).toEqual({ error: 'view must be one of graph, tree, flow, run' })
     expect(parseRequest({ file: 'a.sigil', depth: -1 }, null)).toEqual({ error: 'depth must be a whole number or "all"' })
   })
+  test('a focus is kept for the same file and cleared by "" or another file', () => {
+    const first = parseRequest({ file: 'a.sigil', focus: ' L2 ' }, null)
+    if ('error' in first) throw new Error('unexpected')
+    expect(first.request.focus).toBe('L2')
+    const again = parseRequest({ view: 'tree' }, first.request)
+    if ('error' in again) throw new Error('unexpected')
+    expect(again.request.focus).toBe('L2')
+    expect(parseRequest({ focus: '' }, first.request)).toEqual({ request: { file: 'a.sigil', view: 'flow', depth: 1 } })
+    expect(parseRequest({ file: 'b.sigil' }, first.request)).toEqual({ request: { file: 'b.sigil', view: 'flow', depth: 1 } })
+  })
+  test('/sigil focus words', () => {
+    expect(parseCommandArgs('a.sigil focus L2,[Narrator] tree')).toEqual({ file: 'a.sigil', focus: 'L2,[Narrator]', view: 'tree' })
+    expect(parseCommandArgs('focus all')).toEqual({ focus: '' })
+    expect(parseCommandArgs('focus')).toEqual({ focus: '' })
+  })
   test('/sigil words', () => {
     expect(parseCommandArgs('')).toEqual({})
     expect(parseCommandArgs('shop.sigil flow depth all sim API.charge:fails frame 2 play'))
@@ -131,6 +146,23 @@ describe('commands', () => {
     expect(viewArgv({ file: '/d/a.sigil', view: 'graph', depth: 99, scenario: 'happy' }))
       .toEqual(['/d/a.sigil', '--depth', 'all', '--graph', '--sim', 'happy'])
     expect(viewArgv({ file: '/d/a.sigil', view: 'flow', depth: 0 })).toEqual(['/d/a.sigil', '--depth', '0'])
+  })
+  test('a focus is passed to the split and to frames draw', () => {
+    expect(viewArgv({ file: '/d/a.sigil', view: 'flow', depth: 1, focus: 'L2' }))
+      .toEqual(['/d/a.sigil', '--depth', '1', '--focus', 'L2'])
+    expect(drawArgv('s', { file: '/d/a.sigil', view: 'tree', depth: 1, focus: '[Narrator]' }, 80))
+      .toEqual(['python3', 's', 'frames', 'draw', '/d/a.sigil', '--view', 'tree', '--depth', '1', '--width', '80', '--focus', '[Narrator]'])
+  })
+  test('the reply names the slice drawn and the slices there are', () => {
+    const names = Array.from({ length: 14 }, (_, k) => `S${k}`)
+    const d = {
+      file: 'a.sigil', view: 'flow', width: 80, styles: [], frames: [[]], legend: [], summary: 'sum', lint: ['w1'],
+      scenarios: [], slices: names, slice: { name: 'L2: Campaign', spec: 'L2', nodes: 14, of: 50, edges: 9, stubs: 6 },
+    } as unknown as Drawing
+    const text = replyText(d, 0, false, 'here')
+    expect(text).toContain('sum\nslice: L2: Campaign — 14 of 50 nodes (6 stubs)\nw1')
+    expect(text).toContain('slices: S0, S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, …')
+    expect(statusLine(d, { file: 'a.sigil', view: 'flow', depth: 1 }, 0, false)).toContain('· slice L2: Campaign')
   })
   test("the split starts a run as the pane shows a new one: the frame asked, else the last, the first when it plays", () => {
     const req = { file: '/d/a.sigil', view: 'graph' as const, depth: 1, scenario: 'happy' }

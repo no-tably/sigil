@@ -1,0 +1,42 @@
+#!spec
+# A synthetic design for the slice tests: four levelled sections, a unit
+# defined in L2, a composition tree, a state machine, an edge written in L1
+# that targets a node defined in L3, and a failure path into another section.
+
+--- L1: Saga ---
+
+(Operator) -> [Runner] : begin({Spec})
+[Runner] -> [Narrator] : campaign({Plan}) => {Report}
+[Runner] -> [Archivist] : archive({Report})
+[Runner] -> |Ledger| : append({Report})
+
+--- L2: Campaign ---
+
+[Narrator] := {
+  [Planner] -> [Dispatcher] : plan({Plan})
+  [Planner] ~> <QuestDone>
+}
+[Narrator] -> [Dispatcher] : run({Quest})
+[Narrator] !> <Failed>
+
+state {Quest} {
+  Ready -<Start>-> Running
+  Running -<QuestDone>-> Done
+}
+
+--- L3: Dispatch ---
+
+[Archivist] := {
+  [Shelf] -> [Index] : put()
+}
+[Dispatcher] -> [Worker] : task({Quest})
+[Dispatcher] -> |Ledger| : record()
+[Worker] !> <Failed>
+
+--- L4: Party ---
+
+[Dashboard]
+    \-> [Board]
+    \-> [Roster]
+[Board] -> |Ledger| : read()
+<Failed> -> [Runner] : recover()

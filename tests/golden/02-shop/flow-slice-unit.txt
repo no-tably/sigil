@@ -1,0 +1,7 @@
+── shop ─────────────────────    ── [Payments] := { … } ────────────
+
+[Checkout] ⋯ ──▶ [Payments] ▾    [Gateway] ──▶ [Risk] ▸ ┄┄▶ [Review]
+
+                                 [StripePSP]   [AdyenPSP]
+
+02-shop.sigil: slice "[Payments]" inside [Shop] — 1 of 4 nodes, 1 of 3 edges, 1 stubs · #!sketch

@@ -20,6 +20,7 @@ export const SPEEDS: readonly number[] = [0.25, 0.5, 1, 2, 4, 8, 16, 32] // fram
 export const START_SPEED = 3 // 2 frames a second, the viewer's start (an index into SPEEDS)
 // A run is drawn a window at a time (`sigil frames`' --from / --count), every frame of it.
 export const WINDOW = 120 // run frames one draw holds: `sigil frames`' WINDOW
+export const SLICES_LISTED = 12 // slice names the reply lists (`focus` can give them)
 export const WINDOW_BACK = 8 // frames a window keeps before the one it is drawn for (a step back stays in it)
 // A playing run draws the window after its own as soon as it plays (`ahead`),
 // so the run goes on from it without waiting at the window's end.
@@ -188,7 +189,8 @@ function depthOf(value: unknown): number | undefined {
 }
 
 /** A tool call's (or /sigil's) input over the request shown before: a field
- * left out keeps its value, `scenario: ""` ends the run. */
+ * left out keeps its value, `scenario: ""` ends the run, `focus: ""` shows the
+ * whole design again (a focus, like a scenario, is kept only for the same file). */
 export function parseRequest(input: Record<string, unknown>, previous: ViewRequest | null): Asked | { error: string } {
   const file = typeof input.file === 'string' && input.file !== '' ? input.file : previous?.file
   if (file === undefined) return { error: 'name the Sigil file to show (file)' }
@@ -202,6 +204,9 @@ export function parseRequest(input: Record<string, unknown>, previous: ViewReque
   if (scenario) request.scenario = scenario
   const payloads = typeof input.payloads === 'boolean' ? input.payloads : previous?.payloads
   if (payloads) request.payloads = true
+  const keptFocus = input.focus === undefined && file === previous?.file ? previous.focus : undefined
+  const focus = typeof input.focus === 'string' ? input.focus.trim() : keptFocus
+  if (focus) request.focus = focus
   const asked: Asked = { request }
   if (input.frame !== undefined) {
     const frame = wholeOf(input.frame)
@@ -213,7 +218,8 @@ export function parseRequest(input: Record<string, unknown>, previous: ViewReque
 }
 
 /** /sigil's words as tool input: `FILE`, a view name, `depth N|all`,
- * `sim SCENARIO`, `frame N|last`, `play`, `payloads`, in any order. `display
+ * `sim SCENARIO`, `frame N|last`, `focus NAME[,NAME]`, `play`, `payloads`, in any
+ * order (`focus` alone, or `focus all`, shows the whole design). `display
  * [VALUE]`, `layout [VALUE]` and `placement [VALUE]` are commands of their own
  * (parseDisplayArgs, parseLayoutArgs, parsePlacementArgs), never a file name. */
 export function parseCommandArgs(args: string): Record<string, unknown> {
@@ -237,6 +243,10 @@ export function parseCommandArgs(args: string): Record<string, unknown> {
       out.placement = isPlacement(value) ? value : ''
       if (isPlacement(value)) i++
     }
+    else if (word === 'focus') {
+      out.focus = value !== undefined && value !== 'all' ? value : ''
+      if (value !== undefined) i++
+    }
     else if ((word === 'depth' || word === 'sim' || word === 'frame') && value !== undefined) {
       out[word === 'sim' ? 'scenario' : word] = value
       i++
@@ -258,6 +268,7 @@ export function drawArgv(script: string, request: ViewRequest, width: number,
     argv.push('--from', pane.from < 0 ? 'last' : String(pane.from), '--count', String(WINDOW))
   }
   if (request.payloads) argv.push('--payloads')
+  if (request.focus) argv.push('--focus', request.focus)
   return argv
 }
 
@@ -288,6 +299,7 @@ export function viewArgv(request: ViewRequest, layout: LayoutChoice = 'auto',
     if (start.play) argv.push('--play')
   }
   if (request.payloads) argv.push('--payloads')
+  if (request.focus) argv.push('--focus', request.focus)
   return argv
 }
 
@@ -883,7 +895,8 @@ export function slices<T>(rows: readonly T[], size: number = RASTER_ROWS): T[][]
 export function statusLine(drawing: Drawing, request: ViewRequest, at: number, isPlaying: boolean,
                            speed: number = START_SPEED): string {
   const depth = request.depth >= ALL_DEPTH ? 'all' : String(request.depth)
-  const head = `${drawing.file} · ${drawing.view} · depth ${depth}${drawing.layout ? ` · ${drawing.layout}` : ''}`
+  const sliced = drawing.slice ? ` · slice ${drawing.slice.name}` : ''
+  const head = `${drawing.file} · ${drawing.view} · depth ${depth}${drawing.layout ? ` · ${drawing.layout}` : ''}${sliced}`
   const run = drawing.status?.[slot(drawing, at)]
   if (run === undefined) return head
   return `${head} · ${isPlaying ? '▶' : '❚❚'} ${speedText(speed)} · ${run} · ${frameText(drawing, at, '/')}`
@@ -903,7 +916,10 @@ export function runLines(drawing: Drawing, at: number): { trail: string; path: P
 
 /** What the tool answers the agent: what is drawn and where, in words. */
 export function replyText(drawing: Drawing, at: number, isPlaying: boolean, where: string): string {
-  const lines = [where, drawing.summary, ...drawing.lint]
+  const lines = [where, drawing.summary]
+  const s = drawing.slice
+  if (s) lines.push(`slice: ${s.name} — ${s.nodes} of ${s.of} nodes (${s.stubs} stubs)`)
+  lines.push(...drawing.lint)
   if (drawing.status !== undefined) {
     const i = slot(drawing, at)
     lines.push(`${isPlaying ? 'playing' : 'paused at'} ${drawing.status[i] ?? ''} (${frameText(drawing, at, ' of ')})`)
@@ -916,5 +932,9 @@ export function replyText(drawing: Drawing, at: number, isPlaying: boolean, wher
     if (drawing.outcome !== undefined) lines.push(`outcome of the whole run: ${drawing.outcome}`)
   }
   if (drawing.scenarios.length > 0) lines.push(`scenarios: ${drawing.scenarios.join(', ')}`)
+  const names = drawing.slices ?? []
+  if (names.length > 0) {
+    lines.push(`slices: ${names.slice(0, SLICES_LISTED).join(', ')}${names.length > SLICES_LISTED ? ', …' : ''}`)
+  }
   return lines.join('\n')
 }

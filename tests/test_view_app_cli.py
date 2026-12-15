@@ -9,7 +9,9 @@ Covers:
   - a 600-node chain lays out quickly (the barycenter sweep is not quadratic);
   - a bad $SIGIL_THEME is reported once, clearly, with exit 2;
   - paging moves by the viewport height; d steps to the next larger depth;
-  - the legends: payload chip sample, lane colours.
+  - the legends: payload chip sample, lane colours;
+  - --focus (a spec naming nothing exits 2 with the slices; repeats join),
+    --slices [--json], and the follow control's "focus" field (read_control).
 
 Run:  python3 -m unittest discover tests
 """
@@ -189,6 +191,57 @@ class TestLegends(unittest.TestCase):
         text = "".join(t for r in vtree.tree_legend() for t, _ in r)
         self.assertIn("lane: its source's colour", text)
         self.assertNotIn("l-arrow", APP.read_text())
+
+
+class TestFocusFlags(unittest.TestCase):
+    """--focus / --slices (sigil.model.slice) and the follow control's focus."""
+    FIXTURE = _DIR / "tests" / "fixtures" / "slices.sigil"
+
+    def test_a_spec_that_names_nothing_exits_2_with_the_slices(self):
+        r = run_view(str(self.FIXTURE), "--once", "--focus", "Foo")
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("focus: no section, unit or glyph matches 'Foo'; slices: L1: Saga, "
+                      "L2: Campaign, [Narrator]", r.stderr)
+
+    def test_focus_repeats_and_joins(self):
+        r = run_view(str(self.FIXTURE), "--once", "--graph", "--color", "never",
+                     "--focus", "L1", "--focus", "[Dashboard]")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('slice "L1: Saga, [Dashboard]"', r.stdout)
+
+    def test_slices_lists_and_json(self):
+        r = run_view(str(self.FIXTURE), "--slices")
+        self.assertEqual(r.returncode, 0)
+        lines = r.stdout.splitlines()
+        self.assertTrue(lines[0].startswith("section  L1: Saga"))
+        self.assertTrue(any(ln.startswith("unit     [Narrator]") for ln in lines))
+        self.assertTrue(any(ln.startswith("tree     [Dashboard]") for ln in lines))
+        import json
+        r = run_view(str(self.FIXTURE), "--slices", "--json")
+        data = json.loads(r.stdout)
+        self.assertEqual(data[0], {"kind": "section", "name": "L1: Saga", "line": 6, "size": 3,
+                                   "aliases": [], "inside": []})
+
+    def test_slices_is_a_reading_of_its_own(self):
+        r = run_view(str(self.FIXTURE), "--slices", "--sim", "happy")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--slices is a reading of its own", r.stderr)
+
+    def test_follow_control_focus(self):
+        from sigil import cli
+        read = lambda doc: cli.read_control(__import__("json").dumps(doc).encode())
+        self.assertEqual(read({"argv": ["a.sigil"], "focus": "Act"}),
+                         ["a.sigil", "--focus", "Act"])
+        self.assertEqual(read({"argv": ["a.sigil"], "focus": ["Perceive", "Act"]}),
+                         ["a.sigil", "--focus", "Perceive,Act"])
+        for junk in (3, ["Act", 4], {"x": 1}, "", [], None):
+            with self.subTest(junk=junk):
+                self.assertEqual(read({"argv": ["a.sigil"], "focus": junk}), ["a.sigil"])
+        self.assertEqual(read({"argv": ["a.sigil", "--focus", "L1"], "focus": "Act"}),
+                         ["a.sigil", "--focus", "L1"])
+        self.assertEqual(read({"argv": ["a.sigil", "--focus=L1"], "focus": "Act"}),
+                         ["a.sigil", "--focus=L1"])
 
 
 if __name__ == "__main__":

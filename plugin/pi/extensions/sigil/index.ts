@@ -26,13 +26,14 @@ import {
 import type { Ahead, Asked, Clusters, Display, DisplayChoice, LayoutChoice, Placement } from './logic.ts'
 
 // The shapes this file uses (types/index.d.ts in plugin/claude has them all).
-type ViewRequest = { file: string; view: 'graph' | 'tree' | 'flow' | 'run'; depth: number; scenario?: string; payloads?: boolean }
+type ViewRequest = { file: string; view: 'graph' | 'tree' | 'flow' | 'run'; depth: number; scenario?: string; payloads?: boolean; focus?: string }
 type PackedRow = [string, number][]
 type Style = [string | null, string | null, boolean]
 type Drawing = {
   file: string; view: string; width: number | null; layout?: 'wrap' | 'pan'; height?: number
   styles: Style[]; frames: PackedRow[][]
   legend: PackedRow[]; summary: string; lint: string[]; scenarios: string[]
+  slices?: string[]; slice?: { name: string; spec: string; nodes: number; of: number; edges: number; stubs: number }
   status?: string[]; log?: string[]; say?: string[]; trail?: string[]; path?: PackedRow[][]; outcome?: string
   first?: number; last?: number // a run is drawn a window at a time: its frames first … first + frames.length - 1
   clusters?: { frames?: [number, string][][][]; path?: [number, string][][][]; legend?: [number, string][][] }
@@ -96,7 +97,9 @@ const TOOL_DESCRIPTION = [
   'run when no scenario is given), redrawn on every save of the file. With',
   'scenario, the simulated run of that pathway (sigil view --sim names: happy, or',
   'one from the scenarios list the reply gives), shown at frame (0-based, or',
-  '"last") or played (play: true). Fields left out keep their last value.',
+  '"last") or played (play: true). With focus, one slice of a large design (a',
+  'section, a unit or glyph: the reply lists the slice names; "" clears it).',
+  'Fields left out keep their last value.',
   'The reply says where it is shown, the summary, lint, and the run at that',
   'frame; it does not return the drawing (sigil view --once prints that as text).',
   'Pick the view that fits: flow for request paths and failure routes;',
@@ -123,6 +126,11 @@ const TOOL_SCHEMA = {
     frame: { type: 'string', description: 'The run frame to show: a 0-based number, or "last" (default: the last).' },
     play: { type: 'boolean', description: 'Play the run from the frame shown (true) or pause it (false).' },
     payloads: { type: 'boolean', description: 'Show flow payloads.' },
+    focus: {
+      type: 'string',
+      description: 'Show one slice: a --- section --- title or level (L2), a unit/glyph ([Narrator], {Quest}),' +
+        ' several joined by commas; "" shows the whole design. The reply lists the slice names.',
+    },
   },
 }
 
