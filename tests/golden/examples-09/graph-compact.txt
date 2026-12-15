@@ -1,0 +1,11 @@
+ [_]
+  ╎
+  ▼
+ <_>
+  │
+  ▼
+ |_|
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+examples-09.sigil: 3 nodes, 2 edges, 0 expansions

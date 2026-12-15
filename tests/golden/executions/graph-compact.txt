@@ -1,0 +1,33 @@
+── L1 · crawl ──────────────────────────────────────────    ── [[follow]] := { … } ─────
+
+                       (Operator)      [Indexer]                     [Crawler] ↻
+                            │              │ │
+                            │              └─┼┐             ── L2 · [Parser] := { … } ──
+                            │               ┌┘│
+                            ▼               ✖ ▼                        [Lexer]
+                      [Scheduler] ↺     |Index|                           │
+                            ┃                                             ▼
+                        ┏━━━┻────────┐                               [Builder] ↻
+                        ▼ ↩          ▼
+                     {Plan}     [Crawler] ↺
+                                     │
+                    ┌────────────────┼───────────┐
+                    ▼                ▼           ▼
+                [Fetcher]     [Metrics]     [Parser] ▾
+                    ▲                             │
+    ┌───────────────┼──────────────┐              │
+    ▼               ✖              ▼              ▼
+ (Web) ⇱     <FetchFailed>     |Robots|     [Doc.walk] ↻
+
+ [Notifier] ⇱   [[follow]] ▾
+
+╭╌ ↺ loop @each page of {Site}.pages ╌╮
+╎               [Indexer]             ╎
+╎                   │                 ╎
+╎                   ▼                 ╎
+╎              [Parser] ▾             ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+executions.sigil: 16 nodes, 18 edges, 2 expansions · #!spec

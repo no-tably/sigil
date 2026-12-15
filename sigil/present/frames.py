@@ -72,6 +72,7 @@ from sigil.model import sim as simulator
 from sigil.model import slice as slicer
 from sigil.present import app, kit
 from sigil.present.views import flow as vflow
+from sigil.present.views import graph as vgraph
 from sigil.present.views import run as vrun
 from sigil.present.views import tree as vtree
 
@@ -311,14 +312,19 @@ def placing(g, name: str, layout: str, width: int | None, height: int | None,
 
 
 def legend_rows(g, view_name: str, *, depth: int, payloads: bool, events: str, sim: bool,
-                triggers: bool = True, access: bool = False, mods: bool = False) -> list:
+                triggers: bool = True, access: bool = False, mods: bool = False,
+                drawn=None) -> list:
     """The legend rows of a drawing (unwrapped): the tree's key, the flow view's
     wires or the run view's markers, then (`sim`) a run's marks — the run view:
-    its path's only."""
+    its path's only. `drawn`: the drawing's rows — a graph's compact boxes
+    and a tree's wires mode add their rows."""
     legend = []
     if view_name == "tree":
         legend += vtree.tree_legend(triggers, payloads, access, mods, events,
-                                    calls=app.drawn_call_marks(g, depth, payloads))
+                                    calls=app.drawn_call_marks(g, depth, payloads),
+                                    wires_mode=vtree.wires_drawn(drawn))
+    elif view_name == "graph" and vgraph.compact_drawn(drawn):
+        legend.append(vgraph.compact_legend())
     elif view_name == "flow":
         legend.append(vflow.flow_legend(triggers, payloads, access, mods, events))
     elif view_name == "run":
@@ -332,7 +338,8 @@ def legend_rows(g, view_name: str, *, depth: int, payloads: bool, events: str, s
 def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None = None,
          scenario: str | None = None, payloads: bool = False, theme: str | None = None,
          layout: str = "auto", height: int | None = None, start: int | None = 0,
-         count: int = WINDOW, limits=None, dialect=None, focus: str | None = None) -> dict:
+         count: int = WINDOW, limits=None, dialect=None, focus: str | None = None,
+         boxes: str = "auto", wires: str = "auto") -> dict:
     """The JSON object `sigil frames draw` prints (see the module docstring); a
     run's frames are window(start, count, its last frame). `limits`: --limit's
     NAME=N pairs (None: none), laid over the document's own `#%` limits and the
@@ -341,7 +348,9 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
     a loaded dialect the document is read and linted with, whose THEME colours it
     when no `theme` is given. `focus`: a slice spec (sigil.model.slice) — the
     drawing and its legend are that slice's, the run simulated on the whole
-    design."""
+    design. `boxes` / `wires`: the graph view's boxes and the tree view's lanes
+    (app.compose_view's); a graph with boxes auto fits its boxes to `height` too,
+    unless panned."""
     try:
         kit.use_theme(theme, dialect)
     except ValueError as exc:
@@ -366,11 +375,14 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
     limits = app.doc_limits(g, limits)
     events = app.DEFAULT_EVENTS.get(view_name, "land")
     kw = dict(depth=depth, payloads=payloads, notes="off", triggers=True, spaced=True,
-              width=width, access=False, mods=False, events=events, **kw_keep)
+              width=width, access=False, mods=False, events=events, boxes=boxes, wires=wires,
+              **kw_keep)
     styles = HexStyles()
     side: dict = {}                     # the side tables of every packed field
     out: dict = {"file": path.name, "view": view_name, "width": width}
     try:
+        if layout != "pan":             # boxes auto fits a graph to the pane's height
+            kw["rows"] = height
         out["layout"] = placing(dg, view_name, layout, width, height, kw)
         if out["layout"] == "pan":
             kw["width"] = None
@@ -412,7 +424,7 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
         return {"error": str(exc)}
     cols = min(app.LEGEND_WIDTH, width or app.LEGEND_WIDTH)
     legend = legend_rows(vg, view_name, depth=depth, payloads=payloads, events=events,
-                         sim=bool(scenario))
+                         sim=bool(scenario), drawn=rows)
     tables = []
     out["legend"] = packed([ln for r in legend for ln in app.wrap_legend(r, cols)], styles,
                            tables)

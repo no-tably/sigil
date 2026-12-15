@@ -338,7 +338,21 @@ def _view_parser(dialect, app) -> argparse.ArgumentParser:
                          "drawing, the notes listed under it) or callouts (tree view: "
                          "boxes in the left margin)")
     ap.add_argument("--compact", action="store_true",
-                    help="tree view: no blank row between top-level parts")
+                    help="the view's compact form: the tree without the blank row between "
+                         "top-level parts, the graph with one-row boxes (--boxes compact); "
+                         "the flow and run views are compact already")
+    ap.add_argument("--boxes", choices=("auto", "compact", "full"), default=None,
+                    help="graph view: compact draws each box as one row, its label's "
+                         "brackets carrying its shape; auto (default) compacts a drawing "
+                         "too wide for the width (before wrapping it) or too tall for the "
+                         "window; full never does (live: key b)")
+    ap.add_argument("--wires", choices=("auto", "bundle", "quiet", "off", "all"), default=None,
+                    help="tree view: all draws a lane per flow; bundle puts every flow of "
+                         "one kind into one target (or out of one source) on one trunk lane; "
+                         "quiet bundles and writes the lanes into data and events after the "
+                         "source's label; off draws no lanes, only their counts; auto "
+                         "(default) bundles when the lanes take more than 10 columns or "
+                         "do not fit (live: key b)")
     ap.add_argument("--no-triggers", action="store_true",
                     help="hide the wires from an event to the state it changes (dashed "
                          "edges in the graph view, lanes in the tree view)")
@@ -828,6 +842,8 @@ def _frames(argv: list, dialect) -> int:
     d.add_argument("--focus", action="append", default=[], metavar="SPEC",
                    help="draw one slice (as `sigil view --focus`): a section, a unit or "
                         "glyph; several joined by commas or repeated")
+    d.add_argument("--boxes", choices=("auto", "compact", "full"), default="auto")
+    d.add_argument("--wires", choices=("auto", "bundle", "quiet", "off", "all"), default="auto")
     d.add_argument("--theme", default=None,
                    help="colour theme: a name or a .yaml path (default: $SIGIL_THEME, "
                         "else the dialect's THEME, else sigil)")
@@ -848,7 +864,7 @@ def _frames(argv: list, dialect) -> int:
         return 2
     out = frames.draw(a.file, a.view, a.depth, a.width, a.scenario, a.payloads, a.theme,
                       a.layout, a.height, a.start, a.count, limits, dialect=loaded,
-                      focus=",".join(a.focus) or None)
+                      focus=",".join(a.focus) or None, boxes=a.boxes, wires=a.wires)
     sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
     return 0
 

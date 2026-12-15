@@ -1,0 +1,10 @@
+── coordinated ───────────────
+
+ [Coordinator]     [Worker‹N›]
+       │                │
+       ▼                ▼
+ |Directives|       |Reports|
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+examples-21-coordinated.sigil: 4 nodes, 2 edges, 0 expansions · #!spec

@@ -560,7 +560,8 @@ class TestFollow(_Doc):
         box = view.sim_focus(st.graph, st.view, depth=st.drawn_depth, payloads=st.payloads,
                              notes=st.notes, triggers=True, spaced=True, width=100,
                              access=False, mods=False, events=st.events_mode,
-                             trace=st.sim_trace(), tick=st.player.at)
+                             trace=st.sim_trace(), tick=st.player.at, boxes=st.boxes,
+                             rows=st._pane_rows())      # as drawn: compact to the pane's height
         self.assertTrue(st.sy <= box[1] < st.sy + st._vh)
 
     def test_w_turns_following_off(self):

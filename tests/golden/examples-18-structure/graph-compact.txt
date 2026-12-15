@@ -1,0 +1,20 @@
+── structure ──    ── wiring ─────────────────────────────────────────────────────────
+
+  |Replica|         [ZoneA]     [ZoneB]     <LagAlarm>       (User)         |Primary|
+      ┆                │          │         ╎                   │               ╎
+      ▼ lagging        └───┐      │         ╎            ┌──────┴──────┐        ╎
+ <LagAlarm>                ▼      ▼         ▼            ▼             ▼        ╎
+                           [Search]     (OnCall)     [Router]     [Payments]    ╎
+                               │                                       │        ╎
+                               └─────────┐                 ┌───────────┴────────┤
+                                         │                 │         ┌╌╌╌╌╌╌╌╌╌╌┤
+                                         ▼                 ▼         ╎          ▼
+                                   [ShardQuery]      [PrimaryPsp]    ╎    [StandbyPsp]
+                                         ┃                           ╎
+                                         ┣────────┐       ┌╌╌╌╌╌╌╌╌╌╌┘
+                                         ▼        ▼       ▼
+                                     {Hits}       |Replica|
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+examples-18-structure.sigil: 14 nodes, 12 edges, 0 expansions · #!sketch

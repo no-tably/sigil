@@ -1,38 +1,26 @@
 ── judge-loop ──────────────────────────────────────────────────────────────────────────────────────
 
-┌────────┐   ┌────────┐    ┌─────────┐                              ┌───────┐
-│ [Loop] │   │ <stop> │    │ [Judge] │                              │ [Cfg] │
-└────────┘   └────────┘    └─────────┘                              └───────┘
-     │            │             │                                       │
-     │       ┌────┘     ┌───────┼───────┐                       ┌───────┼───────┐
-     │       │          │       │       │                       │       │       │
-   ╭┄┄┄╮   ╭┄┄┄╮      ╭┄┄┄╮   ╭┄┄┄╮   ╭┄┄┄╮                   ╭┄┄┄╮   ╭┄┄┄╮   ╭┄┄┄╮
-   ┆ a ┆   ┆ b ┆      ┆ c ┆   ┆ i ┆   ┆ h ┆                   ┆ e ┆   ┆ f ┆   ┆ g ┆
-   ╰┄┄┄╯   ╰┄┄┄╯      ╰┄┄┄╯   ╰┄┄┄╯   ╰┄┄┄╯                   ╰┄┄┄╯   ╰┄┄┄╯   ╰┄┄┄╯
-     │      │          │        │       │                       │       │       │
- ┌───┘      │          │        │       │                       │       │       └────────┐
- ▼          ▼          ▼        │       ▼                       ▼       ▼                ▼
-┏━━━━━━━━━━━━┓   ┌──────────┐   │   ┌────────────┐   ┏━━━━━━━━━━━┓   ┏━━━━━━━━━┓   ┏━━━━━━━━━━━┓
-┃ ~|running| ┃   │ [Scorer] │   │   │ |Scores| ⇱ │   ┃ ~|rubric| ┃   ┃ ~|opts| ┃   ┃ ~|policy| ┃
-┗━━━━━━━━━━━━┛   └──────────┘   │   └────────────┘   ┗━━━━━━━━━━━┛   ┗━━━━━━━━━┛   ┗━━━━━━━━━━━┛
-                   ┃            │
-                   ▼            ▼
-              ┌─────────┐   ┌───────────┐
-              │ <rated> │   │ [Index] ⇱ │
-              └─────────┘   └───────────┘
-                  │
-                  │
-                ╭┄┄┄╮
-                ┆ d ┆
-                ╰┄┄┄╯
-                  │                                           ┆a┆ true
-                  ▼                                           ┆b┆ false
-           ┏━━━━━━━━━━━━┓                                     ┆c┆ score({Draft}) ↩ <rated>
-           ┃ ~|history| ┃                                     ┆d┆ ${state.history} ++ [${out.score}]
-           ┗━━━━━━━━━━━━┛                                     ┆e┆ "clarity, correctness, concision"
-                                                              ┆f┆ {retries: 3, mode: "strict"}
-┏━━━━━━━━━━┓                                                  ┆g┆ """Rate the draft 1-10 on…"""
-┃ ~|total| ┃                                                  ┆h┆ ⇱ db.insert(${out.score})
-┗━━━━━━━━━━┛                                                  ┆i┆ ⇱ mcp.search(${query})
+ [Loop]     <stop>               [Judge]                                  [Cfg]
+    │        │                      │                                       │
+    └──┐     │               ┌──────┴┬─────┐                         ┌──────┼──────┐
+       │     │               │       │     │                         │      │      │
+      ┆a┆   ┆b┆             ┆c┆     ┆h┆   ┆i┆                       ┆e┆    ┆f┆    ┆g┆
+       │     │               │       │     │                         │      │      │
+   ┌───┘    ┌┘        ┌──────┘       │     └──────┐             ┌────┘      │      └──────┐
+   ▼        ▼         ▼              ▼            ▼             ▼           ▼             ▼
+   ~|running|     [Scorer]     |Scores| ⇱     [Index] ⇱     ~|rubric|     ~|opts|     ~|policy|
+                      ┃
+                      ▼
+                   <rated>                                    ┆a┆ true
+                       │                                      ┆b┆ false
+                       │                                      ┆c┆ score({Draft}) ↩ <rated>
+                      ┆d┆                                     ┆d┆ ${state.history} ++ [${out.score}]
+                       │                                      ┆e┆ "clarity, correctness, concision"
+                       ▼                                      ┆f┆ {retries: 3, mode: "strict"}
+                  ~|history|                                  ┆g┆ """Rate the draft 1-10 on…"""
+                                                              ┆h┆ ⇱ db.insert(${out.score})
+ ~|total|                                                     ┆i┆ ⇱ mcp.search(${query})
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
 
 examples-14-judge-loop.sigil: 14 nodes, 10 edges, 0 expansions · #!spec

@@ -63,6 +63,7 @@ LANES = """\
 
 class TestGraphWraps(unittest.TestCase):
     def draw(self, text, width, **kw):
+        kw.setdefault("boxes", "full")          # the wrap step itself (auto compacts first)
         rows, w = vgraph.compose(parse(text), 1, kw.pop("payloads", False), width=width, **kw)
         return text_rows(rows), w
 
@@ -199,6 +200,7 @@ class TestPanelsFit(unittest.TestCase):
 
 class TestTreeFolds(unittest.TestCase):
     def draw(self, text, width, **kw):
+        kw.setdefault("wires", "all")           # the fold step itself (auto bundles first)
         rows, w = vtree.compose_tree(parse(text), 1, width=width, **kw)
         return text_rows(rows), w
 

@@ -1,0 +1,24 @@
+                       (User)
+                            ▲
+                            ▼
+                        [API]
+                           ╎
+                           ▼
+                     <OrderPlaced>
+                           ║
+              ╔════════════╬════════════╗
+              ▼            ▼            ▼
+         [Shipping]     [Email]     |Ledger|
+
+╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
+╎                      [API]                        ╎
+╎                        │ │                        ╎
+╎     ┌─────────────────┬┴─┼──────┬────────────┐    ╎
+╎     │               ┌─┼──┘      │            │    ╎
+╎     ✖               ✖ ▼         ▼            ▼    ╎
+╎  (User)     [Inventory]     [Payment]     [Fraud] ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+examples-02.sigil: 9 nodes, 11 edges, 0 expansions · #!spec

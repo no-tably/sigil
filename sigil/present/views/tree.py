@@ -4,7 +4,8 @@ every flow as a lane in a gutter beside it.
 
 Not a command: the app loads it. Outline rows (`\\-` branches and `:=`
 expansions) with their call marks (`↺` / `↻` / `⇱`), lanes packed into the
-gutter, block brackets, join taps, the right margin (a chip per call or payload,
+gutter (bundled into trunks, written after a label or only counted, as the
+wires mode says: WIRES), block brackets, join taps, the right margin (a chip per call or payload,
 modifiers, inline notes), margin callouts and the tree legend — and, given a
 sigil.model.sim trace, one frame of it over the tree (lit lanes, tokens in the gutter,
 row statuses, the current machine states). compose_tree() returns the rows
@@ -29,6 +30,9 @@ from sigil.model import scene
 # ---------------------------------------------------------------------------
 
 LANE_GAP = 2
+WIRES = ("auto", "bundle", "quiet", "off", "all")   # --wires, in the order key b cycles them
+TRUNK_AUTO_COLS = 10     # wires auto: bundle into trunks past this many gutter columns
+STUB_ATTR = "slice_stub"  # a slice's boundary node (model.slice.STUB; kit.is_stub)
 INTERNAL_MARK = "┄"      # an expansion's member: its branch and rail drawn dotted (┆ ├┄)
 ONE_OF_BRACE = ("⎫", "⎪", "⎭")  # top / middle / bottom of the brace joining `_` siblings
 
@@ -99,7 +103,7 @@ def _tree_rows(g, depth: int, level: int = 0, base: int = 0, rows=None):
 
 def tree_legend(triggers: bool = True, payloads: bool = False, access: bool = False,
                 mods: bool = False, events: str = "land", calls: frozenset = frozenset(),
-                sim: bool = False):
+                sim: bool = False, wires_mode: str = "all"):
     """Legend rows for the tree + wires view: relations, then lanes by arrow type,
     then the structure marks (blocks, joins, sections). Each arrow's sample is in
     its own colour (scene.arrow_colour); markers whose lanes take their source's
@@ -111,7 +115,9 @@ def tree_legend(triggers: bool = True, payloads: bool = False, access: bool = Fa
     generic role (drawn `[R‹N›]`) and, with access, `ƀ` a borrow narrowed to read;
     so are the outline's `┄ := internals` and the one-of brace `_⎫`
     (outline_marks). `sim`: a last row of the simulation overlay's marks
-    (_sim_legend). Raises ValueError for an unknown
+    (_sim_legend). `wires_mode`: the wires mode drawn (Rows.wires) — bundle and
+    quiet add a row for the trunks (and quiet's lanes written after a label),
+    off one for the counts after each label. Raises ValueError for an unknown
     events mode."""
     if events not in scene.EVENTS:
         raise ValueError(f"events must be one of {', '.join(scene.EVENTS)}, not {events!r}")
@@ -163,7 +169,24 @@ def tree_legend(triggers: bool = True, payloads: bool = False, access: bool = Fa
              (" scope / owns  ", mid), ("◀&", kit.LABEL_STYLE), (" joined: all  ", mid),
              ("◀&?", kit.LABEL_STYLE), (" race  ", mid), ("◀/", kit.LABEL_STYLE), (" one of  ", mid),
              ("── ──", kit.SECTION_STYLE), (" section", mid)]
-    return [rel, wires, marks] + ([_sim_legend()] if sim else [])
+    trunks = _wires_legend(wires_mode)
+    return [rel, wires, marks] + ([trunks] if trunks else []) + ([_sim_legend()] if sim else [])
+
+
+def _wires_legend(mode: str) -> list:
+    """The legend row of a wires mode other than all (empty for all)."""
+    dim, mid = (kit.GREY["dim"], None, False), (kit.GREY["mid"], None, False)
+    row = []
+    if mode in ("bundle", "quiet"):
+        row += [("┬● ●┤ ◀", (kit.EDGE_DEFAULT, None, False)),
+                (" a trunk: every flow of one kind into one target (or out of one source) "
+                 "on one lane  ", mid)]
+    if mode == "quiet":
+        row += [(f"→ {{D}} {EMIT_MARK} <E>", dim),
+                (" lanes to data and events, after the source's label", mid)]
+    if mode == "off":
+        row += [("→3 ◀2", dim), (" lanes out / in (no gutter)", mid)]
+    return [("wires  ", dim)] + row if row else []
 
 
 def _sim_legend() -> list:
@@ -193,8 +216,10 @@ def _sim_legend() -> list:
 def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
                  notes: str = "off", payloads: bool = False, width: int | None = None,
                  access: bool = False, mods: bool = False, events: str = "land",
-                 trace=None, tick: int = 0, checks=None, probe: bool = False, memo=None):
-    """The drawing as outline rows with a lane gutter; same return shape as compose().
+                 trace=None, tick: int = 0, checks=None, probe: bool = False, memo=None,
+                 wires: str = "auto"):
+    """The drawing as outline rows with a lane gutter; same return shape as compose()
+    (a Rows: `wires` says which wires mode was drawn, auto's pick made).
     `triggers`: draw event → state lanes. `events`: "land" draws a pass-through
     event where it lands — no row of its own, its emitters wired straight to its
     destinations (a `›` source), its label on each destination's row; "nodes"
@@ -217,9 +242,22 @@ def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
     it beside the payload / comment); then the callouts move to a panel at the
     top-left (each entity keeps its `#N` tag, the panel's box is headed `#N`).
     A callout that would be cut off widens (up to CALLOUT_MAX) when there is room.
-    Then the lanes past the gutter columns that fit fold into numbered plugs
+    Then (wires auto) the lanes are bundled into trunks (_bundle_lanes); then
+    the lanes past the gutter columns that fit fold into numbered plugs
     (_fold_lanes: `●①` on a source row, `◀───①` on a target row); a row still
     too wide leaves a hint under the drawing (kit.wide_hint).
+
+    `wires` (WIRES): all — a lane per stroke; bundle — every flow of one kind
+    and colour into one target (or out of one source) on one trunk lane
+    (_bundle_lanes); quiet — bundled, and the lanes into data and event nodes
+    (and emits) written after their source's label instead (`→ {Plan} ›
+    <Paid>`); off — no gutter, each row's lane counts after its label (`→3
+    ◀2`), its chips still on the right; auto (the default) — all, or bundle
+    when the gutter takes more than TRUNK_AUTO_COLS columns or the drawing
+    does not fit `width`. A lane whose far end is a slice's stub (STUB_ATTR)
+    draws no vertical: its live row ends in a plug naming the stub
+    (`→ [SagaRunner] ⋯`, `◀ [SagaRunner] ⋯`), and a stub row no lane is left
+    on is not drawn.
 
     `--- sections ---` divide the outline (a rule before each section's first
     unit); control blocks are brackets in a gutter left of it, from a header row
@@ -248,12 +286,15 @@ def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
     later one repainting only the rows that look different (the drawing is the
     same as without it).
     """
+    if wires not in WIRES:
+        raise ValueError(f"wires must be one of {', '.join(WIRES)}, not {wires!r}")
     plan = (memo.plan(("tree", depth, triggers, spaced, notes, payloads, width, access, mods,
-                       events, probe), (g, trace, checks)) if memo is not None else None)
+                       events, probe, wires), (g, trace, checks)) if memo is not None else None)
     setup = kit.held(plan, "setup", lambda: _tree_setup(g, depth, triggers, spaced, notes,
-                                                        payloads, access, mods, events, checks))
+                                                        payloads, access, mods, events, checks,
+                                                        wires))
     if setup is None:
-        return [], 0
+        return Rows(), 0
     rows, idx, blocks = setup.rows, setup.idx, setup.blocks
     frame = trace.frames[tick] if trace is not None else None
     chipped = payloads or mods
@@ -264,19 +305,21 @@ def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
     laid = _laid(plan, look)
     bases = {}
 
-    def base(left: bool, right: bool, keep: int | None = None):
+    def base(left: bool, right: bool, keep: int | None = None, bundle: bool = False):
         """The outline, lanes and right margin (_base): `left`: callouts
         relocated (so rows carry #N tags), `right`: the right margin relocated;
         `keep`: the gutter columns kept, the lanes past them folded (None: none
-        folded). Each kept from frame to frame of a run (while its layout holds, _laid)."""
-        if (left, right, keep) not in bases:
-            kept = (laid.held.setdefault(("base", left, right, keep), {})
-                    if laid is not None else None)
-            bases[(left, right, keep)] = _base(setup, look, _Way(left, right, keep), kept)
-        return bases[(left, right, keep)]
+        folded); `bundle`: the lanes bundled into trunks. Each kept from frame
+        to frame of a run (while its layout holds, _laid)."""
+        at = (left, right, keep, bundle)
+        if at not in bases:
+            kept = (laid.held.setdefault(("base",) + at, {}) if laid is not None else None)
+            bases[at] = _base(setup, look, _Way(*at), kept)
+        return bases[at]
 
-    def assemble(left: bool, right: bool, tw: int, keep: int | None = None):
-        out_rows, w, out, _drawn, _moved, _lanes, _gutter = base(left, right, keep)
+    def assemble(left: bool, right: bool, tw: int, keep: int | None = None,
+                 bundle: bool = False):
+        out_rows, w, out, _drawn, _moved, _lanes, _gutter = base(left, right, keep, bundle)
         if notes == "callouts" and out.tagged and not left:
             out_rows, w = _with_callouts(out_rows, blocks, out.tagged, tw)
         return out_rows, w
@@ -284,15 +327,17 @@ def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
     callouts = notes == "callouts" and bool(blocks)
     need = kit._callout_need(blocks) if callouts else kit.CALLOUT_TEXT
 
-    def choose():
-        """(left, right, callout width), the gutter columns kept (None: no
-        lane folded): the ladder's step, the first that fits `width`."""
+    def margins(bundle: bool):
+        """(left, right, callout width): the margins' step of the ladder, the
+        first that fits `width`, the lanes bundled or not."""
         choice = (False, False, kit.CALLOUT_TEXT)
         if width is not None:
-            out_rows, w = assemble(*choice)
-            extra = _extras(g, idx, notes, payloads, base(False, False)[3], width=width)
+            out_rows, w = assemble(*choice, bundle=bundle)
+            extra = _extras(g, idx, notes, payloads, base(False, False, None, bundle)[3],
+                            width=width)
             fits = max([w] + [kit.row_len(r) for r in extra]) <= width
-            if fits and need > kit.CALLOUT_TEXT and assemble(False, False, need)[1] <= width:
+            if fits and need > kit.CALLOUT_TEXT and assemble(
+                    False, False, need, bundle=bundle)[1] <= width:
                 choice = (False, False, need)       # room to show every callout whole
             elif not fits:
                 shrink = range(need, kit.CALLOUT_MIN - 1, -1) if callouts else (kit.CALLOUT_TEXT,)
@@ -302,28 +347,46 @@ def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
                          [(False, True, tw) for tw in shrink]]
                 if callouts:
                     tries += [[(True, False, need)], [(True, True, need)]]
-                tries = [t for group in tries if assemble(*group[-1])[1] <= width for t in group]
-                choice = next((t for t in tries if assemble(*t)[1] <= width),
+                tries = [t for group in tries
+                         if assemble(*group[-1], bundle=bundle)[1] <= width for t in group]
+                choice = next((t for t in tries if assemble(*t, bundle=bundle)[1] <= width),
                               (callouts, True, need))
+        return choice
+
+    def choose():
+        """(left, right, callout width), the gutter columns kept (None: no
+        lane folded), whether the lanes are bundled: the ladder's step, the
+        first that fits `width`."""
+        bundle = setup.mode in ("bundle", "quiet")
+        if setup.mode == "auto":
+            lanes, gutter = base(False, False)[5:]
+            bundle = _lane_cols(lanes, gutter) > TRUNK_AUTO_COLS
+        choice = margins(bundle)
         keep = None
-        over = assemble(*choice)[1] if width is not None else 0
-        if width is not None and over > width:
+        over = assemble(*choice, bundle=bundle)[1] if width is not None else 0
+        if width is not None and over > width and setup.mode == "auto" and not bundle:
+            bundle = True                           # trunks before folding
+            choice = margins(bundle)
+            over = assemble(*choice, bundle=bundle)[1]
+        if width is not None and over > width and setup.mode != "off":
             # the margins have given way and the lanes still don't fit: fold the
             # lanes past the most gutter columns that then fit, else the fold that
             # is narrowest (folding none when that is)
-            lanes, gutter = base(*choice[:2])[5:]
+            lanes, gutter = base(*choice[:2], None, bundle)[5:]
             reach = {k: _fold_reach(lanes, gutter, k) for k in range(_lane_cols(lanes, gutter))}
             keep = next((k for k in sorted(reach, reverse=True) if reach[k] <= width),
                         min(reach, key=lambda k: (reach[k], -k), default=None))
             if keep is not None and reach[keep] >= over:
                 keep = None
-        return choice, keep
+            if bundle and keep is not None and reach[keep] > width:
+                keep = None                         # trunks: no fold fits, so none is made
+        return choice, keep, bundle
 
     # The step is chosen again whenever a frame lays out unlike the last (_laid).
-    choice, keep = kit.held(laid, "ladder", choose)
+    choice, keep, bundle = kit.held(laid, "ladder", choose)
     left, right, tw = choice
-    out_rows, w = assemble(left, right, tw, keep)
-    _r, _w, out, drawn, moved, _lanes, _gutter = base(left, right, keep)
+    out_rows, w = assemble(left, right, tw, keep, bundle)
+    _r, _w, out, drawn, moved, _lanes, _gutter = base(left, right, keep, bundle)
     # (A list that already fits rewraps to the same lines at the narrower width.)
     extra = _extras(g, idx, notes, payloads, drawn,
                     kit.NOTE_WIDTH if width is None else min(kit.NOTE_WIDTH, width), width)
@@ -341,8 +404,21 @@ def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
         w = max([0] + [kit.row_len(r) for r in out_rows])
     if width is not None and w > width:         # nothing left to give way
         out_rows = list(out_rows) + [[]] + kit.wide_hint("tree", "a row", w, width, None)
-    out_rows = list(out_rows) + extra
+    out_rows = Rows(list(out_rows) + extra)
+    out_rows.wires = (setup.mode if setup.mode != "auto"
+                      else "bundle" if bundle else "all")
     return out_rows, max([w] + [kit.row_len(r) for r in extra])
+
+
+class Rows(list):
+    """A tree drawing's rows; `wires`: the wires mode drawn (WIRES, auto's
+    pick made: all or bundle)."""
+    wires = "all"
+
+
+def wires_drawn(rows) -> str:
+    """The wires mode compose_tree drew `rows` in ("all" for any other rows)."""
+    return getattr(rows, "wires", "all")
 
 
 class _TreeSetup(NamedTuple):
@@ -364,14 +440,89 @@ class _TreeSetup(NamedTuple):
     trailing: dict              # scene.wire_notes (notes on)
     notes: str                  # the notes mode drawn
     checks: object              # the checks overlay's kit.CheckMarks (None: none)
+    mode: str = "all"           # the wires mode (WIRES)
+    stubs: frozenset = frozenset()   # a slice's stub node ids (_stubs)
+
+
+def _is_stub(n) -> bool:
+    """A slice's boundary stub (kit.is_stub where the kit has it)."""
+    test = getattr(kit, "is_stub", None)
+    return bool(test(n)) if test is not None else bool(n.attrs.get(STUB_ATTR))
+
+
+def _stubs(scn) -> frozenset:
+    """The ids of the scene's nodes that are a slice's stubs."""
+    return frozenset(nid for nid, sn in scn.nodes.items()
+                     if sn.node is not None and _is_stub(sn.node))
+
+
+def _unstubbed(rows, wires, stubs: frozenset) -> list:
+    """The outline rows less each stub's leaf row that no lane is left on (a
+    lane between two stubs keeps both rows; a lane with one live end becomes
+    a plug on that end's row)."""
+    linked = {end for w, _ids in wires if w.src in stubs and w.dst in stubs
+              for end in (w.src, w.dst)}
+    out = []
+    for k, r in enumerate(rows):
+        leaf = k + 1 >= len(rows) or rows[k + 1].depth <= r.depth
+        if r.node.id in stubs and r.node.id not in linked and leaf:
+            continue
+        out.append(r)
+    return out
+
+
+QUIET_KINDS = ("data", "event")         # wires quiet: lanes into these are written, not drawn
+
+
+def _quieted(scn, wires) -> tuple:
+    """(the lanes wires quiet draws, {node id: runs after its label}): the
+    lanes into a data or an event node and the emits taken out, each written
+    dim after its source's label instead — `→ {Plan}` a flow, `› <Paid>` an
+    emit (its event), each once. Triggers (an emit that drives a machine
+    too), permissions and every lane into a component, store or actor stay."""
+    dim = (kit.GREY["dim"], None, False)
+    kept, said = [], {}
+    for w, idents in wires:
+        emitted = w.role == "emit" and w.machine is None    # one that drives a machine stays
+        far = scn.nodes.get(w.via if emitted and w.via else w.dst)
+        kind = far.node.kind if far is not None else ""
+        if emitted or (w.role == "flow" and kind in QUIET_KINDS):
+            mark = EMIT_MARK if emitted else "→"
+            label = kit.node_label(far.node) if far is not None else w.dst
+            said.setdefault(w.src, {}).setdefault(f"{mark} {label}", None)
+        else:
+            kept.append((w, idents))
+    return kept, {nid: [(" " + " ".join(texts), dim)] for nid, texts in said.items()}
+
+
+def _counted(wires) -> dict:
+    """{node id: runs after its label}: wires off's lane counts, `→3 ◀2`
+    (lanes out, lanes in; a side with none left out)."""
+    outs, ins = {}, {}
+    for w, _idents in wires:
+        outs[w.src] = outs.get(w.src, 0) + 1
+        ins[w.dst] = ins.get(w.dst, 0) + 1
+    dim = (kit.GREY["dim"], None, False)
+    out = {}
+    for nid in dict.fromkeys(list(outs) + list(ins)):
+        text = " ".join(t for t in (f"→{outs[nid]}" if nid in outs else "",
+                                    f"◀{ins[nid]}" if nid in ins else "") if t)
+        out[nid] = [(" " + text, dim)]
+    return out
 
 
 def _tree_setup(g, depth: int, triggers: bool, spaced: bool, notes: str, payloads: bool,
-                access: bool, mods: bool, events: str, checks) -> "_TreeSetup | None":
-    """compose_tree's _TreeSetup of g; None when the outline has no rows."""
+                access: bool, mods: bool, events: str, checks,
+                wires: str = "all") -> "_TreeSetup | None":
+    """compose_tree's _TreeSetup of g; None when the outline has no rows.
+    `wires` (WIRES): quiet's lanes written after their labels, off's counts."""
     scn = scene.build_scene(g, events=events, triggers=triggers, access=access, depth=depth)
     rows = [r for r in _tree_rows(g, depth)
             if not (r.depth == 0 and r.node.id in scn.collapsed)]
+    lane_wires = _lane_wires(scn)
+    stubs = _stubs(scn)
+    if stubs:
+        rows = _unstubbed(rows, lane_wires, stubs)
     if not rows:
         return None
     idx = scn.notes if notes != "off" else {}
@@ -380,6 +531,13 @@ def _tree_setup(g, depth: int, triggers: bool, spaced: bool, notes: str, payload
     rows, brackets = _tree_banners(rows, g)
     xs, x0 = _bracket_cols(brackets)
     after_label = _tree_extras(scn, mods)
+    said = {}
+    if wires == "quiet":
+        lane_wires, said = _quieted(scn, lane_wires)
+    elif wires == "off":
+        said = _counted(lane_wires)
+    for nid, runs in said.items():
+        after_label[nid] = after_label.get(nid, []) + runs
     if checks is not None:
         for nid, runs in check_extras(scn, checks).items():
             after_label[nid] = after_label.get(nid, []) + runs
@@ -388,11 +546,12 @@ def _tree_setup(g, depth: int, triggers: bool, spaced: bool, notes: str, payload
     # the payload the line carries — as in the source.
     blocks = {nid: [e for e in es if e[2] == "block"] for nid, es in idx.items()}
     blocks = {nid: es for nid, es in blocks.items() if es and nid != kit.DOC_NOTE}
-    return _TreeSetup(scn, rows, idx, _lane_wires(scn), {u.owner: u.graph for u in scn.units},
+    return _TreeSetup(scn, rows, idx, lane_wires, {u.owner: u.graph for u in scn.units},
                       brackets, xs, x0, after_label, _self_call_rows(scn, rows),
                       scene.join_marks(scn), blocks,
                       kit.chip_lists(scn, payloads, mods) if payloads or mods else {},
-                      scene.wire_notes(scn) if notes != "off" else {}, notes, checks)
+                      scene.wire_notes(scn) if notes != "off" else {}, notes, checks,
+                      wires, stubs)
 
 
 class _TreeLook(NamedTuple):
@@ -434,10 +593,12 @@ class _Way(NamedTuple):
     """How the outline, lanes and right margin are arranged (a step of the
     wrap ladder): `left`, the callouts relocated (rows carry their #N tags);
     `right`, the right margin relocated; `keep`, the gutter columns kept, the
-    lanes past them folded (None: none folded)."""
+    lanes past them folded (None: none folded); `bundle`, the lanes bundled
+    into trunks (_bundle_lanes)."""
     left: bool
     right: bool
     keep: Optional[int]
+    bundle: bool = False
 
 
 class _Again(NamedTuple):
@@ -488,26 +649,34 @@ def _draw_base(setup: _TreeSetup, look: _TreeLook, way: _Way,
     out = again.laid if again else out
     _draw_brackets(cv, s.brackets, s.xs, s.x0)
     gutter = max(out.ends) + 3
-    found = _collect_lanes(cv, s.wires, out, s.homes)
+    found = _collect_lanes(cv, s.wires, out, s.homes, s.stubs)
     if again:
         lanes = again.lanes
         shown = [ln for ln in lanes if not again.rows.isdisjoint(range(ln.lo, ln.hi + 1))]
     else:
+        bounds = [ln for ln in found if ln.bound]
+        found = [ln for ln in found if not ln.bound]
+        if way.bundle:
+            found = _bundle_lanes(found, s.joins)
         lanes = _pack_lanes(found, gutter, frame)
         if way.keep is not None:
             lanes = _fold_lanes(lanes, gutter, way.keep)
+        lanes += _bound_lanes(bounds, lanes, gutter, frame)
         if s.checks is not None:
             lanes = _check_lanes(lanes, s.checks)
         shown = lanes
-    _draw_lanes(cv, shown, out.ends, muted_sources=frame is not None)
-    _draw_join_taps(cv, shown, out.ends, s.joins)
-    if frame is not None:
+    gutterless = s.mode == "off"
+    if not gutterless:
+        _draw_lanes(cv, shown, out.ends, muted_sources=frame is not None)
+        _draw_join_taps(cv, shown, out.ends, s.joins)
+    if frame is not None and not gutterless:
         for x, y, mark, style in _token_cells(frame, lanes,
                                               _self_call_cells(s.calls, out), look.probe):
             cv.put(x, y, mark, style)
     moved = [] if way.right else None
     chips, drawn = _row_chips(lanes, s.chip_lists, look.self_chips)
-    _draw_right_margin(cv, lanes, out, chips, s.trailing, s.notes, moved)
+    _draw_right_margin(cv, [] if gutterless else lanes, out, chips, s.trailing, s.notes, moved,
+                       lanes if gutterless else None)
     if again and again.width > cv.w:            # a part of the drawing: the whole one's width
         cv._grow(again.width - 1, 0)
     for y, row in enumerate(s.rows):            # section rules run the full width
@@ -1018,13 +1187,14 @@ def _row_chips(lanes, chip_lists: dict, self_chips: dict) -> tuple:
             add(y, ("self", id(w)), _error_lead(w, text), style)
             drawn.add(w.key)
     for ln in lanes:
-        key = ln.wire.key
-        texts = chip_lists.get(key, ())
-        for y in ln.dy:
-            for i, text in enumerate(texts):
-                add(y, ("lane", key, i), _error_lead(ln.wire, text), ln.style)
-        if texts:
-            drawn.add(key)
+        for part in ln.members or (ln,):        # a trunk: each lane's on its own row
+            key = part.wire.key
+            texts = chip_lists.get(key, ())
+            for y in part.dy:
+                for i, text in enumerate(texts):
+                    add(y, ("lane", key, i), _error_lead(part.wire, text), ln.style)
+            if texts:
+                drawn.add(key)
     return chips, drawn
 
 
@@ -1046,26 +1216,48 @@ class _Lane(NamedTuple):
     x: int = 0
     style: tuple = None
     plug: str = ""                              # folded (_fold_lanes): its number, no vertical
+    members: tuple = ()                         # a trunk (_bundle_lanes): the lanes it bundles
+    bound: str = ""                             # a lane into a slice's stub: its plug's text
 
 
-def _collect_lanes(cv: kit.Canvas, wires, out: _Outline, homes: dict) -> list:
+def _collect_lanes(cv: kit.Canvas, wires, out: _Outline, homes: dict,
+                   stubs: frozenset = frozenset()) -> list:
     """One _Lane per (wire, idents) of _lane_wires, over every row where either
     end occurs — in the wire's own unit (homes: owner → its graph) where the
     end is drawn there, so a node drawn in two expansions (a store each one
     borrows) takes each one's lanes on its own row — shortest first; a
     self-loop that is no call (a state's self-transition) is marked ↺ on its
-    row instead."""
+    row instead. A wire from a live node to a slice's stub (`stubs`, not
+    drawn) is a boundary lane on the live end's rows only (`bound`: its
+    plug's text, `→ [Stub] ⋯` out of a source row, `◀ [Stub] ⋯` into a
+    target row)."""
     def at(nid, path, home):
         ys = out.by_id.get(nid, [])
         if path:
             ys = [y for y in ys if out.chain_at[y][-len(path):] == tuple(path)]
         return [y for y in ys if out.graph_at[y] is home] or ys
 
+    def cv_nodes(nid):
+        for graph in homes.values():
+            n = graph.nodes.get(nid) if graph is not None else None
+            if n is not None:
+                return n
+        return None
+
     lanes = []
     for w, idents in wires:
         (spath, dpath) = w.paths
         home = homes.get(w.owner)
         sy, dy = at(w.src, spath, home), at(w.dst, dpath, home)
+        if (not sy or not dy) and (sy or dy) and (w.src in stubs or w.dst in stubs):
+            far = w.dst if sy else w.src
+            n = cv_nodes(far)
+            label = kit.node_label(n) if n is not None else far
+            label += "" if label.endswith("⋯") else " ⋯"
+            ys = sy or dy
+            lanes.append(_Lane(min(ys), max(ys), w, sy, dy, idents,
+                               bound=("→ " if sy else "◀ ") + label))
+            continue
         if not sy or not dy:
             continue
         if w.src == w.dst and not spath and not dpath:
@@ -1086,6 +1278,78 @@ def _pack_lanes(lanes, left: int, frame=None) -> list:
     return [lane._replace(x=left + kit._first_fit(cols, lane.lo, lane.hi) * LANE_GAP,
                           style=kit.wire_style(lane.wire, _stroke_state(lane.idents, frame)))
             for lane in lanes]
+
+
+BUNDLE_ROLES = ("flow", "emit")         # the lanes a trunk may bundle
+
+
+def _bundlable(ln: "_Lane", joins: dict) -> bool:
+    """A lane a trunk may take: a flow or an emit with no qualified path, no
+    join and no plug."""
+    w = ln.wire
+    return (w.role in BUNDLE_ROLES and not any(w.paths) and not joins.get(w.key)
+            and not ln.plug and not ln.bound)
+
+
+def _trunk(group: list, sy: list, dy: list) -> "_Lane":
+    """One lane standing for the lanes of `group` (a trunk): over all their
+    rows, these source and target rows, their wires' idents; the first one's
+    wire its stroke."""
+    ys = sorted(set(sy) | set(dy))
+    return _Lane(ys[0], ys[-1], group[0].wire, sy, dy,
+                 frozenset().union(*(ln.idents for ln in group)),
+                 members=tuple(m for ln in group for m in (ln.members or (ln,))))
+
+
+def _bundle_lanes(lanes, joins: dict) -> list:
+    """The lanes with trunks for bundles (wires bundle / quiet): first a fan-in
+    — the lanes (_bundlable) of one role, arrow kind and colour into the same
+    target rows, two or more, become one lane with a source tap on each of
+    their rows and one ◀; then, of the rest, a fan-out — those of one role,
+    kind and colour out of the same source rows become one lane with one ●
+    and a target tap on each of theirs. Never many-to-many: one ◀ or one ●
+    keeps the direction readable. A trunk keeps the lanes it bundles
+    (members: each one's chips stay on its own target row, a token starts
+    from its own source row). Shortest first, as _collect_lanes orders."""
+    def groups(items, key):
+        out = {}
+        for ln in items:
+            out.setdefault(key(ln), []).append(ln)
+        return out.values()
+
+    def look(ln):
+        return (ln.wire.role, ln.wire.kind, ln.wire.colour)
+
+    rest = [ln for ln in lanes if not _bundlable(ln, joins)]
+    out, single = [], []
+    for group in groups([ln for ln in lanes if _bundlable(ln, joins)],
+                        lambda ln: (tuple(ln.dy),) + look(ln)):
+        if len(group) > 1:
+            out.append(_trunk(group, sorted({y for ln in group for y in ln.sy}),
+                              list(group[0].dy)))
+        else:
+            single += group
+    for group in groups(single, lambda ln: (tuple(ln.sy),) + look(ln)):
+        if len(group) > 1:
+            out.append(_trunk(group, list(group[0].sy),
+                              sorted({y for ln in group for y in ln.dy})))
+        else:
+            rest += group
+    out += rest
+    out.sort(key=lambda lane: (lane.hi - lane.lo, lane.lo))
+    return out
+
+
+def _bound_lanes(bounds: list, lanes: list, left: int, frame=None) -> list:
+    """The boundary lanes into a slice's stubs (_collect_lanes' `bound`) as
+    plugs at the plug column: the folded lanes' (_fold_lanes), else the column
+    past the packed lanes — each in its wire's stroke style."""
+    if not bounds:
+        return []
+    x = next((ln.x for ln in lanes if ln.plug), left + _lane_cols(lanes, left) * LANE_GAP)
+    return [ln._replace(x=x, plug=ln.bound,
+                        style=kit.wire_style(ln.wire, _stroke_state(ln.idents, frame)))
+            for ln in bounds]
 
 
 def _lane_cols(lanes, left: int) -> int:
@@ -1129,8 +1393,10 @@ def _plug_rows(lanes) -> dict:
         if not ln.plug:
             continue
         for y in dict.fromkeys(ln.sy + ln.dy):
-            mark = _source_mark(ln.wire) if y in ln.sy else ""
-            out.setdefault(y, []).append((mark + ln.plug, ln.style))
+            mark = _source_mark(ln.wire) if y in ln.sy and not ln.bound else ""
+            row = out.setdefault(y, [])
+            sep = " " if row and ln.bound else ""
+            row.append((sep + mark + ln.plug, ln.style))
     return out
 
 
@@ -1165,6 +1431,11 @@ def _draw_lanes(cv: kit.Canvas, lanes, ends, *, muted_sources: bool = False):
     source_style = {}                           # (x, y) → its source mark's style
     for ln in lanes:
         mark = _source_mark(ln.wire)
+        if ln.bound:                            # a run out to its plug, which says which way
+            for y in ln.sy or ln.dy:
+                taps.setdefault(y, []).append((ln.x, ln.wire.kind, ln.style, "src",
+                                               ln.bound[0]))
+            continue
         for y in ln.sy:
             taps.setdefault(y, []).append((ln.x, ln.wire.kind, ln.style, "src", mark))
             if muted_sources:
@@ -1423,12 +1694,17 @@ def _token_glyph(tok, wire) -> tuple:
     return "●", kit.wire_style(wire, "active")
 
 
-def _token_row(lane: _Lane, at: float) -> int:
+def _token_row(lane: _Lane, at: float, ident=None) -> int:
     """The row `at` of the way from a lane's source row to its target row (the
-    target row nearest the first source row); a folded lane has no rows between:
-    its source row's plug for the first half, then its target row's."""
-    src = lane.sy[0]
-    dst = min(lane.dy, key=lambda y: (abs(y - src), y))
+    target row nearest the first source row) — on a trunk, those of the lane
+    it bundles that stands for `ident`; a folded lane has no rows between:
+    its source row's plug for the first half, then its target row's; a
+    boundary lane its one live row."""
+    part = next((m for m in lane.members if ident in m.idents), lane) if lane.members else lane
+    if not part.sy or not part.dy:
+        return (part.sy or part.dy)[0]
+    src = part.sy[0]
+    dst = min(part.dy, key=lambda y: (abs(y - src), y))
     if lane.plug:
         return src if at < 0.5 else dst
     return round(src + at * (dst - src))
@@ -1447,7 +1723,7 @@ def _token_cells(frame, lanes, self_cells: dict, probe: bool = False) -> tuple:
     for tok in frame.tokens:
         if tok.wire in lane_of:
             ln = lane_of[tok.wire]
-            x, y, wire = ln.x, _token_row(ln, tok.at), ln.wire
+            x, y, wire = ln.x, _token_row(ln, tok.at, tok.wire), ln.wire
         elif tok.wire in self_cells:
             x, y, wire = self_cells[tok.wire]
         else:
@@ -1533,7 +1809,8 @@ def _draw_join_taps(cv: kit.Canvas, lanes, ends, joins: dict):
 
 
 def _draw_right_margin(cv: kit.Canvas, lanes, out: _Outline, chips: dict,
-                       trailing: dict, notes: str, moved: list | None = None) -> None:
+                       trailing: dict, notes: str, moved: list | None = None,
+                       undrawn: list | None = None) -> None:
     """The right margin, the mirror of the note callouts: on each row its chips
     (chips: {row: [(text, style)]}, _row_chips — each its own ┆chip┆ in its
     wire's stroke) and the inline comment from each line it is the target of;
@@ -1542,7 +1819,8 @@ def _draw_right_margin(cv: kit.Canvas, lanes, out: _Outline, chips: dict,
     crosses. Comments show as `#N` (markers) or their text (callouts). With
     `moved` (a list), a row's payloads and comment text are relocated instead:
     the row ends in a `┆a┆` marker and moved gets (letter, [chip text],
-    [(number, text)]); `#N` markers stay on the row."""
+    [(number, text)]); `#N` markers stay on the row. `undrawn`: lanes not
+    drawn (wires off) whose inline comments still go on their target rows."""
     plugs = {y: kit.row_len(runs) - 1 for y, runs in _plug_rows(lanes).items()}
     margin = max([ln.x + plugs.get(y, 0) for ln in lanes for y in ln.sy + ln.dy]
                  + [max(out.ends) - 1]) + 3
@@ -1550,10 +1828,12 @@ def _draw_right_margin(cv: kit.Canvas, lanes, out: _Outline, chips: dict,
     for ln in lanes:
         for y in list(ln.sy) + list(ln.dy):
             rightmost[y] = max(rightmost.get(y, 0), ln.x + (plugs.get(y, 0) if ln.plug else 0))
-        for y in ln.dy:
-            for note in trailing.get(ln.wire.key, ()):
-                if note not in notes_at.setdefault(y, []):
-                    notes_at[y].append(note)
+    for ln in lanes if undrawn is None else undrawn:
+        for part in ln.members or (ln,):
+            for y in part.dy:
+                for note in trailing.get(part.wire.key, ()):
+                    if note not in notes_at.setdefault(y, []):
+                        notes_at[y].append(note)
     for key, notes_ in trailing.items():         # lines that only placed a node
         if isinstance(key, str) and key in out.by_id:
             y = out.by_id[key][0]

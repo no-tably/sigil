@@ -1,0 +1,7 @@
+ [MCP.r] ▾   [MCP.w] ▾    ── [MCP.r] := { … } ────────────────────    ── [MCP.w] := { … } ────
+
+                           [Surface]   [Hydrator]   [Materializer]     [Surface]   [Validator]
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 expansions

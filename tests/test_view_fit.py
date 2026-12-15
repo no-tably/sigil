@@ -239,7 +239,8 @@ class TestGraphRelocation(unittest.TestCase):
         g = parse("# where it all begins\n[Root] -> [Hub]\n"
                   "[Hub] -> [Alpha] & [Beta] & [Gamma] & [Delta] & [Epsilon]\n")
         natural, nat_w = vgraph.compose(g, 1, False, notes="markers")
-        rows, _w = vgraph.compose(g, 1, False, notes="markers", width=nat_w - 1)
+        rows, _w = vgraph.compose(g, 1, False, notes="markers", width=nat_w - 1,
+                                  boxes="full")      # the wrap step (auto compacts first)
         lines = text_rows(rows)
         note = next(i for i, ln in enumerate(lines) if "#1 where it all begins" in ln)
         alpha = next(i for i, ln in enumerate(lines) if "[Alpha]" in ln)

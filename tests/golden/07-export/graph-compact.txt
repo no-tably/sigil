@@ -1,0 +1,23 @@
+── shop ──────────────────────    ── [Checkout] := { … } ───────────────────
+
+       (Shopper)       [Stock]                    [Basket]
+               ✖          │                           │
+               └┐         │             ┌─────────────┼╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐
+                ▼         ▼             ▼             ▼              ▼
+     [Storefront]     |Prices|     [Payments]     |Orders|     <OrderPlaced>
+           │
+     ┌─────┴─────────┐            ── [Fulfilment] := { … } ─────────────────
+     ▼               ▼
+ [Catalog]     [Checkout] ▾                        [Picker]
+                     ╎                                 │
+                     ▼                                 ▼
+               <OrderPlaced>                      [Packer] ▸
+                    ║                                      ▲
+                    ▼                                      ▼
+             [Fulfilment] ▾                        <Shipped>
+
+ |Listings|   [Warehouse]
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+07-export.sigil: 10 nodes, 8 edges, 2 expansions · #!spec

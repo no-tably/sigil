@@ -1,0 +1,28 @@
+── orders ────────────────────────────────
+(Shopper) ───────────────────────────●
+                                     │
+── [Checkout] state machine ──────────────
+[Checkout] → {Order} ◀───────────────┴╍›
+├─· Idle <Declined> <Paid> ◀─────●─┬╍╍╍╏╍┐
+└─· Busy <Placed> ◀──────────────┴─●╍╍╍┤ ╏
+                                       ╏ ╏
+── {Order} state machine ─────────────────
+{Order}                                ╏ ╏
+├─· ● ───────────────────────────●     ╏ ╏
+├─· Open <Placed> ◀──────────────┴─●╍╍╍┘ ╏
+├─· Settled <Paid> ◀───────────────┼╍╍╍╍╍┤
+└─· Cancelled <Declined> ◀─────────┴╍╍╍╍╍┤
+                                         ╏
+── orders ────────────────────────────────
+[Payments] ╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍›
+
+tree   ─ contains  & has  * spawns  ? when  $ from data  @ attached  ! alerts  = gathers  _ one of
+       (N) weight
+wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
+       ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour
+blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+       ── ── section
+wires  ┬● ●┤ ◀ a trunk: every flow of one kind into one target (or out of one source) on one lane
+       → {D} › <E> lanes to data and events, after the source's label
+
+04-orders.sigil: 7 nodes, 5 edges, 2 expansions · #!sketch

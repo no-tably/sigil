@@ -6,7 +6,7 @@ Not a command: the app loads it. The layered layout (cycle breaking,
 longest-path layering, barycenter ordering, block-merged x placement, one track
 per fan-out) and its drawing, chips on edges, control-block frames, `:=`
 expansions and `--- section ---`s as stacked sections, triggers, notes and the
-graph legend, and a simulation run drawn over it all at one frame (sim_look;
+graph legend, full or compact (one-row) boxes (BOXES), and a simulation run drawn over it all at one frame (sim_look;
 compose's `trace` / `tick`; sim_focus says where that frame's action is drawn).
 compose() returns the rows the app prints. What is wired to what,
 in which colour, and where an event is drawn comes from the Scene (model.scene);
@@ -33,7 +33,8 @@ from sigil.model import scene
 # _route → _paint, each phase filling in more of a _Layout.
 # ---------------------------------------------------------------------------
 
-BOX_H = 3
+BOX_H = 3              # a full box's rows (border, label, border)
+COMPACT_H = 1          # a compact box's: its label row only
 NODE_GAP = 3
 ISOLATED_WRAP = 100   # wrap width for the unconnected-node grid
 ORDER_SWEEPS = 6      # barycenter ordering: down + up sweeps
@@ -81,6 +82,18 @@ class _Layout:
     marked: set = field(default_factory=set)        # node ids whose box ends in a self mark
     borders: dict = field(default_factory=dict)     # node id → its border's style (checks)
     wrap: Optional[int] = None                      # the columns to fit (None: natural)
+    compact: bool = False                           # one-row boxes (boxes "compact")
+
+    @property
+    def box_h(self) -> int:
+        """The rows a box takes: BOX_H, or COMPACT_H for a compact one."""
+        return COMPACT_H if self.compact else BOX_H
+
+    @property
+    def pad(self) -> int:
+        """The columns a box adds around its label: a border and a space each
+        side (4), or a space each side when compact (2)."""
+        return 2 if self.compact else 4
 
     def centre(self, vid):
         v = self.V[vid]
@@ -128,7 +141,8 @@ def _break_cycles(ids, succ):
 def layout(g, expanded: set, collapsed: set, tags: dict | None = None,
            styles: dict | None = None, selfs: dict | None = None,
            sim: Optional["SimLook"] = None, borders: dict | None = None,
-           wrap: int | None = None, keep: dict | None = None) -> kit.Canvas:
+           wrap: int | None = None, keep: dict | None = None,
+           compact: bool = False) -> kit.Canvas:
     """g drawn as boxes and edges. `tags`: runs after a box's label (node id) or
     beside an edge's head (its wire key); `styles`: each wire key's stroke style
     (_wire_styles), an edge without one drawn in its arrow's style; `selfs`:
@@ -140,13 +154,16 @@ def layout(g, expanded: set, collapsed: set, tags: dict | None = None,
     border drawn in that style whatever its look (the checks overlay). `wrap`:
     the columns to fit — a layer wider than that wraps onto the layers below it
     (_wrap_layers), each row's boxes are kept inside it, and the unconnected
-    nodes' grid wraps at it; None: the natural layout.
+    nodes' grid wraps at it; None: the natural layout. `compact`: one-row
+    boxes — the label alone, a space each side, its brackets carrying the
+    shape a border would (a state ⟨Paid⟩, a stream ≋, a chip ┆…┆), join bars
+    and decisions one row too (_draw_compact).
 
     `keep` (a kit.Plan slot: {} the first time): this drawing kept from frame
     to frame of a run — laid out once (while its labels keep their widths),
     then only the rows of the boxes, edges and tokens that look different
     are drawn again (kit.Retained); the canvas returned is the kept one."""
-    lay = _prepare(g, expanded, collapsed, tags, styles, selfs or {}, sim)
+    lay = _prepare(g, expanded, collapsed, tags, styles, selfs or {}, sim, compact)
     lay.borders = borders or {}
     lay.wrap = wrap
     shape = _shape(lay) if keep is not None else None
@@ -177,14 +194,14 @@ def _check_size(lay: "_Layout") -> None:
         return
     wide = max((v.x + max(v.w, v.reach) for v in lay.V.values()), default=0)
     last = len(lay.layers) - 1
-    kit.check_size(wide + 1, lay.top[last] + BOX_H + lay.drops[last] + 1)
+    kit.check_size(wide + 1, lay.top[last] + lay.box_h + lay.drops[last] + 1)
 
 
 def _shape(lay: "_Layout") -> tuple:
     """What a layout's places depend on beyond its graph: each label's width,
     the edges, the self-call stubs' widths, the wrap — equal from frame to
     frame of a run (badges are padded to their widest)."""
-    return (lay.wrap, tuple((nid, kit.cell_width(lab)) for nid, lab in lay.labels.items()),
+    return (lay.wrap, lay.compact, tuple((nid, kit.cell_width(lab)) for nid, lab in lay.labels.items()),
             tuple((e.src, e.dst, e.kind) for e in lay.edges),
             tuple((nid, tuple(st.width() for st in sts)) for nid, sts in lay.stubs.items()))
 
@@ -199,14 +216,15 @@ def _laid_out_as(lay: "_Layout", done: "_Layout") -> None:
         setattr(lay, name, getattr(done, name))
 
 
-def _prepare(g, expanded, collapsed, tags, styles, selfs, sim) -> _Layout:
+def _prepare(g, expanded, collapsed, tags, styles, selfs, sim, compact=False) -> _Layout:
     """Box labels (a sim lead, then the label with #N tags, ▾ / ▸ and a
     self-call mark ↺ ↻ ⇱), the distinct edges, the self-call stubs, and the
-    nodes no edge touches."""
+    nodes no edge touches. `compact`: the labels as one-row boxes draw them
+    (_name_text)."""
     labels, marked = {}, set()
     for nid in g.nodes:
         lab = "".join(text for text, _style in sim.lead.get(nid, ())) if sim else ""
-        lab += kit.node_label(g.nodes[nid]) + _stream_mark(g.nodes[nid])
+        lab += _name_text(g.nodes[nid], compact)
         if tags and nid in tags:
             lab += "".join(text for text, _style in tags[nid])
         if nid in expanded:
@@ -235,7 +253,7 @@ def _prepare(g, expanded, collapsed, tags, styles, selfs, sim) -> _Layout:
     return _Layout(g, labels, edges, ids=[i for i in g.nodes if i in linked],
                    isolated=[i for i in g.nodes if i not in linked], tags=tags or {},
                    styles=styles or {}, stubs={nid: st for nid, st in stubs.items() if st},
-                   sim=sim, marked=marked)
+                   sim=sim, marked=marked, compact=compact)
 
 
 def _layer(lay: _Layout) -> None:
@@ -266,7 +284,7 @@ def _layer(lay: _Layout) -> None:
             w, pw = _join_size(lay.labels[i], max(deg_in[i], deg_out[i]))
             V[i] = _V(i, w, pw=pw)
         else:
-            w = kit.cell_width(lay.labels[i]) + 4
+            w = kit.cell_width(lay.labels[i]) + lay.pad
             V[i] = _V(i, w, reach=_reach(w, lay.stubs.get(i, ())))
     indeg = {i: 0 for i in ids}
     down = {i: [] for i in ids}
@@ -566,7 +584,7 @@ def _route(lay: _Layout) -> None:
     y = 0
     for i in range(len(layers)):
         lay.top.append(y)
-        y += BOX_H + lay.drops[i]
+        y += lay.box_h + lay.drops[i]
         if i < len(layers) - 1:
             y += lay.tracks[i][1] + 2
 
@@ -625,6 +643,7 @@ def _paint(lay: _Layout, only: frozenset | None = None, sketch: _Sketch | None =
     it — the rest of the canvas partial), the tokens placed by the sketch's
     routes; the sketch is returned as given."""
     V, top, g = lay.V, lay.top, lay.g
+    box_h, mid = lay.box_h, lay.box_h // 2           # a box's rows; its label's row in it
     cv = kit.Canvas()
     whole = only is None
     chain_rows, box_rows = [], {}
@@ -669,7 +688,7 @@ def _paint(lay: _Layout, only: frozenset | None = None, sketch: _Sketch | None =
             i = V[u].layer
             assign, _n = lay.tracks[i]
             sx, dx = lay.out_port[u][w], lay.in_port[w][u]
-            channel = top[i] + BOX_H + lay.drops[i] + 1    # its first track's row
+            channel = top[i] + box_h + lay.drops[i] + 1    # its first track's row
             ty = channel + assign.get((u, w), 0)
             if (ci, k) in lay.dup:                  # a parallel edge: offset ports, own track
                 n = lay.dup[(ci, k)]
@@ -678,21 +697,21 @@ def _paint(lay: _Layout, only: frozenset | None = None, sketch: _Sketch | None =
                 if not V[w].dummy:
                     dx = _free_port(V[w], dx, n, set(lay.in_port[w].values()))
                 ty = channel + lay.dup_track[(ci, k)]
-            y0 = top[i] + BOX_H if not V[u].dummy else top[i]
+            y0 = top[i] + box_h if not V[u].dummy else top[i]
             y1 = top[i + 1] - 1 if not V[w].dummy else top[i + 1]
             if is_join(u):                          # lines meet a join bar on its middle row
-                y0 = top[i] + 1
+                y0 = top[i] + mid
                 bar_style.setdefault(u, (style, e.kind))
             if is_join(w):
-                y1 = top[i + 1] + 1
+                y1 = top[i + 1] + mid
                 bar_style.setdefault(w, (style, e.kind))
             if V[u].dummy:
-                path([(sx, top[i]), (sx, top[i] + BOX_H)])
-                y0 = top[i] + BOX_H
+                path([(sx, top[i]), (sx, top[i] + box_h)])
+                y0 = top[i] + box_h
             pts = [(sx, y0), (sx, ty), (dx, ty), (dx, y1)] if sx != dx else [(sx, y0), (dx, y1)]
             path(pts)
-            if V[w].dummy:
-                path([(dx, top[i + 1]), (dx, top[i + 1] + BOX_H - 1)])
+            if V[w].dummy and box_h > 1:
+                path([(dx, top[i + 1]), (dx, top[i + 1] + box_h - 1)])
             last = k == len(chain) - 2
             first = k == 0
             # Arrowheads at the LOGICAL destination (and both ends for <->).
@@ -737,12 +756,12 @@ def _paint(lay: _Layout, only: frozenset | None = None, sketch: _Sketch | None =
         if v.dummy:
             continue
         y = top[v.layer]
-        rows = box_rows[vid] = (range(y, y + BOX_H) if is_join(vid)
-                                else range(y, y + BOX_H + len(lay.stubs.get(vid, ()))))
+        rows = box_rows[vid] = (range(y, y + box_h) if is_join(vid)
+                                else range(y, y + box_h + len(lay.stubs.get(vid, ()))))
         if not hit(rows):
             continue
         if is_join(vid):
-            _draw_join(cv, v, y, lay.labels[vid], set(lay.in_port[vid].values()),
+            _draw_join(cv, v, y + mid, lay.labels[vid], set(lay.in_port[vid].values()),
                        set(lay.out_port[vid].values()), *bar_style.get(vid, (None, "->")))
             continue
         _place_box(cv, lay, vid, v.x, y, v.w, spots)
@@ -773,16 +792,16 @@ def _paint(lay: _Layout, only: frozenset | None = None, sketch: _Sketch | None =
         if lay.wrap is not None:
             wrap = min(wrap, lay.wrap)
         x, y = 0, above[1] + 1 if above[1] else 0
-        row_h = BOX_H
+        row_h = box_h
         for vid in lay.isolated:
-            w = kit.cell_width(lay.labels[vid]) + 4
+            w = kit.cell_width(lay.labels[vid]) + lay.pad
             stubs = lay.stubs.get(vid, ())
             if x and x + _reach(w, stubs) > wrap:
-                x, y, row_h = 0, y + row_h, BOX_H
-            rows = box_rows[vid] = range(y, y + BOX_H + len(stubs))
+                x, y, row_h = 0, y + row_h, box_h
+            rows = box_rows[vid] = range(y, y + box_h + len(stubs))
             if hit(rows):
                 _place_box(cv, lay, vid, x, y, w, spots)
-            row_h = max(row_h, BOX_H + len(stubs))
+            row_h = max(row_h, box_h + len(stubs))
             x += _reach(w, stubs) + 1
     if whole:
         sketch = _Sketch(chain_rows, box_rows, [tr.route() for tr in traces], spots, ports,
@@ -839,11 +858,16 @@ def _place_box(cv: kit.Canvas, lay: _Layout, vid, x, y, w, spots: "_SelfSpots") 
     if vid in lay.borders:                          # a checks mark: the border only
         look = (look or _BoxLook(*kit.node_styles(n), None, True))._replace(
             border=lay.borders[vid])
-    _draw_box(cv, x, y, w, label, n, look, lead)
-    _colour_tags(cv, x + kit.row_len(lead), y, n, lay.tags.get(vid))
-    spots.stubs.update(_draw_stubs(cv, x, y, w, n, lay.stubs.get(vid, ()), lay.styles))
+    inset, mid = lay.pad // 2, lay.box_h // 2       # the label's column and row in the box
+    if lay.compact:
+        _draw_compact(cv, x, y, w, label, n, look, lead)
+    else:
+        _draw_box(cv, x, y, w, label, n, look, lead)
+    _colour_tags(cv, x + kit.row_len(lead), y, n, lay.tags.get(vid), lay.compact)
+    spots.stubs.update(_draw_stubs(cv, x, y, w, n, lay.stubs.get(vid, ()), lay.styles,
+                                   lay.box_h))
     if vid in lay.marked:
-        spots.marks[vid] = (x + 2 + kit.cell_width(label) - 1, y + 1)
+        spots.marks[vid] = (x + inset + kit.cell_width(label) - 1, y + mid)
 
 
 @dataclass
@@ -1023,24 +1047,26 @@ def _wire_key(g, e) -> tuple:
 
 
 def _draw_join(cv: kit.Canvas, v, y, label, ins: set, outs: set, style, kind):
-    """A join bar on its middle row: ━ with a junction where each joined edge
-    meets it (┷ in, ┯ out, ┿ both; ┻ ┳ ╋ for heavy `=>` edges), its label after."""
+    """A join bar on row y (its box's middle row; a compact one's only row): ━
+    with a junction where each joined edge meets it (┷ in, ┯ out, ┿ both; ┻ ┳
+    ╋ for heavy `=>` edges), its label after."""
     heavy = kit._stroke(kind) == "heavy"
     marks = {(True, True): "╋" if heavy else "┿", (True, False): "┻" if heavy else "┷",
              (False, True): "┳" if heavy else "┯", (False, False): "━"}
     bar = "".join(marks[(x in ins, x in outs)] for x in range(v.x, v.x + v.pw))
-    cv.put(v.x, y + 1, bar, style)
-    cv.put(v.x + v.pw + 1, y + 1, label, kit.LABEL_STYLE)
+    cv.put(v.x, y, bar, style)
+    cv.put(v.x + v.pw + 1, y, label, kit.LABEL_STYLE)
 
 
-def _colour_tags(cv: kit.Canvas, x, y, n, runs):
+def _colour_tags(cv: kit.Canvas, x, y, n, runs, compact: bool = False):
     """Re-colour a box's #N note tags (drawn in the label's colour) by note kind."""
     if not runs:
         return
-    tx = x + 2 + kit.cell_width(kit.node_label(n) + _stream_mark(n))
+    inset, row = (1, y) if compact else (2, y + 1)
+    tx = x + inset + kit.cell_width(_name_text(n, compact))
     for text, style in runs:
         if style:
-            cv.put(tx, y + 1, text, style)
+            cv.put(tx, row, text, style)
         tx += kit.cell_width(text)
 
 
@@ -1049,6 +1075,32 @@ def _stream_mark(n) -> str:
     no shadowed form (no glyph set is both heavy and shadowed), so the mark the
     tree draws after a stream says stream instead; "" for any other node."""
     return " " + kit.STREAM_MARK if n.is_mutable and n.is_stream else ""
+
+
+STATE_BRACKETS = ("⟨", "⟩")    # a compact box's state: the brackets a state has no glyph for
+
+
+def _is_state(n) -> bool:
+    """A node drawn by its bare name (a state machine's state): no brackets
+    of its own (kit.label_runs)."""
+    spec = kit.KINDS.get(n.kind, {})
+    return (n.kind not in (kit.CHIP, kit.JOIN, kit.DECISION) and "label" not in spec
+            and not n.attrs.get("pseudo") and not spec.get("open"))
+
+
+def _name_text(n, compact: bool = False) -> str:
+    """A box's own label text, before its tags: kit.node_label and the stream
+    mark (_stream_mark). A compact box has no border to carry its shape, so
+    its label does: a state in ⟨ ⟩, a stream's ≋ also when its label has no
+    `*` lead."""
+    text = kit.node_label(n)
+    if not compact:
+        return text + _stream_mark(n)
+    if _is_state(n):
+        text = STATE_BRACKETS[0] + text + STATE_BRACKETS[1]
+    if n.is_stream and (n.is_mutable or not text.lstrip("~").startswith("*")):
+        text += " " + kit.STREAM_MARK
+    return text
 
 
 class _Border(NamedTuple):
@@ -1112,6 +1164,38 @@ def _draw_box(cv: kit.Canvas, x, y, w, label, n, look: Optional["_BoxLook"] = No
     cv.put(x, y + 2, bl + (bh or h) * (w - 2) + br, border)
 
 
+def _draw_compact(cv: kit.Canvas, x, y, w, label, n, look: Optional["_BoxLook"] = None,
+                  lead: list = ()):
+    """A node as a one-row box: its label on its kind's fill, a blank
+    column each side (w wide in all) — the
+    border's shape carried by the label (_name_text): brackets in the
+    kind's colour (a sim look's or a checks mark's border style, when one is
+    given), a state ⟨Paid⟩, a chip between ┆ ┆ in place of its spaces.
+    `look` and `lead` as _draw_box's."""
+    border, text = look[:2] if look else kit.node_styles(n)
+    chip = n.kind == kit.CHIP
+    cv.put(x + 1, y, label, text)                   # its spaces left blank: no row ends in one
+    if chip:
+        cv.put(x, y, "┆", border)
+        cv.put(x + w - 1, y, "┆", border)
+    lx = kit._put_runs(cv, x + 1, y, lead)
+    if look and look.runs is not None:              # one run in the look's colour
+        runs = list(look.runs)
+    elif chip and "text" in n.attrs:
+        runs = _chip_runs(n.attrs["text"], n.attrs["mods"])
+    elif chip:
+        runs = kit.chip_runs(n)
+    else:
+        bold = look.bold if look else True
+        runs = kit.label_runs(n, bold=bold, bg=text[1])
+    if _is_state(n):
+        runs = [(STATE_BRACKETS[0], border)] + runs + [(STATE_BRACKETS[1], border)]
+    elif look is not None and not chip and len(runs) == 3 and n.kind not in (
+            kit.JOIN, kit.DECISION):                # brackets in the border's style
+        runs = [(runs[0][0], border), runs[1], (runs[2][0], border)]
+    kit._put_runs(cv, lx, y, runs)
+
+
 # ---------------------------------------------------------------------------
 # Calls — a chip shows what a call runs (mark, op, ↩ return); a self-call
 # hangs its chip on a stub under its subject's box:
@@ -1148,23 +1232,25 @@ def _reach(w: int, stubs) -> int:
     return max([w] + [w - 1 + st.width() for st in stubs])
 
 
-def _draw_stubs(cv: kit.Canvas, x, y, w, n, stubs, styles: dict) -> dict:
-    """The stubs of the box at (x, y), w wide, one row each under it: a line
-    from its bottom-right corner, the arrow's source mark, then the chip —
-    in the self-edge's stroke style (styles, else its arrow's). Returns
-    {self-call wire ident: the cell of its source mark}."""
+def _draw_stubs(cv: kit.Canvas, x, y, w, n, stubs, styles: dict, box_h: int = BOX_H) -> dict:
+    """The stubs of the box at (x, y), w wide and box_h rows, one row each
+    under it: a line from its bottom-right corner (a compact box's right
+    end: no corner tee), the arrow's source mark, then the chip — in the
+    self-edge's stroke style (styles, else its arrow's). Returns {self-call
+    wire ident: the cell of its source mark}."""
     if not stubs:
         return {}
     spots = {}
-    tee = _TEE.get(_border(n).br, "┤")
-    cv.put(x + w - 1, y + BOX_H - 1, tee, kit.node_styles(n)[0])
+    tee = _TEE.get(_border(n).br, "┤") if box_h > 1 else "┤"
+    if box_h > 1:
+        cv.put(x + w - 1, y + box_h - 1, tee, kit.node_styles(n)[0])
     mid, last = _DOUBLE_BENDS if tee in "╢╣" else ("├", "└")
     dim = (kit.GREY["dim"], None, False)
     for k, st in enumerate(stubs):
         e = st.wire
         style = styles.get(e.key) or kit.edge_style(e.kind)
         bend = last if k == len(stubs) - 1 else mid
-        sx, sy = x + w - 1, y + BOX_H + k
+        sx, sy = x + w - 1, y + box_h + k
         cv.put(sx, sy, bend + "─" + kit.SOURCE_MARK.get(e.kind, "●"), style)
         spots[e.ident] = (sx + 2, sy)
         cx = kit._put_runs(cv, sx + 4, sy, [("┆ ", dim)] + st.runs)
@@ -1498,7 +1584,8 @@ def sections(g, depth: int, title: str = "", level: int = 0, tags: dict | None =
              marks: list | None = None, mods: bool = False, _secs=None, _level=None,
              _owner: Optional[str] = None, sim: Optional[SimLook] = None,
              checks: Optional["kit.CheckMarks"] = None, wrap: int | None = None,
-             plan: Optional["kit.Plan"] = None, _shared: Optional[dict] = None):
+             plan: Optional["kit.Plan"] = None, _shared: Optional[dict] = None,
+             compact: bool = False):
     """Yield (title, graph, canvas) for the graph and its expansions up to depth.
     `scn`: the document's Scene (scene.build_scene; None: built without triggers
     or permissions) — what drives each machine draws as a dashed edge into it,
@@ -1519,7 +1606,8 @@ def sections(g, depth: int, title: str = "", level: int = 0, tags: dict | None =
     findings' numbers come in `tags`, check_tags). `wrap`: the columns each
     part is laid out to fit (layout's; a frame's content FRAME_PAD fewer).
     `plan` (kit.Plan): each drawing kept in the plan's next slot (layout's
-    `keep`), for the next frame of a run. `_shared`: what every level reads off
+    `keep`), for the next frame of a run. `compact`: one-row boxes (layout's).
+    `_shared`: what every level reads off
     the one Scene, worked out once for the whole walk (a deep chain of
     expansions stays linear)."""
     if scn is None:
@@ -1559,7 +1647,7 @@ def sections(g, depth: int, title: str = "", level: int = 0, tags: dict | None =
             gc = with_chips(sub, payloads, edge_scn, chip_marks, mods, chips)
             return layout(gc, show, collapsed, tags, styles,
                           _self_calls(sub, calls, payloads, mods, chip_marks), sim, borders, fit,
-                          kit.slot(plan))
+                          kit.slot(plan), compact)
         main = draw(part.graph, within) if part.graph.nodes else kit.Canvas()
         inner = None if within is None else max(within - FRAME_PAD, 1)
         frames = [_framed(_frame_content(g, bi, eb, draw, tags, inner),
@@ -1601,7 +1689,7 @@ def sections(g, depth: int, title: str = "", level: int = 0, tags: dict | None =
                 sub = scene.with_trigger_sources(edge_scn, sub, nid)
             yield from sections(sub, depth, sub_title, level + 1, tags, payloads, scn,
                                 fit, marks, mods, secs, zoom or _level, nid, sim, checks, wrap,
-                                plan, _shared)
+                                plan, _shared, compact)
 
 
 def _scene_views(scn) -> tuple:
@@ -2044,8 +2132,10 @@ def all_payload_lines(g):
 def compose(g, depth: int, payloads: bool, notes: str = "off", triggers: bool = True,
             width: int | None = None, access: bool = False, mods: bool = False,
             events: str = "nodes", trace=None, tick: int = 0, checks=None,
-            memo: Optional["kit.FrameMemo"] = None):
-    """The whole drawing as rows of (text, style) runs, plus its width. Each
+            memo: Optional["kit.FrameMemo"] = None, boxes: str = "auto",
+            rows: int | None = None):
+    """The whole drawing as rows of (text, style) runs (a Rows: `compact` says
+    whether its boxes are one-row ones), plus its width. Each
     section's canvas is centred within the widest section. `payloads` draws each
     flow's payload as a chip on its edge; `triggers` wires each event to the owner
     of the state machine it drives (and lists the transitions below). Notes (any
@@ -2058,8 +2148,17 @@ def compose(g, depth: int, payloads: bool, notes: str = "off", triggers: bool = 
     (┆ a ┆) with the payload beside its letter in a panel at the bottom-right;
     (b) every section laid out again to fit (layout's `wrap`): a layer too
     wide wraps onto the layers below it, rows and frames kept inside the width;
+    (a2) with `boxes` "auto", every box drawn as one row (compact boxes: the
+    label alone, its brackets carrying its shape — layout's `compact`);
+    (b) every section laid out again to fit (layout's `wrap`) — with compact
+    boxes under auto: a layer too
+    wide wraps onto the layers below it, rows and frames kept inside the width;
     (c) a row still too wide (a box wider than the width, or more edges passing
     a layer than it holds) leaves a hint under the drawing (kit.wide_hint).
+    `boxes` (BOXES): auto also compacts a drawing that fits the width but is
+    taller than `rows` (the pane's height; None: any height fits) — the only
+    step a natural (width None) drawing takes; full never compacts, compact
+    always does.
     Block notes move to a panel at the top-left, inline notes to one at the
     bottom-right; panels go into empty corners of the drawing when one is big
     enough.
@@ -2091,22 +2190,37 @@ def compose(g, depth: int, payloads: bool, notes: str = "off", triggers: bool = 
     the drawing is laid out once and each frame repaints what changed (the
     same rows as without it); None: drawn from scratch."""
     return _compose(g, depth, payloads, notes, triggers, width, access, mods, events,
-                    trace, tick, probe=False, checks=checks, memo=memo)
+                    trace, tick, probe=False, checks=checks, memo=memo, boxes=boxes,
+                    max_rows=rows)
+
+
+BOXES = ("auto", "compact", "full")     # --boxes, in the order key b cycles them
+
+
+class Rows(list):
+    """A graph drawing's rows; `compact`: drawn with one-row boxes."""
+    compact = False
+
+
+def compact_drawn(rows) -> bool:
+    """Whether compose drew `rows` with compact (one-row) boxes."""
+    return bool(getattr(rows, "compact", False))
 
 
 def sim_focus(g, depth: int, payloads: bool, notes: str = "off", triggers: bool = True,
               width: int | None = None, access: bool = False, mods: bool = False,
               events: str = "nodes", trace=None, tick: int = 0,
-              memo: Optional["kit.FrameMemo"] = None):
+              memo: Optional["kit.FrameMemo"] = None, boxes: str = "auto",
+              rows: int | None = None):
     """(x, y, w, h): the cells of compose's rows (same arguments) that frame
     `tick` of `trace` acts in — its tokens and its active boxes; None without a
     trace, or when the frame has nothing drawn in motion. Draws the frame once
     more, as a probe (sim_look's `probe`; `memo` as compose's)."""
     if trace is None:
         return None
-    rows, _w = _compose(g, depth, payloads, notes, triggers, width, access, mods, events,
-                        trace, tick, probe=True, memo=memo)
-    return _probed_box(rows)
+    drawn, _w = _compose(g, depth, payloads, notes, triggers, width, access, mods, events,
+                         trace, tick, probe=True, memo=memo, boxes=boxes, max_rows=rows)
+    return _probed_box(drawn)
 
 
 _probed_box = kit.probed_box
@@ -2114,11 +2228,14 @@ _probed_box = kit.probed_box
 
 @kit.bounded("graph")
 def _compose(g, depth, payloads, notes, triggers, width, access, mods, events,
-             trace, tick, probe: bool, checks=None, memo=None):
+             trace, tick, probe: bool, checks=None, memo=None, boxes="auto", max_rows=None):
     """compose, with the frame's tokens and active boxes in _Probe styles when
     `probe` (sim_focus)."""
+    if boxes not in BOXES:
+        raise ValueError(f"boxes must be one of {', '.join(BOXES)}, not {boxes!r}")
     plan = (memo.plan(("graph", depth, payloads, notes, triggers, width, access, mods, events,
-                       probe), (g, trace, checks)) if memo is not None else None)
+                       probe, boxes, max_rows), (g, trace, checks))
+            if memo is not None else None)
     scn = kit.held(plan, "scene", lambda: scene.build_scene(g, events=events, triggers=triggers,
                                                             access=access, depth=depth))
     idx = scn.notes if notes != "off" else {}
@@ -2130,27 +2247,49 @@ def _compose(g, depth, payloads, notes, triggers, width, access, mods, events,
     if checks is not None:
         for at, runs in kit.held(plan, "check tags", lambda: check_tags(checks)).items():
             tags[at] = tags.get(at, []) + runs
-    parts = list(sections(g, depth, tags=tags, payloads=payloads, scn=scn, mods=mods, sim=look,
-                          checks=checks, plan=plan))
-    rows, drawing_w = _section_rows(parts, width)
-    natural = rows + ([[], kit.section_rule("notes"), []] + kit.note_rows(idx) if idx else [])
-    natural_w = max([drawing_w] + [kit.row_len(r) for r in natural])
-    if width is None or natural_w <= width:
-        return kit.stretch_rules(natural, natural_w), natural_w
+    compact = boxes == "compact"
+
+    def drawn(**kw):
+        parts = list(sections(g, depth, tags=tags, payloads=payloads, scn=scn, mods=mods,
+                              sim=look, checks=checks, plan=plan, compact=compact, **kw))
+        return _section_rows(parts, width)
+
+    def whole(rows, drawing_w):
+        natural = rows + ([[], kit.section_rule("notes"), []] + kit.note_rows(idx) if idx else [])
+        return natural, max([drawing_w] + [kit.row_len(r) for r in natural])
+
+    def done(rows, w):
+        out = Rows(rows)
+        out.compact = compact
+        return out, w
+
+    rows, drawing_w = drawn()
+    natural, natural_w = whole(rows, drawing_w)
+    fits = width is None or natural_w <= width
+    if fits and boxes == "auto" and max_rows is not None and len(natural) > max_rows:
+        compact = True                                              # too tall only
+        rows, drawing_w = drawn()
+        natural, natural_w = whole(rows, drawing_w)
+    if fits:
+        return done(kit.stretch_rules(natural, natural_w), natural_w)
 
     marks = []
     chipped = payloads or mods
-    if chipped and drawing_w > width:                               # (a)
-        parts = list(sections(g, depth, tags=tags, payloads=payloads, scn=scn,
-                              fit=width, marks=marks, mods=mods, sim=look, checks=checks,
-                              plan=plan))
-        rows, drawing_w = _section_rows(parts, width)
+    lettered = chipped and drawing_w > width
+    if lettered:                                                    # (a)
+        rows, drawing_w = drawn(fit=width, marks=marks)
+    if drawing_w > width and boxes == "auto" and not compact:      # (a2)
+        compact = True
+        marks = []
+        rows, drawing_w = drawn(fit=width, marks=marks) if lettered else drawn()
+        if drawing_w <= width and not lettered:
+            natural, natural_w = whole(rows, drawing_w)
+            if natural_w <= width:
+                return done(kit.stretch_rules(natural, natural_w), natural_w)
     if drawing_w > width:                                           # (b)
         marks = []
-        parts = list(sections(g, depth, tags=tags, payloads=payloads, scn=scn,
-                              fit=width if chipped else None, marks=marks if chipped else None,
-                              mods=mods, sim=look, checks=checks, wrap=width, plan=plan))
-        rows, drawing_w = _section_rows(parts, width)
+        rows, drawing_w = drawn(fit=width if chipped else None,
+                                marks=marks if chipped else None, wrap=width)
     listed = sorted(e for entries in idx.values() for e in entries)
     block = [([(kit.note_label(num), kit.NOTE_STYLE[kind])], [(text, kind)])
              for num, text, kind, _e in listed if kind == "block"]
@@ -2164,7 +2303,7 @@ def _compose(g, depth, payloads, notes, triggers, width, access, mods, events,
     w = max([0] + [kit.row_len(r) for r in rows if not isinstance(r, kit.RuleRow)])
     if drawing_w > width:                                           # (c)
         rows = list(rows) + [[]] + kit.wide_hint("graph", "a row", drawing_w, width)
-    return kit.stretch_rules(rows, w), max([w] + [kit.row_len(r) for r in rows])
+    return done(kit.stretch_rules(rows, w), max([w] + [kit.row_len(r) for r in rows]))
 
 
 def _tags(scn, notes: bool, mods: bool) -> dict:
@@ -2365,8 +2504,23 @@ def _range_max(values: list):
     return widest
 
 
+def compact_legend(lead: bool = True) -> list:
+    """The legend row of compact (one-row) boxes: what their labels carry
+    that a border would — `~` mutable, `*` stream, `‹N›` a role, `⟨state⟩`,
+    ▸ / ▾ an expansion collapsed / shown. `lead`: the row's own `compact
+    boxes:` heading (--once prints it alone under the drawing)."""
+    dim, mid = (kit.GREY["dim"], None, False), (kit.GREY["mid"], None, False)
+    box = (kit.GREY["light"], None, False)
+    row = [("compact boxes: ", dim)] if lead else []
+    for i, (mark, word) in enumerate((("~", "mutable"), ("*", "stream"), ("‹N›", "role"),
+                                      ("⟨state⟩", ""), ("▸", "collapsed"), ("▾", "shown"))):
+        sep = "" if i == 0 else ("  " if mark == "▾" else " · ")
+        row += [(sep, mid), (mark, box)] + ([(" " + word, mid)] if word else [])
+    return row
+
+
 def graph_legend(triggers: bool = True, payloads: bool = False, access: bool = False,
-                 mods: bool = False, events: str = "nodes"):
+                 mods: bool = False, events: str = "nodes", compact: bool = False):
     """Legend row for the graph view: the stroke and head of each arrow type,
     then the trigger edge, an event drawn where it lands (events "land": the
     event-coloured edge emitter → destination, its name beside the head),
@@ -2376,7 +2530,8 @@ def graph_legend(triggers: bool = True, payloads: bool = False, access: bool = F
     shadow ┒┃┛, or ≋ in a mutable stream's heavy box, a generic role's stack ╖║╜), the call marks (a box's self-call ↺, recursion ↻,
     host-provided op ⇱), the permission edges,
     payload chips (with a call's `↩` return) and modifier chips when they are
-    shown."""
+    shown; `compact`: the boxes are compact ones (compact_legend's marks, in
+    place of the box shapes)."""
     dim, mid = (kit.GREY["dim"], None, False), (kit.GREY["mid"], None, False)
     box = (kit.GREY["light"], None, False)
     row = [("arrows ", dim)]
@@ -2398,7 +2553,12 @@ def graph_legend(triggers: bool = True, payloads: bool = False, access: bool = F
             (" race  ", mid), ("/", kit.LABEL_STYLE), (" one of  ", mid),
             ("▼ [A]/", kit.LABEL_STYLE), (" in path  ", mid),
             ("│ from [A]/", kit.LABEL_STYLE), (" out of path  ", mid),
-            ("┒┃┛", box), (" ", mid), (kit.STREAM_MARK, box), (" stream  ", mid), ("╖║╜", box), (" role  ", mid)]
+            ]
+    if compact:
+        row += compact_legend() + [("  ", mid)]
+    else:
+        row += [("┒┃┛", box), (" ", mid), (kit.STREAM_MARK, box), (" stream  ", mid),
+                ("╖║╜", box), (" role  ", mid)]
     op = kit.SYNTAX["operator"]
     row += [("↺", op), (" self-call  ", mid), ("↻", op), (" recursion  ", mid),
             ("⇱", op), (" host op  ", mid)]

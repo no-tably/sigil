@@ -369,7 +369,8 @@ class WrappedTrunk(unittest.TestCase):
     def compose(self, run: Run, i: int, memo=None):
         args = list(run.args())
         args[5] = self.WIDTH
-        rows, _w = vgraph.compose(*args, trace=run.trace, tick=i, memo=memo)
+        rows, _w = vgraph.compose(*args, trace=run.trace, tick=i, memo=memo,
+                                  boxes="full")      # the wrap step (auto compacts first)
         return rows
 
     def test_failed_member_lights_the_trunk(self):

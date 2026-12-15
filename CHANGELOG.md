@@ -39,6 +39,38 @@ Each release's notes, newest first. The same text is the GitHub release's descri
   simulator caps, and shared stores across files.
 - The live view names Enter, Esc and Backspace keys (the slice picker reads them).
 
+### View
+
+- **Compact graph boxes.** `sigil view --graph --boxes compact` draws each box as
+  one row: its label alone, the brackets carrying the shape a border would (`~` a
+  mutable, `*` a stream, `‹N›` a role, a state `⟨Paid⟩`, a chip between `┆ ┆`). A
+  self-call's stub hangs under the label and a join bar is one row. `--boxes auto`
+  (the default) compacts a drawing too wide for its width before wrapping its
+  layers, and live (or in a pane with a height) one too tall for the window;
+  `full` never compacts. Compact boxes add a legend row under a `--once` drawing.
+  `--compact` now means the view's compact form: the tree's spacing as before, and
+  compact graph boxes; with `--flow` or `--run`, which are compact already, it says
+  so on stderr.
+- **Tree wire density.** `sigil view --tree --wires bundle` puts every flow of one
+  kind and colour into one target (or out of one source) on one trunk lane: a `●`
+  on each source row and one `◀` (or the reverse), never many to many; each call's
+  chip stays on its own row and a run's token starts from its own source. `quiet`
+  also writes the lanes into data and events after the source's label (`→ {Plan}
+  › <Paid>`); `off` draws no gutter, only each row's counts (`→3 ◀2`). `--wires
+  auto` (the default) bundles when the gutter passes 10 columns or the drawing
+  does not fit, before folding lanes into plugs; `all` is the old drawing.
+- **Key `b`** cycles the graph's boxes (auto → compact → full) and the tree's wires
+  (auto → bundle → quiet → off → all); the status bar says what is drawn
+  (`boxes auto→compact`, `wires auto→bundle`).
+- `sigil frames draw` takes `--boxes` and `--wires`; a graph with boxes auto fits
+  its boxes to `--height` too.
+- A tree lane whose far end is a slice's boundary stub (`--focus`) draws no vertical: its live row ends in a plug naming the stub
+  (`→ [SagaRunner] ⋯`), and a stub row no lane is left on is not drawn.
+- Goldens: the graphs wider than their width (`coverage`, `examples-14-judge-loop`,
+  the `graph-width-60` drawings) now draw compact boxes; the dense trees
+  (`coverage`, `examples-12-agent-memory`, `06-overlap --access`) draw trunks. New
+  variants `graph-compact`, `tree-wires-bundle` and `tree-wires-quiet`.
+
 ### Fixes
 
 The first six are problems an agent met using 0.7.1 on a real two-spec design

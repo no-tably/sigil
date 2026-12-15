@@ -1,12 +1,12 @@
-── build ────────────────────────────────────
+── build ────────────────────────────────
 (Operator) ─────────●
-[Builder] <Stale> ◀─┴─●─✖─────────●─◇─w─────┐
-[Status] ◀────────────┴─┴─●─r─●┄r │ ┆ ┆     │
-|Export| 1w ◀─────────────┴─┴─│─┆─│─┆─┆─┬┄┐ │
-|Ledger| 1w ◀─────────────────┴─┴─┴┄┴┄┘ │ ┆ │
-── export ───────────────────────────────────
-(Author) ───────────●                   │ ┆ │
-[Exporter] ◀────────┴─●─────────────────●─w─›
+[Builder] <Stale> ◀─┴─●─✖─────●─w─◇─────┐
+[Status] ◀────────────┴─┴─r─r─●─┆─┆───● │
+|Export| 1w ◀─────────────┴─┆┄│┄┆┄┆─┬─┤ │
+|Ledger| 1w ◀───────────────┴─┴┄┴┄┘ ┆ │ │
+── export ───────────────────────────────
+(Author) ───────────●               ┆ │ │
+[Exporter] ◀────────┴─●─────────────w─●─›
 [Gate] ◀──────────────┘
 
 tree   ─ contains  & has  * spawns  ? when  $ from data  @ attached  ! alerts  = gathers  _ one of
@@ -16,5 +16,6 @@ wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  �
        b┄ borrows  1w writers
 blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
+wires  ┬● ●┤ ◀ a trunk: every flow of one kind into one target (or out of one source) on one lane
 
 06-overlap.sigil: 9 nodes, 14 edges, 0 expansions · #!sketch

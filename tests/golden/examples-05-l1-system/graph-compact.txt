@@ -1,0 +1,16 @@
+── L1 · System ──    ── L2 · [Core] := { … } ──
+
+     (Client)                  [LB]
+         │                       │
+         ▼                       ▼
+      [Edge]                   [App]
+         │                       ▲
+         ▼                 ┌─────┴──────┐
+     [Core] ▾              ▼            ▼
+         │              [Cache]     [Data] ▸
+         ▼
+      [Data]
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+examples-05-l1-system.sigil: 4 nodes, 3 edges, 1 expansions · #!sketch
