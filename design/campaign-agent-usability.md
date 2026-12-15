@@ -86,7 +86,7 @@ Priorities: **P0** blocks the user's stated asks, **P1** should land in this cam
 
 ### A. mux (cmux, detection order, viewer hosts)
 
-- [ ] **A1 cmux-detect** · tags mux, plugin · **P0**
+- [x] **A1 cmux-detect** · tags mux, plugin · **P0**
   *from:* cmux-claude-teams-fake-tmux, cmux-host-env-liveness, fix-cmux-order
   - **Problem.** `cmux claude-teams` "Sets TMUX and TMUX_PANE to simulate tmux" and "Prepends the shim directory to PATH" (cmux.com/docs/agent-integrations/claude-code-teams.md:17-21). logic.ts:40 `if (env.tmux) return 'tmux'` has no cmux check, so the split goes through the shim (logic.ts:340), and `placement tab` runs `tmux new-window`, which creates a new cmux workspace (logic.ts:357). The hosts never read `CMUX_*`: sigil.tsx:104-112 and pi index.ts:308-313. The vendor's own detection test is both ids set plus `[ -S "$SOCK" ]` with `SOCK=${CMUX_SOCKET_PATH:-/tmp/cmux.sock}` (cmux.com/docs/api.md). `CMUX_SOCKET` is a deprecated alias (cli-contract.md:53).
   - **Change.**
@@ -114,7 +114,7 @@ Priorities: **P0** blocks the user's stated asks, **P1** should land in this cam
     - With the ids set and the socket path naming a regular file, `/sigil-pane display` falls through.
   - **Depends on:** nothing. A2, A3, A4 and A6 build on it.
 
-- [ ] **A2 cmux-open-reuse-argv** · tags mux, plugin · **P1**
+- [x] **A2 cmux-open-reuse-argv** · tags mux, plugin · **P1**
   *from:* cmux-open-reuse-argv
   - **Problem.** No argv exists for cmux.
   - **Contract** (cli-contract.md:164, :665-690): `new-split … --command <text>` types the text into an interactive shell with one Enter, and "the shell remains after the command exits".
@@ -140,7 +140,7 @@ Priorities: **P0** blocks the user's stated asks, **P1** should land in this cam
     - The reply says "Opened a cmux split running sigil view live".
   - **Depends on:** A1.
 
-- [ ] **A3 cmux-fake-tests** · tags mux, check, plugin · **P1**
+- [x] **A3 cmux-fake-tests** · tags mux, check, plugin · **P1**
   *from:* cmux-fake-tests
   - **Problem.**
     - No test covers cmux.
@@ -159,7 +159,7 @@ Priorities: **P0** blocks the user's stated asks, **P1** should land in this cam
   - **Acceptance.** The plugin tests and `python3 -m unittest tests.test_pi_extension` pass, with the same results when `CMUX_*` is exported in the outer shell.
   - **Depends on:** A1, A2.
 
-- [ ] **A4 where-am-i-cmux-row** · tags skill-text, mux · **P1**
+- [x] **A4 where-am-i-cmux-row** · tags skill-text, mux · **P1**
   *from:* cmux-skill-where-am-i-row, fix-cmux-order, herdr-hc-cmux (second half)
   - **Problem.**
     - The table rows are hc :132, herdr :133, tmux :134, zellij :135 and none :136. There is no cmux row.
@@ -196,7 +196,7 @@ Priorities: **P0** blocks the user's stated asks, **P1** should land in this cam
   - **Acceptance.** AGENTS.md, SKILL.md and the detectMux comment state the same order and the same nesting rule.
   - **Depends on:** A1.
 
-- [ ] **A6 cmux-in-every-list** · tags docs, plugin, mux · **P2**
+- [x] **A6 cmux-in-every-list** · tags docs, plugin, mux · **P2**
   *from:* cmux-user-facing-strings
   - **Problem.** Every "herdr / tmux / zellij" list in replies, flags, manifests and docs leaves cmux out.
   - **Change.** Insert cmux in detection order at each site. Tab lists gain "a cmux tab (new-surface in the session's pane)".
@@ -220,7 +220,7 @@ Priorities: **P0** blocks the user's stated asks, **P1** should land in this cam
   - **Acceptance.** `grep -rn 'herdr, tmux or zellij\|herdr / tmux / zellij\|tmux window, zellij tab' --include=*.md --include=*.ts --include=*.tsx --include=*.json --include=*.py .`, with site/ excluded, finds no line without cmux.
   - **Depends on:** A1, A2.
 
-- [ ] **A7 which-cmux** · tags mux, docs · **P2**
+- [x] **A7 which-cmux** · tags mux, docs · **P2**
   *from:* cmux-which-one
   - **Problem.** "cmux" names several tools:
     - manaflow-ai's macOS app, which is the one supported here;
@@ -235,7 +235,7 @@ Priorities: **P0** blocks the user's stated asks, **P1** should land in this cam
   - **Acceptance.** `grep -n 'cmux TUI' docs/tools.md` finds the note.
   - **Depends on:** none.
 
-- [ ] **A8 cmux-reload-reuse** · tags mux, plugin · **P2**
+- [x] **A8 cmux-reload-reuse** · tags mux, plugin · **P2**
   *from:* cmux-reload-reuse-gap
   - **Problem.** After a plugin reload, hc finds its view by name (`hc get NAME`, sigil.tsx:351-363). tmux, zellij, herdr and cmux depend on held state (sigil.tsx:321-322), so a reload opens a second split. cmux surfaces have no stable name we can query; whether titles are listed is UNVERIFIED.
   - **Change.** Phase 1: accept the duplicate, as tmux does, and document it. Phase 2, only once verified: `rename-tab` plus a `list-pane-surfaces` lookup.
@@ -247,7 +247,7 @@ Priorities: **P0** blocks the user's stated asks, **P1** should land in this cam
   - **Acceptance.** The docs state the behaviour and a test pins it.
   - **Depends on:** A2.
 
-- [ ] **A9 viewer-asked** · tags viewer-ux, plugin, mux · **P1**
+- [x] **A9 viewer-asked** · tags viewer-ux, plugin, mux · **P1**
   *from:* viewer-waiting-gate, corrected by fix-waiting-gate-cause
   - **Problem.**
     - The 144-column "unasked" gate exists in both hosts: pi index.ts:578-581; Claude sigil.tsx:245-267, with "The sigil pane is waiting: a pane the person did not ask for opens from ${UNASKED_COLUMNS} columns".
@@ -275,7 +275,7 @@ The policy for every view and host:
 - **Re-homing:** resize and `o`/`f` re-home unless the user has panned.
 - **Keys:** `z` centres across; `g` returns home.
 
-- [ ] **B1 footer-chrome-budget** · tags layout, viewer-ux · **P0**
+- [x] **B1 footer-chrome-budget** · tags layout, viewer-ux · **P0**
   *from:* footer-chrome-eats-pane, fix-lint-panel-line
   - **Problem.**
     - `_footer_rows` (app.py:2434-2503) always stacks the legend rule, the view legend (3–4 rows in the tree), `keys_legend` (app.py:460, 3–5 rows) and up to `LINT_ROWS=8` rows of lint (app.py:1816).
@@ -300,7 +300,7 @@ The policy for every view and host:
     - A test in tests/test_view_app_pan.py asserts `vh >= rows - 3 - (1 if lint errors)`.
   - **Depends on:** none. B2 uses its vh.
 
-- [ ] **B2 auto-pick-by-overflow** · tags layout, viewer-ux, docs · **P0**
+- [x] **B2 auto-pick-by-overflow** · tags layout, viewer-ux, docs · **P0**
   *from:* auto-pick-ignores-wrap-cost
   - **Problem.** `pick_layout` (app.py:369-377) compares aspect ratios and never composes the wrapped drawing.
     - pipeline flow at 144×40 is 164×222 natural and 144×223 wrapped, but auto picks pan.
@@ -328,7 +328,7 @@ The policy for every view and host:
     - tests/test_view_app_pan.py:121-125 is rewritten for the new signature.
   - **Depends on:** B1, for vh.
 
-- [ ] **B3 centre-across-top-anchor** · tags layout, viewer-ux, docs · **P0**
+- [x] **B3 centre-across-top-anchor** · tags layout, viewer-ux, docs · **P0**
   *from:* centre-horizontally-top-anchor, docs-wrap-top-left-promise
   - **Problem.**
     - `home_origin` returns 0 (app.py:1835-1839), and cure's clamped viewport pins x at 0 while the drawing fits. All 80 measured frames had lead=0.
@@ -351,7 +351,7 @@ The policy for every view and host:
     - `grep -n 'top-left' sigil/present/app.py` finds no layout promise.
   - **Depends on:** none. B5, B6 and B8 build on it.
 
-- [ ] **B4 resize-rehome** · tags layout, mux, viewer-ux · **P0** (raised by the critic)
+- [x] **B4 resize-rehome** · tags layout, mux, viewer-ux · **P0** (raised by the critic)
   *from:* resize-rehome, hc-headless-first-attach
   - **Problem.**
     - `frame()` (app.py:2628) reuses `sx`/`sy` and clamps them. Measured: a pan → wrap → pan resize loses x (12 → 0 → 0) and keeps y=10 as a raw row in a rearranged drawing.
@@ -374,7 +374,7 @@ The policy for every view and host:
     - In hc, attaching from a 100-column client shows the drawing centred and fitted with no keypress.
   - **Depends on:** B3.
 
-- [ ] **B5 z-centres-across** · tags layout, viewer-ux, docs · **P1**
+- [x] **B5 z-centres-across** · tags layout, viewer-ux, docs · **P1**
   *from:* z-centre-noop-in-wrap
   - **Problem.**
     - `placed()` (app.py:1855-1862) clamps `centre_origin`, so `z` is a no-op in wrap (origin (0,0) before and after).
@@ -390,7 +390,7 @@ The policy for every view and host:
   - **Acceptance.** In pan with W > cols, `z` changes sx and keeps sy; `test_home_and_centre` is updated.
   - **Depends on:** B3.
 
-- [ ] **B6 pan-home-at-entry** · tags layout, viewer-ux · **P1**
+- [x] **B6 pan-home-at-entry** · tags layout, viewer-ux · **P1**
   *from:* pan-home-at-entry
   - **Problem.**
     - Sections are centred within the widest one (graph.py:2441-2453, flow.py:2009), so pan column 0 is blank.
@@ -402,7 +402,7 @@ The policy for every view and host:
     - The daemo graph shows `(Provisioner)` in the same way.
   - **Depends on:** B3.
 
-- [ ] **B7 tree-auto-wires-ladder** · tags layout, viewer-ux, docs · **P1**
+- [x] **B7 tree-auto-wires-ladder** · tags layout, viewer-ux, docs · **P1**
   *from:* tree-auto-wires-stops-at-bundle
   - **Problem.**
     - `choose()` (tree.py:355-385) tries only bundle and then fold.
@@ -419,7 +419,7 @@ The policy for every view and host:
   - **Acceptance.** The widget tree at 80 and 100 columns and the daemo tree at 100 wrap within the pane, and the status bar shows `wires auto→quiet` or `auto→off`.
   - **Depends on:** none.
 
-- [ ] **B8 host-pane-centre** · tags layout, plugin, viewer-ux · **P1**
+- [x] **B8 host-pane-centre** · tags layout, plugin, viewer-ux · **P1**
   *from:* host-pane-centre-and-start
   - **Problem.**
     - In the Claude Code mod pane, sigil.tsx:555 puts the drawing in a column Box with no alignment, so it sits at the left.
@@ -439,7 +439,7 @@ The policy for every view and host:
     - `frames draw` and `ViewState` pick the same layout.
   - **Depends on:** B2, B3, B6.
 
-- [ ] **B9 graph-compose-docstring** · tags docs, layout · **P2**
+- [x] **B9 graph-compose-docstring** · tags docs, layout · **P2**
   *from:* graph-compose-doc-duplicate-step
   - **Problem.** The compose docstring lists step (b) twice; the code runs a, a2, b, c (graph.py:2283-2300).
   - **Change.** Rewrite the docstring to list each step once, in the code's order.
@@ -453,7 +453,7 @@ The policy for every view and host:
 
 ### C. refine-loop and craft-gates
 
-- [ ] **C1 one-live-design** · tags refine-loop, craft-gates, skill-text, doc-growth · **P0**
+- [x] **C1 one-live-design** · tags refine-loop, craft-gates, skill-text, doc-growth · **P0**
   *from:* refine-in-place-rule, craft-work-in-place, unverified-outside-facts, refine-no-fork, test-driven-wording, merged-one-live-design
   - **Problem.** No line in SKILL.md, language.md, examples.md or docs/tools.md says one file, refined in place, with no prototypes; a grep for prototype, extract or separate file finds nothing. Several lines point the other way (see "What the evidence says" §1). Agent quotes:
     - 2026-12-09T00-30-04 L343: "Each campaign should end with a runnable slice, a failure test that proves its guarantee, and a Sigil model that matches what actually shipped".
@@ -480,7 +480,7 @@ The policy for every view and host:
     - **Replay test.** Give a fresh agent the 2026-12-09T00-30-04 L169 prompt ("whats next in the steps?") on statesmon.sigil@9d27919. It proposes an edit to statesmon.sigil, not a new `.sigil` file or a prototype.
   - **Depends on:** none. D7 later changes the parenthesis at :587-588.
 
-- [ ] **C2 promotion-ladder** · tags refine-loop, craft-gates, skill-text, docs · **P0**
+- [x] **C2 promotion-ladder** · tags refine-loop, craft-gates, skill-text, docs · **P0**
   *from:* promotion-ladder, refine-stop-then-promote
   - **Problem.**
     - The only promotion criteria are "once holes are resolved" (SKILL.md:246) and "when authoring concludes" (language.md:1102).
@@ -502,7 +502,7 @@ The policy for every view and host:
     - No remaining text says only "resolve every error".
   - **Depends on:** C1. Its preview command needs C6, and the text can name `--dry-run` once C6 lands.
 
-- [ ] **C3 spec-means-decided** · tags craft-gates, skill-text, docs · **P0**
+- [x] **C3 spec-means-decided** · tags craft-gates, skill-text, docs · **P0**
   *from:* spec-means-decided-not-verified, refine-in-place-rule (item 6)
   - **Problem.** "binding" reads as "verified":
     - language.md:1096: "binding — every element is a constraint".
@@ -520,7 +520,7 @@ The policy for every view and host:
   - **Acceptance.** language.md Modes and SKILL.md:31 both say a spec is not a claim that the system was built or tested.
   - **Depends on:** none.
 
-- [ ] **C4 budget-hint-not-a-gate** · tags check, craft-gates, skill-text · **P0**
+- [x] **C4 budget-hint-not-a-gate** · tags check, craft-gates, skill-text · **P0**
   *from:* sgc090-budget-not-a-gate, fix-budget-conflict, check-budget-guessing (wording part)
   - **Problem.**
     - 138 of 287 checks used a hand-picked `--budget`, with 24 values from 300 to 190,000. 8 checks timed out and 41 sweeps went to background terminals.
@@ -540,7 +540,7 @@ The policy for every view and host:
     - The tests that assert SGC090 text are updated.
   - **Depends on:** none. The pi-sidequest lines are in G5.
 
-- [ ] **C5 tool-bug-and-acks** · tags check, skill-text, refine-loop · **P1**
+- [x] **C5 tool-bug-and-acks** · tags check, skill-text, refine-loop · **P1**
   *from:* tool-bug-path, tool-bug-timebox, acks-silence-tool, merged-tool-bug-acks
   - **Problem.**
     - SKILL.md:426-427 says "report it, do not `# accepts:` it" and gives no way to carry on.
@@ -559,7 +559,7 @@ The policy for every view and host:
     - "report it, do not" is gone.
   - **Depends on:** none.
 
-- [ ] **C6 readiness-preview** · tags export, check, craft-gates · **P1**
+- [x] **C6 readiness-preview** · tags export, check, craft-gates · **P1**
   *from:* readiness-preview-without-copy
   - **Problem.**
     - `export --dry-run` on a sketch prints only the mode line (exporter.py:167-168).
@@ -576,7 +576,7 @@ The policy for every view and host:
   - **Acceptance.** On the scratch sketch, the dry run prints the mode line, SGL010, SGC201 and SGC111, exits 2 and writes nothing. A test covers this.
   - **Depends on:** none. C2's text points at it.
 
-- [ ] **C7 presentation-needs-no-gate** · tags craft-gates, refine-loop · **P1**
+- [x] **C7 presentation-needs-no-gate** · tags craft-gates, refine-loop · **P1**
   *from:* presentation-through-spec-gate
   - **Problem.** widget.sigil has 17 commits of colours, badges and padding, and each ran the full gate. One session ran 5 gates (2026-12-15T01-19-06 L239–L469). SKILL.md:213-215 already says rendering policy belongs in a linked doc.
   - **Change.** Say that a change with no new wiring needs no spec check.
@@ -588,7 +588,7 @@ The policy for every view and host:
   - **Acceptance.** The text is present.
   - **Depends on:** none. The pi-sidequest side is in G5.
 
-- [ ] **C8 budget-keys** · tags check, export · **P2** (lowered from P0 by the critic)
+- [x] **C8 budget-keys** · tags check, export · **P2** (lowered from P0 by the critic)
   *from:* check-budget-guessing (tool part)
   - **Problem.**
     - `#% budget=5000` → `SGL096: limit 'budget': unknown`.
@@ -609,7 +609,7 @@ The policy for every view and host:
     - `check --json` shows `limit_sources` budget=document.
   - **Depends on:** C4.
 
-- [ ] **C9 craft-example-promotion-turn** · tags docs, craft-gates · **P2**
+- [x] **C9 craft-example-promotion-turn** · tags docs, craft-gates · **P2**
   *from:* craft-example-promotion-turn
   - **Problem.** The worked craft example stops before any promotion turn.
   - **Change.** Add a final turn that runs the promotion checks and changes the mode line in place.
@@ -623,7 +623,7 @@ The policy for every view and host:
 
 ### D. doc-growth and notation
 
-- [ ] **D1 growing-one-document** · tags doc-growth, skill-text, refine-loop · **P0**
+- [x] **D1 growing-one-document** · tags doc-growth, skill-text, refine-loop · **P0**
   *from:* growth-recipe-skill, focus-edit-in-place, slices-json-line-range (skill part)
   - **Problem.**
     - SKILL.md:167-175 says only: run `--structure`/`--slices` and discuss one slice at a time.
@@ -639,7 +639,7 @@ The policy for every view and host:
     - SKILL.md has "Growing one document", naming the top-level budget, units per owner, the contract section, focus slices and "Never copy a slice into its own file".
   - **Depends on:** C1. D5 provides `end`.
 
-- [ ] **D2 reply-shows-changes** · tags doc-growth, skill-text · **P1**
+- [x] **D2 reply-shows-changes** · tags doc-growth, skill-text · **P1**
   *from:* reemit-whole-doc-scales-badly
   - **Problem.**
     - SKILL.md:245: "re-emit the whole document after every substantive change".
@@ -655,7 +655,7 @@ The policy for every view and host:
   - **Acceptance.** No line requires re-emitting the full document regardless of size.
   - **Depends on:** none.
 
-- [ ] **D3 prose-budget (SGL196)** · tags doc-growth, lint, skill-text · **P1**
+- [x] **D3 prose-budget (SGL196)** · tags doc-growth, lint, skill-text · **P1**
   *from:* prose-pileup, prose-budget-unenforced, prose-budget-lint, fix-lint-code-numbers
   - **Problem.**
     - daemo.sigil: 699 of 1103 lines are comments; 26 comment runs are ≥10 lines (78 at :95, 64 at :913, 63 at :740, 47 at :36, 43 at :804); 0-node sections at :254 and :501; campaign IDs at :220, 628, 708, 804-805.
@@ -678,7 +678,7 @@ The policy for every view and host:
     - pipeline.sigil (28% comments) gets only run-level infos.
   - **Depends on:** none. D4 makes `# see:` real.
 
-- [ ] **D4 see-link** · tags notation, lint, export, doc-growth · **P1**
+- [x] **D4 see-link** · tags notation, lint, export, doc-growth · **P1**
   *from:* see-link-recognised
   - **Problem.** SKILL.md:214 recommends `# see: path#anchor`, but neither language.md nor the code knows it.
   - **Change.**
@@ -696,7 +696,7 @@ The policy for every view and host:
     - A link to an existing file shows up in the export `.md` and in `--notes markers`.
   - **Depends on:** none.
 
-- [ ] **D5 slices-line-range** · tags doc-growth, refine-loop, viewer-ux · **P1**
+- [x] **D5 slices-line-range** · tags doc-growth, refine-loop, viewer-ux · **P1**
   *from:* slices-json-line-range (critic)
   - **Problem.**
     - `--slices --json` rows carry `line` and `size` but no end line and no comment count. `candidates()` in slice.py:198-233 builds only Candidate(kind, name, line, size, aliases).
@@ -708,7 +708,7 @@ The policy for every view and host:
   - **Acceptance.** The daemo `--slices --json` rows carry `end` and `comments`, and "Local report rules" shows 0 nodes and a high prose share.
   - **Depends on:** none.
 
-- [ ] **D6 shape-homes-at-its-level** · tags notation, check, downstream · **P1**
+- [x] **D6 shape-homes-at-its-level** · tags notation, check, downstream · **P1**
   *from:* shape-homes-at-its-level
   - **Problem.**
     - pipeline.sigil:368 has a top-level `{TaskSlice} := {…}`, but `--structure` homes `{TaskSlice}` in Dispatcher.
@@ -725,7 +725,7 @@ The policy for every view and host:
     - The :115 acknowledgement reports ack-unused.
   - **Depends on:** none.
 
-- [ ] **D7 shared-contract-check** · tags notation, doc-growth, lint, docs · **P1**
+- [x] **D7 shared-contract-check** · tags notation, doc-growth, lint, docs · **P1**
   *from:* cross-file-shared-contract
   - **Problem.**
     - pi-sidequest defines 8 identical shapes and 7 stores twice. Their comments have already drifted: AgentSpec's ctx note appears only in pipeline.
@@ -744,7 +744,7 @@ The policy for every view and host:
     - Identical copies lint clean.
   - **Depends on:** C1.
 
-- [ ] **D8 limits-not-promises** · tags lint, docs, notation · **P2**
+- [x] **D8 limits-not-promises** · tags lint, docs, notation · **P2**
   *from:* limits-not-promises
   - **Problem.** pipeline.sigil:2 sets `iterations=2`, which is the default and does nothing, but reads as if loops run twice.
   - **Change.**
@@ -758,7 +758,7 @@ The policy for every view and host:
   - **Acceptance.** `sigil lint pipeline.sigil` notes that `iterations=2` is the default.
   - **Depends on:** none.
 
-- [ ] **D9 slice-nested-section-alias** · tags doc-growth, viewer-ux · **P2**
+- [x] **D9 slice-nested-section-alias** · tags doc-growth, viewer-ux · **P2**
   *from:* slice-nested-section-alias (critic; open since last round)
   - **Problem.**
     - `--slices` reports "section L3: Dispatcher … :212 2 nodes", while `[Dispatcher]` has 31.
@@ -773,7 +773,7 @@ The policy for every view and host:
 
 ### E. lint, check, views
 
-- [ ] **E1 spaced-shape-parse-bug** · tags lint, notation · **P0**
+- [x] **E1 spaced-shape-parse-bug** · tags lint, notation · **P0**
   *from:* shape-two-glyph-fields-parse
   - **Problem.**
     - `{S} := { a, b: {X}, c: {Y} }` gives SGL100 error and SGL152 warn; the unspaced form passes.
@@ -785,7 +785,7 @@ The policy for every view and host:
   - **Acceptance.** `printf '#!spec\n{X} := { a }\n{Y} := { a }\n{S} := { a, b: {X}, c: {Y} }\n[A] -> [B] : f({S})\n' | sigil lint -` prints `sigil: OK`.
   - **Depends on:** none. G7 needs it.
 
-- [ ] **E2 large-unit-counts-components** · tags check, doc-growth · **P1**
+- [x] **E2 large-unit-counts-components** · tags check, doc-growth · **P1**
   *from:* large-unit-counts-components
   - **Problem.**
     - structure.py:258-262 counts every member.
@@ -804,7 +804,7 @@ The policy for every view and host:
     - `--structure` prints "5 components · 26 shapes · 5 events · 8 stores".
   - **Depends on:** none.
 
-- [ ] **E3 prose-definition (SGL197)** · tags lint, notation · **P1**
+- [x] **E3 prose-definition (SGL197)** · tags lint, notation · **P1**
   *from:* free-text-def-lint, lint-alias-plain-words
   - **Problem.**
     - These pass lint: daemo.sigil:411, :587 and :984, and statesmon's campaign DAGs (e.g. `external-wakes.sigil:5-8`, "[Baseline] := WK-00 …").
@@ -821,7 +821,7 @@ The policy for every view and host:
     - `retry := @after(…)` and `[Cache] := {Summary} store` stay clean.
   - **Depends on:** none.
 
-- [ ] **E4 error-route-dead-end (SGL198)** · tags lint, check, notation · **P1**
+- [x] **E4 error-route-dead-end (SGL198)** · tags lint, check, notation · **P1**
   *from:* lint-error-route-dead-end
   - **Problem.**
     - 14 of daemo's 15 `!>` targets have no flows of their own, e.g. :284 `!> [NotAdmitted]`.
@@ -839,7 +839,7 @@ The policy for every view and host:
     - pipeline and widget get none.
   - **Depends on:** none.
 
-- [ ] **E5 tree-section-banners** · tags layout, viewer-ux · **P1**
+- [x] **E5 tree-section-banners** · tags layout, viewer-ux · **P1**
   *from:* tree-section-banners-defs
   - **Problem.** `_tree_banners` (tree.py:758-777) uses each node's first mention and emits a rule only when `k > cur`. Only 8 of daemo's 16 non-empty sections get a rule.
   - **Change.**
@@ -854,7 +854,7 @@ The policy for every view and host:
   - **Acceptance.** daemo `--once --tree` shows all 16 section rules plus a prose-only line. Goldens are updated.
   - **Depends on:** none.
 
-- [ ] **E6 sim-list-gap** · tags viewer-ux · **P2**
+- [x] **E6 sim-list-gap** · tags viewer-ux · **P2**
   *from:* sim-list-overflow
   - **Problem.** app.py:1225 sets pad = min(max, 32) + 2, so a scenario name of 34 or more cells runs into its label.
   - **Change.** Always leave at least two spaces between name and label.
@@ -862,7 +862,7 @@ The policy for every view and host:
   - **Acceptance.** A 40-character scenario name is followed by two or more spaces.
   - **Depends on:** none.
 
-- [ ] **E7 graph-legend-once** · tags viewer-ux · **P2**
+- [x] **E7 graph-legend-once** · tags viewer-ux · **P2**
   *from:* graph-legend-once
   - **Problem.** `--once` (app.py:1773) prints no `graph_legend`.
   - **Change.** Print the legend in `--once` output and add `--no-legend`.
@@ -870,7 +870,7 @@ The policy for every view and host:
   - **Acceptance.** `view widget.sigil --once --graph` prints an "arrows …" row, and `--no-legend` removes it.
   - **Depends on:** none.
 
-- [ ] **E8 summary-shapes-apart** · tags viewer-ux · **P2**
+- [x] **E8 summary-shapes-apart** · tags viewer-ux · **P2**
   *from:* summary-shapes-apart
   - **Problem.** app.py:1782-1784 prints "24 expansions" for widget, though 23 of them are shapes.
   - **Change.** Count shapes separately, e.g. "1 unit, 23 shapes", in the app and in the slicer summary.
@@ -878,7 +878,7 @@ The policy for every view and host:
   - **Acceptance.** The widget summary reads "1 unit, 23 shapes". Goldens are updated.
   - **Depends on:** none.
 
-- [ ] **E9 loop-glyph** · tags viewer-ux, notation, docs · **P2**
+- [x] **E9 loop-glyph** · tags viewer-ux, notation, docs · **P2**
   *from:* loop-glyph-double-meaning
   - **Problem.** `↺` means a self-call, a loop frame (kit.py:1381) and a loop iteration (app.py:239).
   - **Change.** Keep `↺` for self-calls only. Loop frames drop the glyph, and the ruler marks iterations as `i2`.
@@ -890,7 +890,7 @@ The policy for every view and host:
   - **Acceptance.** `↺` appears only for self-calls. Goldens are updated.
   - **Depends on:** none.
 
-- [ ] **E10 accepts-in-views** · tags viewer-ux, check · **P2**
+- [x] **E10 accepts-in-views** · tags viewer-ux, check · **P2**
   *from:* accepts-in-views
   - **Problem.**
     - Document-wide `# accepts:` lines show up inside the ¶ document note.
@@ -906,7 +906,7 @@ The policy for every view and host:
   - **Acceptance.** widget's ¶ note ends at "…SagaRunner contract."
   - **Depends on:** none.
 
-- [ ] **E11 export-renamed-from** · tags export, docs · **P2**
+- [x] **E11 export-renamed-from** · tags export, docs · **P2**
   *from:* export-replace-ux
   - **Problem.** `--replace` (exporter.py:197-208) also lets a live spec clobber another spec's folder, which pi-sidequest AGENTS.md:111-112 records happening.
   - **Change.** Add `--renamed-from OLD.sigil`, which must equal the manifest's `spec`. Keep `--replace` as a deprecated alias for one release.
@@ -921,7 +921,7 @@ The policy for every view and host:
 
 ### F. docs and skill text (no other home)
 
-- [ ] **F1 installed-version-note** · tags skill-text, docs, plugin · **P1**
+- [x] **F1 installed-version-note** · tags skill-text, docs, plugin · **P1**
   *from:* installed-version-skew (sigil part)
   - **Problem.**
     - `view --slices` was rejected by the 0.7.1 install (statesmon 2026-12-15T06-06-35 L20).
@@ -937,7 +937,7 @@ The policy for every view and host:
   - **Acceptance.** The text is present.
   - **Depends on:** the items it lists.
 
-- [ ] **F2 tools-md-ceiling** · tags docs · **P2**
+- [x] **F2 tools-md-ceiling** · tags docs · **P2**
   *from:* tools-md-ceiling-stale
   - **Problem.** docs/tools.md says limits have no ceiling, but language.md and program.py:97-99 set one.
   - **Change.** State the ceiling in tools.md.
@@ -949,7 +949,7 @@ The policy for every view and host:
   - **Acceptance.** `grep -n 'There is no ceiling' docs/tools.md` finds nothing.
   - **Depends on:** none.
 
-- [ ] **F3 operating-loop-card** · tags skill-text, docs, refine-loop · **P2**
+- [x] **F3 operating-loop-card** · tags skill-text, docs, refine-loop · **P2**
   *from:* skill-operating-card
   - **Problem.** Agents read the full 596-line SKILL.md 42 times, language.md 31 times and `--help` 17 times. One agent re-read SKILL.md:238-538 right after the user's correction (2026-12-13T10-27-47 L99).
   - **Change.** Add a short operating loop near the top of SKILL.md.
@@ -1226,3 +1226,19 @@ Both are small, separate regions; rebase rather than lock.
 7. **statesmon history (G3).** Delete `design/history/*.sigil` and the campaign DAG `.sigil` files in favour of git history, or keep them archived?
 8. **daemo restructure (G3).** Restructure daemo.sigil in this campaign, slice by slice with approval, or leave it to the next statesmon session under the new rules?
 9. **Version name (G1).** Install as `0.7.2-dev` with a `current` symlink, or cut a real 0.7.2 release when this campaign merges?
+
+## Results (2026-12-15)
+
+**Merged** (into `camp/integrate`, then fast-forwarded to `main`): WP-LINT (41a8f13, fix-up 53c28d5), WP-CHECK (9c9c0ec, fix-up 7539ee4), WP-LAYOUT (306b057, fix-up ff69a13), WP-MUX (b0458bd, fix c5c32b4) and WP-DOCS (dd4cffb), which merges the four code branches. Done: A1–A4, A6–A9, B1–B9, C1–C9, D1–D9, E1–E11, F1–F3.
+
+**Gate on the integration branch:** full unittest OK (3321 tests, 83 skipped); `tools/golden.py --check` 1188 drawings match; `tools/regen_docs.py --check` 0 stale; `claude plugin test plugin/claude` 90 pass; `tests.test_pi_extension tests.test_claude_mod` OK (25 skipped: `pi` not on PATH), `tests.test_plugin_pane` OK; the same plugin results with `CMUX_WORKSPACE_ID`, `CMUX_SURFACE_ID`, `TMUX` and `TMUX_PANE` exported in the outer shell; pi extension type-checks (tsc 5.9, @types/node 22); `build.py --target all` then `--check` OK; `git diff --check` clean.
+
+**Measures.**
+- `sigil lint statesmon/daemo.sigil` (read only): 22 SGL196, 3 SGL197, 14 SGL198 — the 14 dead-end routes the evidence counted.
+- The layout scout's `measure.py`/`cmp.py` were scratch scripts and are not in the repo, so B1–B3 were not re-measured; the goldens and `test_view_app_pan` carry the fitted, centred default instead.
+- The C1 replay prompt on statesmon.sigil@9d27919 was not run (it needs a live agent session).
+
+**Left, and why.**
+- A5 is half done: SKILL.md and the detectMux comment state the nesting rule; the workspace `AGENTS.md` row and wording belong to WP-DOWNSTREAM.
+- G1–G10 are out of scope (decision 7): statesmon and pi-sidequest are not touched, and the pi reinstall (G1, as `0.7.2-dev`) waits for the user's yes.
+- cmux reply formats stay UNVERIFIED: cmux cannot run on this VM, so the tests use a fake cmux.
