@@ -16,7 +16,7 @@ sigil lint FILE|- [--deep] [--dialect D]
 sigil check [FILE|-] [--mode M] [--k N] [--budget N] [--limit NAME=N] [--overlaps …] [--json] [--export] [--all-rules] [--rules]
 sigil view FILE [--once] [--graph|--tree|--flow|--run] [--sim S] …
 sigil view FILE --structure [--json]
-sigil export SPEC --out DIR [--name NAME] [--limit NAME=N] [--json] [--dry-run]
+sigil export SPEC --out DIR [--name NAME] [--limit NAME=N] [--json] [--dry-run] [--replace]
 sigil export FILE --mermaid [--depth N|all] [--composition subgraphs|edges|none]
 sigil export FILE --mermaid --spine [--name NAME]
 sigil frames draw FILE [--view V] [--depth N|all] [--width N] [--scenario S] [--limit NAME=N] …
@@ -251,9 +251,15 @@ any call (SGC402).
   manifest. DIR itself may be a symbolic link, but nothing inside it where the export
   would write, compare or delete may be one (a system folder, a file in one, the
   root's `README.md`, `delta.json` or `manifest.json`): it refuses, exit 2, a dry
-  run too.
+  run too. One folder holds one spec's export: a DIR whose `manifest.json` names
+  another spec file (`"spec"`) is refused (exit 2, a dry run too), since exporting a
+  second spec there would read as a re-export that removes the first one's systems.
+  Give each spec its own folder (`--out build/pipeline`, `--out build/widget`).
+- `--replace` lets the export replace another spec's in DIR: for a spec file that
+  was renamed (the delta then reads against the old name's manifest, as a re-export).
 - `--name NAME` names the top system (and its folder) instead of the file's stem. No
-  hash depends on the top system's name, so renaming the spec, or exporting it under
+  hash depends on the top system's name, so renaming the spec (re-exported with
+  `--replace`, as the folder holds the old name's export), or exporting it under
   another name, moves no hash; the top's key and folder follow it, and the delta
   reports the move as `renamed`. A name that matches a top-level service rooting a
   tree or owning an expansion (by folder name: `--name shop` and `[Shop]`) makes that

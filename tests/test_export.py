@@ -351,6 +351,27 @@ class TestWrite(Tmp):
         self.assertIn("no manifest.json", err)
         self.assertEqual(tree(out), {"README.md": "mine"})
 
+    def test_another_specs_export_is_refused_untouched(self):
+        """One folder holds one spec's export: a second spec into it would read as
+        a re-export that removes the first one's systems."""
+        code, _out, err = self.export(READY)
+        self.assertEqual(code, 0, err)
+        before = tree(self.tmp / "out")
+        for extra in ([], ["--dry-run"]):
+            with self.subTest(extra):
+                code, _out, err = run([str(self.spec(READY, "widget.sigil")), "--out",
+                                       str(self.tmp / "out"), *extra])
+                self.assertEqual(code, 2)
+                self.assertIn("holds the export of store.sigil, not widget.sigil", err)
+                self.assertIn("--replace", err)
+                self.assertEqual(tree(self.tmp / "out"), before)
+        code, out, err = run([str(self.spec(READY, "widget.sigil")), "--out",
+                              str(self.tmp / "out"), "--replace", "--json"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(tree(self.tmp / "out")["manifest.json"])["spec"],
+                         "widget.sigil")
+        self.assertEqual(json.loads(out)["spec"], "widget.sigil")
+
     def test_bad_input(self):
         code, _out, err = run([str(self.tmp / "missing.sigil"), "--out", str(self.tmp / "o")])
         self.assertEqual(code, 2)
