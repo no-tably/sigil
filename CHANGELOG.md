@@ -4,7 +4,80 @@ Each release's notes, newest first. The same text is the GitHub release's descri
 
 ## Unreleased
 
+### Upgrading
+
+- SGC103 now walks placed branches, so a spec exported under 0.7.1 may gain
+  errors: re-check before re-export.
+- `sigil export --replace` is removed: use `--renamed-from OLD.sigil`.
+- Python API: `check.default_budget()` and `rules.trace.BUDGET` are removed; use
+  `sim.Limits().budget`.
+- New lint warnings may appear on old documents: SGL197 (a definition in plain
+  words), SGL198 (in `#!spec`, a `!>` into a dead-end component) and SGL199 (a
+  `# see:` path that does not exist).
+
 ### Added
+
+- **One live design, refined in place (the skill).** SKILL.md opens with an
+  operating loop and says to keep one design file, refined in place until it is
+  exported, with no per-part or "focused" copies, prototypes or toy code to
+  validate it. An outside fact nobody has checked is declared as the design's
+  claim and marked `# unverified: <fact> — probe: <how>`; it never blocks
+  promotion. A **Promotion** block gives the ladder (craft → sketch → spec),
+  judged only by sigil's tools and the user. A spec is final and binds the builder;
+  it does not claim the system was built or tested, and runtime evidence is written
+  after export, against the export. "Growing one document" replaces "Large
+  documents": a short top level, units per owner, slices for focus (never files),
+  a prose budget. A tool bug is reported with a repro, never worked around, and
+  acknowledged only with the user's consent and a `sigil bug:` reason. The words
+  that read as permission to fork ("test-driven", "acceptance tests", "tested
+  alone", "measured, if you tried it on a copy", "Multi-file systems … mark the
+  copies", `#!spec` "binding") are replaced.
+- **Design lint.** SGL196 `prose-heavy` (info, every mode, never blocks): comments
+  past a third of the lines, a comment run over 12 lines, a section that draws no
+  node. SGL197 `prose-definition` (warn): `[X] := plain words` draws nothing.
+  SGL198 `error-route-dead-end` (warn in `#!spec`, info otherwise): a `!>` into a
+  component with no flow out, expansion, subtree or machine. SGL199 `see-link`
+  (warn): a `# see: PATH` that does not exist beside the file. SGL097 (info): a
+  `#%` limit written at its default. The examples.md flat examples agent-memory and
+  judge-loop no longer give SGC177, and examples 02, 12 and 13 are rewritten to lint
+  clean.
+- **`# see: PATH[#anchor]` links.** Only a comment (line) that starts with `see:`
+  is a link. The export copies each link into the component's `.md` under
+  "## See" and into `system.json` (`see`, omitted when empty; a component's hash
+  changes only when it has such links). `sigil view FILE` lints with the file's
+  folder, so its lint line matches `sigil lint FILE` for SGL199.
+- **Shared contracts.** `# shared: OTHER.sigil` above declarations two separately
+  shipped documents share; `sigil lint --deep` checks each data shape (same fields
+  in order), store (same `~` / `*`) and event in scope against OTHER (SGL098, warn).
+  Nothing is imported.
+- **The promotion preview.** `sigil export` on a sketch or craft document lists the
+  mode line, then everything that would block it as a spec (lint and check with the
+  document read as `#!spec`); `--dry-run` previews promotion and writes nothing.
+- **`budget` is a simulator limit**: `#% budget=N` (ceiling 100000),
+  `--limit budget=N`; `check --json` `limit_sources` includes it.
+- **`sigil view --no-legend`**: `--once` now prints the view's legend (the graph's
+  `arrows …` rows included); `--no-legend` drops it.
+- **`--slices` rows carry their lines and prose share**: `KIND NAME  :LINE-END  N
+  nodes  P% prose[  = ALIAS][  in OWNER]`; JSON adds `end` and `comments`. A
+  section's size counts distinct nodes at every level, and a section whose only
+  part is one unit at any depth shows `= [Unit]` and focuses that unit.
+- **The viewer finds cmux.** Inside cmux, `multiplex` opens `cmux new-split right`
+  beside the session's own surface. cmux is detected when CMUX_WORKSPACE_ID and
+  CMUX_SURFACE_ID are set and CMUX_SOCKET_PATH (else CMUX_SOCKET, else
+  /tmp/cmux.sock) is a socket. When nothing at all is at that path (the `cmux ssh`
+  relay), one `cmux ping` decides. It is checked after Herdr Core and herdr and
+  before `TMUX`, which `cmux claude-teams` fakes. A `TMUX` with no
+  CMUX_CLAUDE_TEAMS_CMUX_BIN is a real tmux started inside cmux, so tmux wins.
+  `placement tab` opens a cmux tab (`cmux new-surface --type terminal --focus
+  false`) in the session's own pane. That pane is the `caller` pane named by
+  `cmux identify --json`, never the focused pane. If identify names no caller
+  pane, the reply says so and suggests `/sigil-pane placement split`. The skill's
+  **Where am I?** table has a cmux row, between herdr and tmux.
+- **`asked: true`.** The viewer tool (Claude Code `view`, pi `sigil_view`) takes
+  `asked`: true when the person asked to see the design this turn. In pi the widget
+  then opens at any width. In Claude Code the engine decides whether a pane opened
+  by a tool is seated; when it is not, the reply says "Claude Code did not seat it
+  (…)" and names /sigil-pane.
 
 - **Slices: draw one piece of a large design.** `sigil view FILE --focus SPEC`
   draws one slice in any view, with `--sim`, `--checks` and `--run`: a
@@ -12,8 +85,9 @@ Each release's notes, newest first. The same text is the GitHub release's descri
   (`[Narrator]`, `{Quest}`, a `\-` tree root) with its expansion, subtree and
   machine; a glyph and its neighbours (`[Worker]+2`); `#A-B` lines; several joined
   by commas. A node lives in the section where it is *defined* (`X := …`,
-  `state X { … }`), not where it is first written, so a node an earlier section
-  only calls is a stub there. Stubs, the far ends of the flows that leave the
+  `state X { … }`), else where it is first *declared* (a bare declaration such as
+  `~|Focus| @write(…)`, a tree root or `\-` entry), and only then where it is
+  first written, so a node an earlier section only calls is a stub there. Stubs, the far ends of the flows that leave the
   slice, are drawn muted and unfilled with ` ⋯`. The run is the whole design's
   (the run view folds the other lanes into `⋯ outside the slice (n)`); lint and
   the checks stay whole-document and say how many are in the slice. A spec that
@@ -38,9 +112,52 @@ Each release's notes, newest first. The same text is the GitHub release's descri
   about the design (a tool misreading is a bug to report), `#%` keys are
   simulator caps, and shared stores across files.
 - The live view names Enter, Esc and Backspace keys (the slice picker reads them).
+- **SGC090 never asks whether the exploration is enough evidence.** Each ask says
+  whether it blocks. The budget fix starts "nothing needed to export", then names a
+  covering `--budget N` (and `#% budget=N` within the document ceiling) or says
+  none is known. With `--overlaps N`, the overlap runs past N are no longer counted
+  as left unrun by the budget.
+- **SGC177 `large-unit` counts components only** (actors, data shapes, events and
+  stores are the unit's contract). `--structure` unit rows read `NAME  KIND ·
+  5 components · 26 shapes · 5 events · 8 stores · N internal flows`; the section
+  is "units over 9 components"; JSON units add `kinds`, and `large` rows are
+  `{"unit", "components"}`.
+- **A data shape lives where it is written**: `{X} := { … }` at a level declares
+  `{X}` there, so units that carry it depend on that level (no phantom cycle).
+- **Spaced shapes parse**: `{S} := { a, b: {X}, c: {Y} }` reads as the unspaced
+  form does.
+- **Acknowledgements are never part of a description**: document-wide
+  `# accepts:` lines no longer show inside the document's ¶ note.
+- **A finding anchored on a node's first line** now points at its declaration or
+  tree entry when that comes first (SGC090's spawn ceiling on the `\-*` entry;
+  unbounded-buffer on the store's declaration).
+- **`docs/tools.md`** states the document's limit ceiling (it said there was
+  none).
 
 ### View
 
+- **The live view fits the pane, centred, with no keys.** Under the drawing: one
+  legend row and a hint row with the lint count (`? keys · l lint: OK`); `?` shows
+  the keys and the legend (`… N more` when the pane is short), `l` the lint panel;
+  the chrome takes at most a third of the pane. `--layout auto` judges the wrapped
+  drawing: wrap when it fits across and grows at most half again as tall, else pan.
+  A drawing narrower than the window is centred across and top-aligned; panned, it
+  opens on the design's entry, and a section's title stays readable while panned.
+  A resize (an hc view's first attach) re-fits unless you panned; `o` / `f`
+  re-home the same way. `z` centres across, `g` goes home.
+- **Hosts centre too.** `sigil frames draw` returns `home_x`; the Claude Code pane
+  and the pi widget centre a narrow drawing and open a panned one at `home_x`, and
+  it stays where the person pans it until the next request. Its graph legend stays
+  the compact-boxes row only.
+- **Sections in every view follow the homes**: the tree rules each section once,
+  closes a state machine with a plain rule when more of its section follows, and
+  lists "sections without parts"; graph, flow and slices place declared nodes in
+  their declaration's section.
+- **One meaning per glyph**: loop frames lose `↺` (`╭╌ loop @while … ╌╮`), the run
+  ruler marks a loop's next iteration `i2`, a state's self-transition is `↶` ("to
+  itself"), and `↺` is a self-call only.
+- The summary counts units and shapes apart (`1 unit, 23 shapes`), and `--sim
+  list` keeps two spaces between a long name and its label.
 - **Compact graph boxes.** `sigil view --graph --boxes compact` draws each box as
   one row: its label alone, the brackets carrying the shape a border would (`~` a
   mutable, `*` a stream, `‹N›` a role, a state `⟨Paid⟩`, a chip between `┆ ┆`). A
@@ -57,8 +174,8 @@ Each release's notes, newest first. The same text is the GitHub release's descri
   chip stays on its own row and a run's token starts from its own source. `quiet`
   also writes the lanes into data and events after the source's label (`→ {Plan}
   › <Paid>`); `off` draws no gutter, only each row's counts (`→3 ◀2`). `--wires
-  auto` (the default) bundles when the gutter passes 10 columns or the drawing
-  does not fit, before folding lanes into plugs; `all` is the old drawing.
+  auto` (the default) draws all, else the first of bundle, folded plugs, quiet and
+  off that fits the width; `all` is the old drawing.
 - **Key `b`** cycles the graph's boxes (auto → compact → full) and the tree's wires
   (auto → bundle → quiet → off → all); the status bar says what is drawn
   (`boxes auto→compact`, `wires auto→bundle`).
@@ -107,8 +224,9 @@ The first six are problems an agent met using 0.7.1 on a real two-spec design
   folder holding another spec's export read as a re-export and removed the
   first one's systems. It is now refused (exit 2, nothing touched, a dry run
   too), naming both specs. A renamed spec file re-exported into its old folder
-  now takes `--replace` (its delta still reports the rename); `manifest.json`
-  and `delta.json` are unchanged.
+  takes `--renamed-from OLD.sigil`, refused while OLD.sigil still exists (its
+  delta still reports the rename); `manifest.json` and `delta.json` are
+  unchanged.
 - **The viewer finds Herdr Core.** Inside Herdr Core (`hc`) neither `HERDR_ENV`
   nor `TMUX` is set, so the Claude Code mod and the pi extension said "no
   multiplexer" there and `display auto` drew in the pane or widget. Both now take
@@ -124,14 +242,19 @@ The first six are problems an agent met using 0.7.1 on a real two-spec design
   reply and left alone. `/sigil-pane display` says `(hc detected)`.
 - **One pathway for a live view started by hand.** The skill's "Showing the
   user" has a **Where am I?** table: in order, how to tell Herdr Core, herdr,
-  tmux, zellij or none apart, the command that starts (or reuses) the view in
+  cmux, tmux, zellij or none apart, the command that starts (or reuses) the view in
   each, and what to tell the user. Every row runs `sigil frames follow CONTROL`,
   so the view can be pointed at another file, view or run without opening a
   second one. It also notes the herdr trap: `herdr pane current` succeeds outside
   herdr. The README, `docs/tools.md` and the plugin READMEs now link to the table
   instead of each listing "herdr, tmux or zellij".
-- The pi extension's test driver also clears `HC_TERMINAL_*` and `HERDR_PANE_ID`, so
-  its results no longer depend on the multiplexer the tests run in.
+- The pi extension's test driver also clears `HC_TERMINAL_*`, `HERDR_PANE_ID`,
+  `CMUX_*` and `TMUX_PANE`, so its results no longer depend on the multiplexer the
+  tests run in.
+- In the Claude Code mod, Herdr Core's HC_TERMINAL_SOCKET must now be a socket,
+  not just any file at that path (the same test as cmux's).
+- The Claude Code pane's ◀ / ▶ pan from where the last press left the drawing, so
+  presses before a redraw all count.
 
 ## 0.7.1 — 2026-11-05
 

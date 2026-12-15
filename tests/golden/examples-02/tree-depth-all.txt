@@ -1,12 +1,12 @@
-   (User) ◀───────────────────●─┬─┐
-┌─ [API] ◀────────────────────┴═✖═●═●═✖═●═●═›═›═›
-├─ ∥ parallel @all                  │ │ │ │ ║ ║ ║
-├─ [Inventory] ◀────────────────────┴─┘ │ │ ║ ║ ║
-├─ [Payment] ◀──────────────────────────┘ │ ║ ║ ║
-└─ [Fraud] ◀──────────────────────────────┘ ║ ║ ║
-   [Shipping] <OrderPlaced> ◀═══════════════╝ ║ ║
-   [Email] <OrderPlaced> ◀════════════════════╝ ║
-   |Ledger| <OrderPlaced> ◀═════════════════════╝
+   (User) <CheckoutFailed> ◀──────●─┬─┐
+┌─ [API] ◀────────────────────────┴═●═✖═●═✖═●═●═›═›═›
+├─ ∥ parallel @all                      │ │ │ │ ║ ║ ║
+├─ [Inventory] <CheckoutFailed> ◀───────┴─┘ │ │ ║ ║ ║
+├─ [Payment] ◀──────────────────────────────┘ │ ║ ║ ║
+└─ [Fraud] ◀──────────────────────────────────┘ ║ ║ ║
+   [Shipping] <OrderPlaced> ◀═══════════════════╝ ║ ║
+   [Email] <OrderPlaced> ◀════════════════════════╝ ║
+   |Ledger| <OrderPlaced> ◀═════════════════════════╝
 
 tree   ─ contains  & has  * spawns  ? when  $ from data  @ attached  ! alerts  = gathers  _ one of
        (N) weight
@@ -15,4 +15,4 @@ wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  �
 blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 
-examples-02.sigil: 9 nodes, 11 edges, 0 units · #!spec
+examples-02.sigil: 10 nodes, 12 edges, 0 units · #!spec

@@ -82,7 +82,7 @@ number. "Example n" means language.md's worked example n.
 | SGC174 | optional-callee | static | hint | P2 | coverage:63 |
 | SGC175 | unreached | static | hint | P3 (after B4, fixed in P3) | coverage:82, 194–197 |
 | SGC176 | unit-cycle | static | advisory (info in craft) | 0.6.2 | — (none in the corpus) |
-| SGC177 | large-unit | static | advisory (info in craft and spec) | 0.6.2 | coverage:5 (the top level, 99 members) |
+| SGC177 | large-unit | static | advisory (info in craft and spec) | 0.6.2 (components only: unreleased) | coverage:5 (the top level, 99 members) |
 | SGC201 | unhandled-failure | static (+trace witness) | binding | P2 / P3 | examples.md:497–498 (satisfied at P2), executions:41 |
 | SGC202 | dead-failure-route | static (+trace witness) | binding | P2 / P3 | probe only (seed: executions E11 before d29e6b7) |
 | SGC203 | event-ignored | trace + static diamond | binding | P3 | **coverage:119–121**, examples.md:388–412 |
@@ -1765,12 +1765,13 @@ purpose" (NG7, §7.8).
   holds its whole membership to follow one flow.
 - **Principle.** Span of attention; information hiding (Parnas, 1972).
 - **Query.** A unit (the structure reading's) with more than `structure.LARGE` (9)
-  members, counting built parts only (services, stores, events, data and a dialect's
-  kinds), never actors. On the unit's header; the top level on its first statement.
-  `sigil view --structure` lists the same units under "units over 9 members".
+  components (services and a dialect's component kinds). Actors, data shapes, events
+  and stores are not counted: they are the unit's contract, not its parts. On the
+  unit's header; the top level on its first statement. `sigil view --structure`
+  lists the same units under "units over 9 components".
 - **Declare.** An acknowledgement, on the header or document-wide.
-- **Tier.** advisory, said as info in craft and spec, hidden in sketch. Ask: "`A` has
-  12 members. Do some of them form a unit of their own?"
+- **Tier.** advisory, said as info in craft and spec, hidden in sketch. Message:
+  "`A` has 12 components (over 9)". Ask: "Do some of them form a unit of their own?"
 - **Evidence.** coverage:5 (a fixture of unrelated snippets at the top level).
 - **Phase.** 0.6.2.
 
@@ -2428,14 +2429,28 @@ exploration, not the design, and are never acknowledged. RFC 0003 says the same.
     `loop capped: @times N runs n` and records a `limit` event.
 - **Declare.** Nothing in the design is wrong. A loop-cap finding can be
   acknowledged on the loop's line (the example), a cut run on its episode's entry
-  line; the other causes are answered by running with larger limits or budget, and
-  are never acknowledged. The budget counts runs, not seconds, so a cut is the same
+  line; the other causes need nothing to export and are never acknowledged (an
+  unrun budget is info: raise `--budget` only to look for a specific race). The budget counts runs, not seconds, so a cut is the same
   on every machine.
 - **Tier.** hint in craft; in spec info plus a summary line — except a run cut at
   its activations, stack or frames limit, which warns in spec (0.6.2): a spec whose
   runs never finished does not pass `check --mode spec` or the export gate until
-  `--limit` is raised so nothing is cut, or the cut is acknowledged. Ask: "The simulator ran
-  this loop 2 of its 5 times. Are 2 iterations enough evidence?"
+  `--limit` is raised so nothing is cut, or the cut is acknowledged. Each ask says
+  whether it blocks:
+  - loop cap: "The simulator ran this loop R of its N times (limits: iterations=I).
+    This does not block the export gate."
+  - cut: "The simulator stopped in the `X` run at its NAME limit. A cut run blocks a
+    spec: raise the limit on the `#%` line."
+  - spawn: "The simulator stopped spawning `[G]` at its ceiling. This does not block
+    the export gate."
+  - bound: "The simulator ran `[G]` to LIMIT n of its declared N. This does not block
+    the export gate; the declared bound stands."
+  - budget: "The exploration budget left … unrun. This does not block the export
+    gate. Raise --budget only to look for a specific race."
+  - the rule's own ask: "The simulator did not explore all of this. A cut run blocks
+    a spec; an unrun budget does not." Its default fix: "a cut run: raise that limit
+    (`#% NAME=N` in the document, or --limit NAME=N) or acknowledge it on its
+    entry's line; an unrun budget needs nothing".
 - **Example.** Flagged:
   ```
   (User) -> [Batch] : run()
@@ -2571,6 +2586,13 @@ slot (CG8).
 | SGL187 | ambiguous `×N` | a trailing `×N` on a payload-less flow: suggests `[X]×N` for cardinality (§7.3) | info |
 | SGL188 | reserved acknowledgement marker | any `#=` comment: the marker is reserved now (Q7) and unused until the decorated form lands (§10.2), so a `#=` acknowledges nothing yet | warn |
 
+Later lint codes that read a design's growth rather than its parse (language.md
+"Growing a design"): SGL097 limit-default (a `#%` limit at its default; info),
+SGL098 shared-contract (a `# shared: OTHER` declaration drifted from OTHER; warn,
+`lint --deep` only), SGL196 prose-heavy (info, every mode), SGL197 prose-definition
+(warn), SGL198 error-route-dead-end (info; warn in `#!spec`), SGL199 see-link
+(warn).
+
 P1 cost: medium. Most rows are one regex or tokenizer check in `lint.py`. SGL160 and
 SGL161 need the parser to report what it dropped (`Graph.dropped` lines).
 
@@ -2595,7 +2617,7 @@ SGL161 need the parser to report what it dropped (`Graph.dropped` lines).
 | **Cache stampede** | Needs rates. |
 | **Handler-versus-notification double report** (examples.md:47–53: the user is notified and also sees the raw failure) | Q2: a route with no fallback means "fail and route", so the double report is the stated semantics; a design that wants only the notification adds a `@fallback`. Nothing to check. |
 | **Exhaustive interleavings (model checking)** | Exploration is bounded by k deviations with dependency-guided pairing; HB analysis covers orderings inside an episode. Unbounded search would make the checker slow and its results unstable. |
-| **Cross-document checks** | One document per run until there is an import story. |
+| **Cross-document checks** | One document per run until there is an import story. Shared contracts (`# shared:`) are the cross-document story; an import stays deferred. |
 | **Naming and style** (glyph naming, SNF order) | Lint's or the formatter's job, not composition. |
 
 ---

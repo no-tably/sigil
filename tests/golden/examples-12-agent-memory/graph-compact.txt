@@ -26,8 +26,6 @@
    │     ▼                         ▼   ▼    ▼
    [MCP.w]                         {Entity} ▾
 
- {Fact}   {Concept}
-
 ── {Entity} state machine ───────────────────────────────────────────────────────────
 
                     <Dispute>     ●     <Supersede>     <Retract>
@@ -50,4 +48,4 @@ arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄
        ▼ [A]/ in path  │ from [A]/ out of path  compact boxes: ~ mutable · * stream · ‹N› role
         · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
+examples-12-agent-memory.sigil: 15 nodes, 16 edges, 1 unit · #!spec

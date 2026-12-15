@@ -1,13 +1,13 @@
-── L2 · [MCP.r] ────────────────────────────────
+── L2 · [MCP.r] ───────────────────────────────────────────────────────────
 [MCP.r]
-├┄┄ [Surface]
-├┄┄ [Hydrator]
+├┄┄ [Surface] ┄┄┄┄┄# agent-facing semantic API  # agent-facing semantic API
+├┄┄ [Hydrator] ┄┄┄┄# lifecycle filter, staged drill
 └┄┄ [Materializer] # @miss → triggers [Renderer]
 
-── L2 · [MCP.w] ────────────────────────────────
+── L2 · [MCP.w] ───────────────────────────────────────────────────────────
 [MCP.w]
 ├┄┄ [Surface]
-└┄┄ [Validator]
+└┄┄ [Validator] ┄┄┄# immutability + supersession integrity gate
 
 tree   ─ contains  ┄ := internals  & has  * spawns  ? when  $ from data  @ attached  ! alerts
        = gathers  _ one of  (N) weight

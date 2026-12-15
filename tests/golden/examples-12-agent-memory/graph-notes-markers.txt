@@ -1,7 +1,7 @@
 ── agent-memory ──────────────────────────────────────────────────────────────────────────────────
 
                             ┌───────────┐
-                            │ |PROV| #3 │
+                            │ |PROV| #2 │
                             └───────────┘
                                   │ ▲ ▲
                       ┌╌╌╌╌╌╌╌╌╌╌╌┴─┼─┼───────┐
@@ -9,12 +9,12 @@
                       ╎        │   ┌──┘       │
                       ▼        │   │          ▼
                  ┌─────────┐   │   │   ┌────────────┐
-                 │ <ΔHash> │   │   │   │ [MCP.r] #4 │
+                 │ <ΔHash> │   │   │   │ [MCP.r] #3 │
                  └─────────┘   │   │   └────────────┘
                       │        │   │              │
                 ┌─────┘   ┌────┘   │              │
                 │         │   ┌────┘              │
-                ▼         │   │                   ▼ #5
+                ▼         │   │                   ▼ #4
          ┌────────────┐   │   │             ┌───────────┐
          │ [Renderer] │   │   │             │ {Payload} │
          └────────────┘   │   │             └───────────┘
@@ -23,7 +23,7 @@
          ┃         │    ┌─────┘                     │
          ▼         │    │                           ▼
         ┌───────────┐   │                    ┌────────────┐
-        │ {Summary} │   │                    │ [Agent] #1 │
+        │ {Summary} │   │                    │ [Agent] #5 │
         └───────────┘   │                    └────────────┘
                         │                           ╎
 ┌───────────────────────┘                           ╎
@@ -36,12 +36,8 @@
 └──┐       │               └╍╍╍╍╍╍╍╍╍╍╍┐      ╏      ┌╍╍╍╍╍╍╍┘
    │       ▼                           ▼      ▼      ▼
   ┌─────────┐                         ┌───────────────┐
-  │ [MCP.w] │                         │ {Entity} #2 ▾ │
+  │ [MCP.w] │                         │ {Entity} #1 ▾ │
   └─────────┘                         └───────────────┘
-
-┌────────┐ ┌───────────┐
-│ {Fact} │ │ {Concept} │
-└────────┘ └───────────┘
 
 ── {Entity} state machine ────────────────────────────────────────────────────────────────────────
 
@@ -69,12 +65,12 @@
 
 ── notes ─────────────────────────────────────────────────────────────────────────────────────────
 
-#1 aliases · mutation surface (agent-visible events)
-#2 entity lifecycle
-#3 core read/write loop · summary materialization (out-of-loop) · global
+#1 entity lifecycle
+#2 core read/write loop · summary materialization (out-of-loop) · global
    invariants
-#4 hydration policy (on [MCP.r])
-#5 staged delivery
+#3 hydration policy (on [MCP.r])
+#4 staged delivery
+#5 mutation surface (agent-visible events)
 #6 walk wasDerivedFrom backward
 #7 unroll + re-check antecedents
 #8 reversible flag
@@ -86,4 +82,4 @@ arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄
        ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
        ⇱ host op  ↶ to itself
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
+examples-12-agent-memory.sigil: 15 nodes, 16 edges, 1 unit · #!spec

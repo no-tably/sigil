@@ -18,10 +18,6 @@
 ├─· retracted <retract> ◀──────────────────────●─┴╍╍╍┘
 └─· ◉ <archive> ◀──────────────────────────────┘
 
-──────────────────────────────────────────────────────
-{Fact}
-{Concept}
-
 tree   ─ contains  & has  * spawns  ? when  $ from data  @ attached  ! alerts  = gathers  _ one of
        (N) weight
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
@@ -31,4 +27,4 @@ blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& j
 wires  ┬● ●┤ ◀ a trunk: every flow of one kind into one target (or out of one source) on one lane
        → {D} › <E> lanes to data and events, after the source's label
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
+examples-12-agent-memory.sigil: 15 nodes, 16 edges, 1 unit · #!spec

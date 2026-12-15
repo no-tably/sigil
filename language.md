@@ -67,6 +67,8 @@ Arrows compose left-to-right. A **continuation line** (starting with an arrow) i
 
 A call's error route may also be written on the call's own line, after its payload or its return: `[A] -> [B] : run({X}) => {Y} !> <Fail>` and `[Worker] -> run({Job}) => <ok> !> <fail>` mean exactly what the same `!>` written on the line under the call means — the call's failure route, not part of its payload or a route from the returned glyph. Modifiers written after the route belong to the route, as they would on the line under. A `!>` inside a string or a bracket stays payload text, and with no payload and no return before it, `!>` routes the failure of the glyph before it: `[A] -> [B] !> <E>` is `[B]`'s route.
 
+A `!>` into a component `[X]` that has no outgoing flow, no expansion, no `\-` subtree and no state machine is an outcome written as a component: lint SGL198 `error-route-dead-end`, warn in `#!spec`, info in sketch and craft. Route it to an event (`!> <Rejected>`) or a state. (Implied edges, such as a `=> <E>` return emit, do not count as a flow out.)
+
 Flows are written in source-to-sink order. There is no reverse arrow.
 
 ## Modifiers
@@ -445,7 +447,7 @@ lowering, not part of this surface.
 | ------------------ | ---------------------------- |
 | `\|S\| @read(…) @write(…)` | permission-graph access edges (principal lists on a store) |
 | `@borrow X`        | delegate (lend) access (child ⊆ parent) |
-| `name := expr`     | named alias / expansion      |
+| `name := expr`     | named alias / expansion (not plain words: see below) |
 | `name { ... }`     | scoped block                 |
 | `--- Lk: Name ---` | layer section header         |
 | `--- Name ---`     | topic section header         |
@@ -454,6 +456,8 @@ lowering, not part of this surface.
 | `a &? b`           | race / first-wins            |
 | `#!spec`, `#!sketch`, `#!craft` | mode declaration (top of doc) |
 | `#& name …`        | dialect declaration (line-leading; see "Dialects") |
+
+`[X] := plain words` (two or more bare words, nothing else) is not a definition: it names `[X]` and draws nothing. Lint SGL197 `prose-definition` (warn); write `# [X]: …` above its first line instead. A modifier-only (`retry := @after(…)`), glyph (`[Cache] := {Summary} store`) or one-word right-hand side is fine.
 
 `&` is strict-join-by-default — bare `A & B` means "both A and B, wait for both, fail if either fails." For racing, use `&?`. For fire-and-forget parallelism, use `~>` multiple times or a `parallel @none` block.
 
@@ -787,7 +791,11 @@ read, so a change to it reaches them (see "Ready to export"; Example 7 below has
 whole document).
 
 - A **field** is a bare name (`path`). Fields go on one line separated by commas, or
-  one or more to a line; the two read the same.
+  one or more to a line; the two read the same. `{S} := {a, b: {X}}` and
+  `{S} := { a, b: {X} }` are the same shape: the body is a shape whatever the
+  whitespace. A one-line data definition whose right-hand side is one `{…}` group
+  (optionally followed by `@` modifiers) is its shape, and a field line with several
+  `name: {Glyph}` fields is never read as a flow payload.
 - `?` after a name marks the field optional (`note?`).
 - A data glyph names a **nested shape**: alone (`{Meta}`, a field named after it),
   or after a name (`tags: {Tag}`). Either may be optional (`tags?: {Tag}` or
@@ -803,8 +811,8 @@ whole document).
   a control block in a shape is no field either.
 
 A data expansion describes the data, not a unit of the design: an export makes no
-system of it, and `{Doc}` stays a component, homed where it would be without the
-shape. Only a data expansion has fields: bare names in a service's expansion, or at
+system of it, and `{Doc}` stays a component. The shape declares `{Doc}` where it is
+written: the data lives at that level (see "Ready to export"). Only a data expansion has fields: bare names in a service's expansion, or at
 the top level, are dropped.
 
 Lint checks the fields and where they are written:
@@ -1093,13 +1101,14 @@ itself (see "Streams, generators, backpressure").
 ## Modes
 
 ```
-#!spec       # binding — every element is a constraint, holes are errors
+#!spec       # final — binds whoever builds it; complete and decided, holes are errors;
+             # not a claim that the system exists or was tested
 #!sketch     # partial — holes allowed, defaults assumed
 #!craft      # work-in-progress — collaborative authoring, holes expected,
              # agent actively surfaces gaps and proposes structure
 ```
 
-Mode declaration goes on the first non-empty line of the document. `#!craft` documents should normally be promoted to `#!spec` or `#!sketch` when authoring concludes — craft is a process mode, not a resting state.
+Mode declaration goes on the first non-empty line of the document. A document moves craft → sketch → spec in place, as one file. It becomes a sketch when its shape is agreed and lint is clean, and a spec when it has no holes, passes `sigil check --mode spec --export`, and its author calls it final (the export gate; `sigil export FILE --out DIR --dry-run` on a sketch lists what still blocks it). Craft is a process mode, not a resting state. An outside fact the design relies on but nobody has checked is declared as the design's claim and marked `# unverified: …`; it does not block promotion.
 
 ### System kind (`#%`)
 
@@ -1134,10 +1143,15 @@ word or two words for one choice (`SGL093`, error), a `#%` line it does not read
 (`SGL095`). State the kind the system has; never write one to quiet a finding.
 
 **Limits on the `#%` line.** A word `name=N` on the same line is a simulator
-limit, not a kind word: `#% daemon frames=300000 activations=80000`, or
-`#% frames=300000` alone. The names are the simulator's (`hop`, `iterations`,
-`depth`, `spawn`, `spawns`, `visits`, `activations`, `stack`, `frames`,
-`scenarios`, `overlaps`, `pair_overlaps`, `window`; see `--limit` under
+limit, not a kind word and not a fact about the system (`iterations=2` does not say
+a loop runs twice; it says how far the simulator reads): `#% daemon frames=300000
+activations=80000`, or `#% frames=300000` alone. Lint SGL097 (info) notes a limit
+written at its default (`iterations=2`): it changes nothing. The names are the
+simulator's (`hop`, `iterations`, `depth`, `spawn`, `spawns`, `visits`,
+`activations`, `stack`, `frames`, `scenarios`, `overlaps`, `pair_overlaps`,
+`window`, and `budget` — the runs one `sigil check` exploration may make: deviation
+combinations, state starts, overlap runs; default 256; it bounds no run; the same
+as `sigil check --budget N`; see `--limit` under
 `sigil view` in [`docs/tools.md`](./docs/tools.md)) and N is at least 1. A design
 that needs longer runs than the defaults says so once, in the document, so every
 tool that runs it agrees: `sigil check`, the export gate, `sigil view` (`--sim`,
@@ -1153,7 +1167,8 @@ takes the first of a doubled one, and a bad limit blocks the export (lint must b
 clean). A document may set a limit only up to a ceiling, so that opening someone
 else's file cannot exhaust memory or the stack: `hop`, `iterations`, `spawns`,
 `visits`, `scenarios`, `overlaps` and `window` 1000, `pair_overlaps` 100, `depth`
-and `spawn` 64, `stack` 128, `frames` and `activations` 1,000,000. A value above
+and `spawn` 64, `stack` 128, `frames` and `activations` 1,000,000, `budget`
+100,000. A value above
 its ceiling is a warning (`SGL096`) and a run takes the ceiling; `--limit` is your
 own and may go higher. Write the limits the design's runs need, as the kind, to say what is true;
 a run that is still cut is reported (SGC090) as before.
@@ -1244,8 +1259,8 @@ expansion, each tree root, the top level), as `sigil view FILE --structure` list
 them: **SGC176 `unit-cycle`**, two sibling units (neither encloses the other) whose
 flows depend on each other, is info in `#!craft` and a warning in `#!spec`, and is
 acknowledged on the header of a unit in the cycle, never document-wide; **SGC177
-`large-unit`**, a unit with more than 9 built members (actors not counted), is info
-only. A flow from a unit into one enclosing it is never a finding.
+`large-unit`**, a unit with more than 9 components (actors, data shapes, events and
+stores not counted: they are the unit's contract, not its parts), is info only. A flow from a unit into one enclosing it is never a finding.
 
 **Runs that never finished.** Every simulated run ends: one that would not is cut
 at a limit (`frames` and `activations` per episode, which grow with the document's
@@ -1257,8 +1272,9 @@ finish reading, so **SGC090 `exploration-incomplete`** reports it, naming the li
 and the run. It is a hint, but a **warning in `#!spec`**: a spec whose runs were
 cut does not pass the spec check or the export gate until the limit is raised (on
 the `#%` line, or with `--limit`) or the cut is acknowledged on the line of the entry whose episode was cut. SGC090 also
-says, as a hint, when the budget (`--budget`) or the overlap sweep's work cap left
-runs unrun (failure combinations, state starts or overlap runs).
+says, as info that never blocks a spec or the export gate, when the budget
+(`--budget`, `#% budget=N`) or the overlap sweep's work cap left runs unrun
+(failure combinations, state starts or overlap runs).
 
 **A finding is resolved in one of two ways only:**
 
@@ -1269,6 +1285,9 @@ runs unrun (failure combinations, state starts or overlap runs).
   terminal state `$`, a consumer for an event — whatever is true of the system;
 - or **acknowledge** an accepted risk with a comment: `# accepts: rule-name — the
   reason` (one or more rule names, then `—`, `--` or ` - `, then the reason).
+
+A finding the tool gets wrong is a sigil bug: acknowledge it only with the author's
+consent and a `sigil bug:` reason.
 
 ```
 #!sketch
@@ -1365,7 +1384,9 @@ callee's through it). When the level also writes the part's own expansion header
 a unit that only calls it calls out. The rule never leaves a part homeless: a part
 declared nowhere and named in the flows of two sibling units (`{Order}` used at the
 top level and in two units) lives in the outer level, as before. The rule never
-moves an actor: `(Client)` stays where its entry line is written.
+moves an actor: `(Client)` stays where its entry line is written. A data shape
+`{X} := { … }` written at a level declares `{X}` there: the data lives where its
+shape is written, and units that produce or carry it depend on that level.
 
 A system's **boundary** is the flows with exactly one end in it; its **interface**
 is those flows, with their payloads and returns, and the shapes of the data they
@@ -1395,7 +1416,8 @@ notes:
   describes that statement's first node. At the top of the document this is easy to
   miss: a header comment with no blank line after it describes the first statement's
   node, not the document;
-- a header comment followed by a blank line describes the top system;
+- a header comment followed by a blank line describes the top system (an
+  acknowledgement line is never part of a description);
 - a comment at the end of a line that draws flows describes those flows: each flow
   the line drew keeps it as its **note** (a chain or fan-out line gives every flow
   it drew the same note; a continuation line starting with an arrow has its own).
@@ -1422,7 +1444,12 @@ notes:
 - a comment on a data shape's field (`note?   # one line`, or on its own line
   right above the field) joins the data's description as "`note?`: one line". It
   moves the body hash of the data and of its home system, never an interface hash
-  (fields enter interfaces by name only).
+  (fields enter interfaces by name only);
+- a comment `# see: PATH[#anchor]` links normative detail kept outside the design:
+  lint warns when PATH (relative to the document) does not exist (SGL199); views
+  list it with the node's note; export copies it into the component's `.md` under
+  "See" (and `system.json`'s `see`). Only a comment (or comment line) that starts
+  with `see:` is a link; `see:` inside prose is not.
 
 So in a spec that opens `# one storefront, one checkout`, a blank line,
 `# the browser's door`, then `[Web] -> [Api] : get({Id}) => {Page}   # read-only`,
@@ -1516,6 +1543,54 @@ interface covers. After a field is added to `{Doc}`, a re-export rebuilds every
 system whose flows carry `{Doc}` or whose tree holds it (its body moved, and its
 interface too when `{Doc}` crosses its boundary or its face holds it), and rechecks
 the systems that depend on one whose interface moved.
+
+---
+
+## Growing a design
+
+One system is one document, refined in place. Its prose stays the wiring's
+commentary, and limits, sizes and formats become notation or a linked doc. Lint
+reports a design that grows out of that shape:
+
+- **SGL196 `prose-heavy`** (info, every mode, never blocks the export). It fires
+  once per document when comment-only lines are more than a third of the non-blank
+  lines, reported at the first non-blank line; once per run of more than 12
+  consecutive comment-only lines, at the run's first line (a blank line ends a
+  run); and once per `--- section ---` that draws 0 nodes, at its header.
+  Acknowledgements (`# accepts:`), `# see:` links, `# shared:` markers, the mode
+  line, `#%` and `#&` lines and block-string bodies are not prose. Its fix: move
+  normative detail to a linked doc (`# see: path#anchor`) or turn it into notation
+  (`@inv`, `@timeout`, `^N`, a data shape).
+- **SGL197 `prose-definition`** (warn): `[X] := plain words` names `[X]` and draws
+  nothing (see "Structure").
+- **SGL198 `error-route-dead-end`** (warn in `#!spec`, info in sketch and craft): a
+  `!>` into a component with no flow out (see "Arrows").
+- **SGL199 `see-link`** (warn): `# see: PATH[#anchor]` (own line or trailing) whose
+  PATH, read relative to the document's folder, does not exist. URLs (`://`) are
+  not checked. It runs only when lint has a file path (not `sigil lint -`);
+  `sigil view FILE` (and `--once`, `frames`) lints with the file's folder too, so
+  its lint summary matches `sigil lint FILE`.
+- **SGL097** (info): a `#%` limit written at its default (see "System kind").
+
+### Shared contracts
+
+Two documents that are separately shipped systems may share a contract: the same
+data shapes, stores and events, written in both. Mark them `# shared: OTHER.sigil`
+above the shared declarations. The marker's scope runs from its line to the next
+`--- section ---` header, or to the end of the document. Nothing is imported: each
+document stays whole on its own. In scope, **SGL098 `shared-contract`** (warn,
+`sigil lint --deep FILE` only, never stdin) checks against OTHER (read relative to
+the document, with the same `--dialect`):
+
+- each data shape `{X} := {…}`: OTHER writes one with the same fields in order
+  (names, `?`, nested glyph);
+- each store `|S|`: OTHER writes it, with the same `~` / `*` prefixes (taken from
+  any mention);
+- each event `<E>`: OTHER writes it.
+
+Modifiers and comments are each document's own and are not compared. An unreadable
+OTHER gives one warning on the marker line. Never split one system into two files
+to keep it small: use units and slices.
 
 ---
 
@@ -1932,7 +2007,7 @@ GLYPH ∈ `{ [ ( { < | }`, matched by its closing counterpart.
   the viewer's reading, not part of the language.
 - **No types for data *entities*: names only** — a `{X}` entity payload is named, not typed; a shape is written as the data's expansion, its field names only (`{X} := { id, rows?: {Row} }`, see "Data shapes"). (A payload *may* carry a concrete **value** — a literal/ref from the closed value vocabulary; see "Payloads & values". That is a value, not an entity schema.)
 - **No absolute layout / visual coordinates** — Sigil is textual; placement is the renderer's concern. (A dialect may describe **relational** layout intent; none names coordinates or pixel sizes.)
-- **No module/import system** — use `:=` expansions and section headers for scoping.
+- **No module/import system** — one document is one system; scope inside it with `:=` units. Two documents that share a contract mark it `# shared: OTHER.sigil` above the shared declarations; `lint --deep` checks each named shape, store and event against OTHER and warns on drift (see "Shared contracts").
 - **No reverse arrow** — all flows written source-to-sink.
 
 If you reach for one of these, the answer is usually "write prose" or "generate a diagram from the Sigil" — not extend Sigil.

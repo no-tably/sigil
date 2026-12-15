@@ -1,9 +1,9 @@
-   (User) ◀───────────────────●─┬─┐
-┌─ [API] › <OrderPlaced> ◀────┴─✖─●
-├─ ∥ parallel @all              │ │
-├─ [Inventory] ◀────────────────┴─┤
-├─ [Payment] ◀────────────────────┤
-└─ [Fraud] ◀──────────────────────┘
+   (User) <CheckoutFailed> ◀──────────────────●─┐
+┌─ [API] › <CheckoutFailed> › <OrderPlaced> ◀─┴─●
+├─ ∥ parallel @all                              │
+├─ [Inventory] <CheckoutFailed> ◀───────────────┤
+├─ [Payment] ◀──────────────────────────────────┤
+└─ [Fraud] ◀────────────────────────────────────┘
    [Shipping] <OrderPlaced>
    [Email] <OrderPlaced>
    |Ledger| <OrderPlaced>
@@ -17,4 +17,4 @@ blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& j
 wires  ┬● ●┤ ◀ a trunk: every flow of one kind into one target (or out of one source) on one lane
        → {D} › <E> lanes to data and events, after the source's label
 
-examples-02.sigil: 9 nodes, 11 edges, 0 units · #!spec
+examples-02.sigil: 10 nodes, 12 edges, 0 units · #!spec

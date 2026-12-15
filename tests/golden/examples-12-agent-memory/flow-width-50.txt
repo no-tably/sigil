@@ -1,17 +1,17 @@
 ── agent-memory ──────────────────────────────────
 
   ⑫──┬─▶ |PROV| ────────────────────▶①
-  ⑦──╯   #3 @inv immutable
+  ⑦──╯   #2 @inv immutable
          @inv content-addressed…
          g┆{Concept}
 
   ①──┬─▶ [MCP.r] ─────────────────╮
-     ╎   #4                       │
+     ╎   #3                       │
      ╎   @inv excludes({Entity}…  │
      ╎   @inv surfaces-flagged(…  │
      ╎   @inv semantic-surface(…  │
      ╎   a┆handles &              │
-     ╎    ┆{Summary} #5           │
+     ╎    ┆{Summary} #4           │
      ╰g▶ <ΔHash> ─────────────────│──▶②
                                   ╰──▶③
 
@@ -20,7 +20,7 @@
   ②───▶ [Renderer] ━━━━━━━━━━━━▶⑤
 
   ④───▶ [Agent] ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌▶⑥
-        #1
+        #5
         b┆#6
         c┆#7
         d┆#8
@@ -40,10 +40,8 @@
   ⑪──────▶ [MCP.w] ───────────────────▶⑫↑
            @inv validates-before-…
   ⑧╍╍┬╍┬╍▶ {Entity} ▾
-  ⑨╍╍╯ ╏   #2
+  ⑨╍╍╯ ╏   #1
   ⑩╍╍╍╍╯   @inv lifecycle-transit…
-
-  {Fact}   {Concept}
 
 ── {Entity} state machine ────────────────────────
 
@@ -63,13 +61,12 @@ a┆<assert>
 
 ── notes ─────────────────────────────────────────
 
-#1 aliases · mutation surface (agent-visible
-   events)
-#2 entity lifecycle
-#3 core read/write loop · summary materialization
+#1 entity lifecycle
+#2 core read/write loop · summary materialization
    (out-of-loop) · global invariants
-#4 hydration policy (on [MCP.r])
-#5 staged delivery
+#3 hydration policy (on [MCP.r])
+#4 staged delivery
+#5 mutation surface (agent-visible events)
 #6 walk wasDerivedFrom backward
 #7 unroll + re-check antecedents
 #8 reversible flag
@@ -89,5 +86,5 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces
        ─┆{…}┆─ payload  ↩ returns
        ┆@… ×N┆ modifiers
 
-examples-12-agent-memory.sigil: 17 nodes, 16
+examples-12-agent-memory.sigil: 15 nodes, 16
   edges, 1 unit · #!spec

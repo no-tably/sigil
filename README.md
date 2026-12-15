@@ -131,10 +131,10 @@ version. Every flag and key is in [`docs/tools.md`](./docs/tools.md).
 
 | Command | Does |
 | --- | --- |
-| `sigil view FILE` | Live terminal view, redrawn on every save: a flow view (a call graph left to right, the default), a graph view (`--graph`), a tree view (`--tree`) and a run view (one simulated run as a timeline, `--run`) — `1` `2` `3` `4` pick one, `t` steps to the next — a simulation mode (`x`) and a checks overlay (`c`). `--once` prints one drawing for agents and CI. `--focus SPEC` draws one slice of a large design (a section, a unit, a glyph and its neighbours; `/` picks one live), `--slices` lists them. A crowded graph draws one-row boxes (`--boxes`) and a dense tree bundles its lanes into trunks (`--wires`), each by itself when it would not fit. `--structure` prints no drawing but the design read as units: each unit's members and dependencies, cycles between units, each part's reach, units over 9 members, writers per store. |
-| `sigil lint FILE` | Validates a document: one `severity:line:rule: message` per issue; exit 0 clean, 1 warnings, 2 errors. `--deep` adds the composition checks. |
+| `sigil view FILE` | Live terminal view, redrawn on every save: a flow view (a call graph left to right, the default), a graph view (`--graph`), a tree view (`--tree`) and a run view (one simulated run as a timeline, `--run`) — `1` `2` `3` `4` pick one, `t` steps to the next — a simulation mode (`x`) and a checks overlay (`c`). `--once` prints one drawing for agents and CI. `--focus SPEC` draws one slice of a large design (a section, a unit, a glyph and its neighbours; `/` picks one live), `--slices` lists them. A crowded graph draws one-row boxes (`--boxes`), and a dense tree bundles, then quiets its lanes, as far as it takes to fit (`--wires`). Live, the drawing fits the pane and sits centred, with one legend row and a lint count under it (`?` keys and legend, `l` lint). `--structure` prints no drawing but the design read as units: each unit's members and dependencies, cycles between units, each part's reach, units over 9 components, writers per store. |
+| `sigil lint FILE` | Validates a document: one `severity:line:rule: message` per issue; exit 0 clean, 1 warnings, 2 errors. It also notes a design growing out of shape: prose-heavy files, definitions in plain words, an error routed into a dead-end component, a `# see:` link to a missing file. `--deep` adds the composition checks and checks `# shared:` contracts against the other file. |
 | `sigil check FILE` | Composition checks ([RFC 0003](./rfcs/0003-composition-checks.md)): does the design say how its risks are handled — time bounds, idempotency, writers, failure routes, stuck state machines, units that depend on each other or grow too big? A finding never forbids a shape: declare the handling, or accept the risk with a reason. |
-| `sigil export SPEC --out DIR` | Exports a ready `#!spec` document as a build skeleton: a folder per system, a file per component, `manifest.json` as the contract. A re-export says which systems changed (see [Export a spec](#export-a-spec)). |
+| `sigil export SPEC --out DIR` | Exports a ready `#!spec` document as a build skeleton: a folder per system, a file per component, `manifest.json` as the contract. A re-export says which systems changed (see [Export a spec](#export-a-spec)). On a sketch or craft document, `--dry-run` lists everything that would block it as a spec. |
 | `sigil export FILE --mermaid` | Emits a Mermaid `flowchart TD` for docs or review (GitHub, Obsidian, mermaid.live), in any mode. `--spine` groups it by the export's systems, a subgraph each. |
 | `sigil themes [NAME]` | Prints a colour theme from `themes/*.yaml` resolved, as JSON (`--list` lists them); the viewer and the web page share the files. |
 | `sigil highlight FILE` | Prints the source in the theme's colours, as the drawings colour it (see [Highlight a file](#highlight-a-file)); `--json` gives the coloured runs to a host, `--stream` serves a live editor. |
@@ -172,16 +172,16 @@ is the plugin's `display` option:
 - `mod` draws in a pane beside the conversation, in the theme's colours. A pane
   you didn't ask for needs a terminal at least 144 columns wide. When it's
   narrower, the agent's reply says the pane is waiting. `/sigil-pane [FILE]` opens
-  it at any width.
-- `multiplex` opens a herdr, tmux or zellij split that runs `sigil view` live, and
+  it at any width. A drawing narrower than the pane is centred.
+- `multiplex` opens a herdr, cmux, tmux or zellij split that runs `sigil view` live, and
   the agent's later calls update it. Nothing draws in Claude Code. With the
   `placement` option set to `tab` (`/sigil-pane placement tab`), it opens a tab
-  (a tmux window) labelled `sigil view` instead of a split. In Herdr Core (`hc`),
+  (a herdr or cmux tab, a tmux window) labelled `sigil view` instead of a split. In Herdr Core (`hc`),
   which has no splits or tabs, either placement is one background terminal named
   `sigil-<terminal id>`; the reply tells you to open it with `hc attach NAME`.
 - `auto` (the default) picks `multiplex` inside a multiplexer and `mod`
   otherwise. It checks Herdr Core first (`HC_TERMINAL_ID` with the socket in
-  `HC_TERMINAL_SOCKET`), then `HERDR_ENV`, `TMUX` and `ZELLIJ`: the
+  `HC_TERMINAL_SOCKET`), then `HERDR_ENV`, `CMUX_*`, `TMUX` and `ZELLIJ`: the
   skill's [Where am I?](skills/sigil/SKILL.md#where-am-i) order, which an agent
   without a viewer follows by hand.
 
@@ -215,7 +215,7 @@ Provides the `sigil` skill and the `/sigil-view` and `/sigil-lint` prompts.
 The pi package also carries a viewer extension, which works like the Claude Code
 mod. The agent gets a `sigil_view` tool, and you get a `/sigil-pane` command. With
 `mod` display it draws in a widget above the editor, and a widget you didn't ask
-for needs 144 columns. With `multiplex` it opens a herdr, tmux or zellij split (in
+for needs 144 columns, unless the agent passes `asked: true` because you asked to see it. With `multiplex` it opens a herdr, cmux, tmux or zellij split (in
 Herdr Core, a background `hc` terminal you open with `hc attach NAME`), or
 a tab with `/sigil-pane placement tab` (`--sigil-placement`, `SIGIL_PLACEMENT`).
 `auto` picks between them the same way. Choose with `/sigil-pane display
@@ -235,7 +235,7 @@ Provides the `sigil` skill and the `/sigil-view` and `/sigil-lint` commands.
 
 OpenCode gets no viewer plugin. To watch a design live, run `sigil view FILE` in a
 split or a terminal of its own (the skill's [Where am I?](skills/sigil/SKILL.md#where-am-i)
-says how in Herdr Core, herdr, tmux and zellij); the agent reads `sigil view FILE --once`.
+says how in Herdr Core, herdr, cmux, tmux and zellij); the agent reads `sigil view FILE --once`.
 [`docs/tools.md`](./docs/tools.md#opencode) says why.
 
 ## Simulation
@@ -423,7 +423,9 @@ that exists only mid-episode — is found, and its witness names the run
 (`SGC204: race: … holds it too in the Bob@0 run`) for `--sim Bob@0` to replay.
 This sweep is the exhaustive check before a spec is final. It stops at a work cap
 (400 frames a run × the budget), so a large spec still checks in seconds; when the
-cap stops it, the SGC090 hint says how many overlap runs were left. In sketch and craft it
+cap stops it, the SGC090 hint says how many overlap runs were left. That hint is
+info and never blocks a spec or the export: raise `--budget` (or `#% budget=N`) only
+to look for a specific race. In sketch and craft it
 is off, so checks stay quick while you draft; `--overlaps listed` tries just the
 listed runs, and `--overlaps N` caps the sweep at N runs. A spec check also walks
 the state starts (before the overlap runs, within `--budget`), so an event that

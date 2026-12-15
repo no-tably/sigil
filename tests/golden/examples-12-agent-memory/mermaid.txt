@@ -13,8 +13,6 @@ flowchart TD
     u000394Hash_event>"ΔHash"]
     Renderer_service["Renderer"]
     Summary_data{{"Summary"}}
-    Fact_data{{"Fact"}}
-    Concept_data{{"Concept"}}
     subgraph Entity_data["Entity"]
         direction TB
         Entity_state_start(["●"])
@@ -49,7 +47,7 @@ flowchart TD
     Renderer_service ==> Summary_data
     Summary_data --> PROV_store
     class MCP_r_service,Agent_service,MCP_w_service,Renderer_service service
-    class Payload_data,Summary_data,Entity_data,Fact_data,Concept_data data
+    class Payload_data,Summary_data,Entity_data data
     class Activity_event,Unroll_event,Verify_event,Dispute_event,Supersede_event,Retract_event,u000394Hash_event event
     class PROV_store store
     Dispute_event -. "triggers" .-> Entity_state_disputed

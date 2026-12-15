@@ -39,10 +39,6 @@
   │ [MCP.w] │                          │ {Entity} ▾ │
   └─────────┘                          └────────────┘
 
-┌────────┐ ┌───────────┐
-│ {Fact} │ │ {Concept} │
-└────────┘ └───────────┘
-
 ── {Entity} state machine ────────────────────────────────────────────────────────────────────────
 
                      ┌───────────┐   ╭───╮   ┌─────────────┐   ┌───────────┐
@@ -72,4 +68,4 @@ arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄
        ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
        ⇱ host op  ↶ to itself  ┄┄r read  ┄┄w write  ┄┄b borrow  ┄┄ƀ borrow(read)  1w writers
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
+examples-12-agent-memory.sigil: 15 nodes, 16 edges, 1 unit · #!spec

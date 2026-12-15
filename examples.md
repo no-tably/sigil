@@ -98,8 +98,9 @@ parallel @all {
   [API] -> [Payment]   : charge  ×3 @after(exp-backoff, cap=1min)
   [API] -> [Fraud]     : score   @timeout(500ms)
 }
-       !> [Inventory] : release({Hold})
-       !> (User)      : <CheckoutFailed>
+       !> <CheckoutFailed>
+<CheckoutFailed> -> [Inventory] : release({Hold})
+<CheckoutFailed> -> (User)
 
 [API] ~> <OrderPlaced> *> [Shipping] & [Email] & |Ledger|
 [API] -> (User) : {Confirmation}
@@ -108,7 +109,7 @@ parallel @all {
 **Key decisions:**
 - `parallel @all` is the right choice because all three must succeed — the prose says "failing if any fails."
 - `×3 @after(exp-backoff, cap=1min)` attaches to the payment arrow specifically.
-- The `!>` paths are attached to the parallel block as continuation lines — they run only if the block fails.
+- The `!>` path is attached to the parallel block as a continuation line — it runs only if the block fails. It routes to the event `<CheckoutFailed>`, and the compensation and the notice hang off that event: a `!>` into `[Inventory]` would name an outcome as a component (lint SGL198).
 - `*>` with `&` chain handles the fan-out to multiple recipients (broadcast with strict join).
 
 ---
@@ -398,10 +399,26 @@ This example shows how a craft-mode session progresses turn by turn. The user is
 >
 > Statement order is now canonical: sync flows first (primary dispatch), async afterward (audit). No state blocks yet — do you want to add lifecycle for notifications (e.g., Pending → Sent → Delivered → Failed)?
 
-**... (session continues until user promotes to `#!sketch` or `#!spec`)**
+**... (a few turns later: the channels' failure routes are drawn, `[Origin]` is pinned down, and the document was promoted to `#!sketch` in place once its shape was agreed and lint was clean)**
+
+**Agent, turn 9:**
+> The promotion checks, all on this one file:
+> - `sigil lint notify.sigil --deep`: clean.
+> - `sigil view notify.sigil --sim all`: no `cut` row, and every failure ends in `<DeliveryFailed>`, as you said it should.
+> - `sigil export notify.sigil --out build/notify --dry-run`: only the mode line blocks it. Read as `#!spec` it has no holes, 0 errors and 0 warnings.
+>
+> One note stays open: `# unverified: the SMS provider allows 1 message/s per number — probe: their rate-limit docs`. It is declared on `[SMS]` as the design's claim, and it becomes a conformance test for whoever builds the export; it does not block promotion.
+>
+> Promote to `#!spec`?
+
+**User, turn 9:** "Yes, it's final."
+
+**Agent, turn 10:**
+> Changed the mode line of `notify.sigil` from `#!sketch` to `#!spec`, in place; nothing else moved. When you want it built: `sigil export notify.sigil --out build/notify`.
 
 **Key observations about craft dialog:**
-- Every turn re-emits the full current document. The user never has to scroll back.
+- Every turn rewrites the design file; while it is short the reply re-emits it in full, after that only what changed.
+- Promotion is a turn of its own: the agent runs sigil's checks on the one file, reports what they say, and changes the mode line only when the user agrees.
 - Glyph-kind decisions are surfaced explicitly ("`<Notification>` as an event because..."), not silent.
 - Holes are named and flagged. Deferred holes stay as `[?]` with a TODO comment.
 - Tighten is offered, not forced — the user drives when to normalize.
@@ -424,16 +441,14 @@ This example covers a system that is easy to miscode if you're not careful with 
 
 --- agent-memory ---
 
-# aliases
-[Agent]      := reasoning worker, stateless wrt memory
-[MCP.r]      := read-path semantic interface (hydration)
-[MCP.w]      := write-path semantic interface (validation)
-[Renderer]   := subgraph -> summary transformer
-|PROV|       := immutable time-indexed JSON-LD store
-{Fact}       := atomic assertion, content-addressed
-{Concept}    := versioned subgraph of facts + sub-refs
-{Summary}    := rendered current-state of {Concept}, first-class entity
-{Payload}    := extension delivered to [Agent]: handles + summaries
+# glossary
+# [Agent]: reasoning worker, stateless wrt memory
+# [MCP.r] / [MCP.w]: read-path (hydration) / write-path (validation) semantic interface
+# [Renderer]: subgraph -> summary transformer
+# |PROV|: immutable time-indexed JSON-LD store
+# {Concept}: versioned subgraph of content-addressed facts + sub-refs
+# {Summary}: rendered current state of {Concept}, first-class entity
+# {Payload}: extension delivered to [Agent]: handles + summaries
 
 # entity lifecycle
 state {Entity} {
@@ -483,22 +498,22 @@ state {Entity} {
 - **`.field` accessor** for state predicates: `{Entity}.state = disputed`, `{Entity}.state ∈ {superseded, retracted}`. No new glyphs needed.
 - **Mutation events** are all `~>` (async) because the agent emits them and the loop continues; it doesn't await a specific one.
 - **`<ΔHash>` as an explicit event** captures the reactive materialization trigger. The Renderer is outside the main loop and reacts to hash-change events rather than being called.
-- **Comments (`#`)** carry the semantic gloss that isn't Sigil-native. `# walk wasDerivedFrom backward` is prose documentation, clearly separated from flow syntax.
+- **Comments (`#`)** carry the semantic gloss that isn't Sigil-native: the glossary is `# [X]: …` lines, never `[X] := plain words`, which names `[X]` and draws nothing (lint SGL197). `# walk wasDerivedFrom backward` is prose documentation, clearly separated from flow syntax.
 
 **Optional L2 expansion:**
 
 ```
 --- L2: [MCP.r] ---
 [MCP.r] := {
-  [Surface]      := agent-facing semantic API
-  [Hydrator]     := lifecycle filter, staged drill
+  [Surface]                          # agent-facing semantic API
+  [Hydrator]                         # lifecycle filter, staged drill
   [Materializer] := {Summary} cache  # @miss → triggers [Renderer]
 }
 
 --- L2: [MCP.w] ---
 [MCP.w] := {
-  [Surface]  := agent-facing semantic API
-  [Validator] := immutability + supersession integrity gate
+  [Surface]                          # agent-facing semantic API
+  [Validator]                        # immutability + supersession integrity gate
 }
 ```
 

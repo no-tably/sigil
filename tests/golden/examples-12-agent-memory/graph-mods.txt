@@ -28,8 +28,6 @@
                                ▼               ▼                ▼
                                {Entity} @inv lifecycle-transit… ▾
 
- {Fact}   {Concept}
-
 ── {Entity} state machine ─────────────────────────────────────────────────────────────────────────
 
                             <Dispute>     ●     <Supersede>     <Retract>
@@ -53,4 +51,4 @@ arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄
         · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself  ┆@… ×N┆
         modifiers
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
+examples-12-agent-memory.sigil: 15 nodes, 16 edges, 1 unit · #!spec

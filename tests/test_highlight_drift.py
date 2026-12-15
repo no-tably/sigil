@@ -223,12 +223,6 @@ EXCEPTIONS = (
         "grammars give every parenthesis one punctuation scope (the call-args rule "
         "cannot tell a call's from a modifier's).",
         lambda d: d.role == "syntax.call" and d.grammar == "syntax.punct" and d.ch in "()"),
-    Exception_(
-        "on-of-words", "by design",
-        "`on` / `of` away from `branch on` / `loop … of` (prose: `subgraph of facts`): sigil "
-        "makes them keywords only there; a word-level grammar makes them keywords always.",
-        lambda d: d.grammar == "syntax.keyword" and d.sigil == "syntax.tag"
-        and d.within(r"\b(?:on|of)\b")),
 )
 
 

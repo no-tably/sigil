@@ -1,22 +1,29 @@
-    ╭b▶ (User) ───a▶ [API] ────────────┬╌╌▶①
-    │   a┆{Cart}     b┆{Confirmation}  │
-    ╰──────────────────────────────────╯
+<CheckoutFailed> ────▶①
+b┆release({Hold})
 
-    ①╌╌╌▶ <OrderPlaced> ═╦═▶ [Shipping]
-                         ╠═▶ [Email]
-                         ╚═▶ |Ledger|
+①──┬─┬─▶ (User) ──────a▶ [API] ────────────┬╌╌▶②
+   │ c   a┆{Cart}        c┆{Confirmation}  │
+   ╰─│b▶ [Inventory]                       │
+     ╰─────────────────────────────────────╯
 
-╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
-╎ [API] ───────────────────────┬a▶┐[Inventory] ╎
-╎ a┆reserve => {Hold}          ├d✖┘            ╎
-╎ b┆charge                     ├b▶ [Payment]   ╎
-╎  ┆×3                         ├c▶ [Fraud]     ╎
-╎  ┆@after exp-backoff, cap=…  ╰e✖ (User)      ╎
-╎ c┆score                                      ╎
-╎  ┆@timeout 500ms                             ╎
-╎ d┆release({Hold})                            ╎
-╎ e┆<CheckoutFailed>                           ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+②╌╌╌▶ <OrderPlaced> ═╦═▶ [Shipping]
+                     ╠═▶ [Email]
+                     ╚═▶ |Ledger|
+
+╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
+╎ [API] ─────────────────────────▶① ╎
+╎ a┆reserve => {Hold}               ╎
+╎ b┆charge                          ╎
+╎  ┆×3                              ╎
+╎  ┆@after exp-backoff, cap=…       ╎
+╎ c┆score                           ╎
+╎  ┆@timeout 500ms                  ╎
+╎                                   ╎
+╎ ①──┬a▶ [Inventory]                ╎
+╎    ├b▶ [Payment]                  ╎
+╎    ├c▶ [Fraud]                    ╎
+╎    ╰─✖ <CheckoutFailed>           ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 flow   ──▶ call  ╌╌▶ async  ━━▶ produces
        ──✖ error  ┄┄▶ maybe  ══▶ broadcast
@@ -31,5 +38,5 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces
        ─┆{…}┆─ payload  ↩ returns
        ┆@… ×N┆ modifiers
 
-examples-02.sigil: 9 nodes, 11 edges, 0 units
+examples-02.sigil: 10 nodes, 12 edges, 0 units
   · #!spec

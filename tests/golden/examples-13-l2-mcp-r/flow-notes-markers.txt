@@ -1,14 +1,18 @@
-── L2 · [MCP.r] ──    ── [MCP.r] := { … } ──────────────────────
+── L2 · [MCP.r] ──    ── [MCP.r] := { … } ───────────────────────────────
 
-    [MCP.r] ▾         [Surface]   [Hydrator]   [Materializer] #1
+    [MCP.r] ▾         [Surface] #1 #4   [Hydrator] #2   [Materializer] #3
 
-── L2 · [MCP.w] ──    ── [MCP.w] := { … } ──────────────────────
+── L2 · [MCP.w] ──    ── [MCP.w] := { … } ───────────────────────────────
 
-    [MCP.w] ▾                  [Surface]   [Validator]
+    [MCP.w] ▾                  [Surface] #1 #4   [Validator] #5
 
-── notes ───────────────────────────────────────────────────────
+── notes ────────────────────────────────────────────────────────────────
 
-#1 @miss → triggers [Renderer]
+#1 agent-facing semantic API
+#2 lifecycle filter, staged drill
+#3 @miss → triggers [Renderer]
+#4 agent-facing semantic API
+#5 immutability + supersession integrity gate
 
 flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
        ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads

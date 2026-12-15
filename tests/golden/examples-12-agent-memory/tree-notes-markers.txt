@@ -1,8 +1,8 @@
 ── agent-memory ──────────────────────────────────
-|PROV| #3 ◀────────────────────●───────┬─›─┐
-[MCP.r] #4 ◀───────────────────┴─●     │ │ │
-{Payload} ◀──────────────────────┴─●┄┄┄│┄│┄│┄┄┄#5
-[Agent] #1 ◀───────────────────›───┴╍○╍│╍│╍│╍›
+|PROV| #2 ◀────────────────────●───────┬─›─┐
+[MCP.r] #3 ◀───────────────────┴─●     │ │ │
+{Payload} ◀──────────────────────┴─●┄┄┄│┄│┄│┄┄┄#4
+[Agent] #5 ◀───────────────────›───┴╍○╍│╍│╍│╍›
 [MCP.w] <Activity> ◀───────────┴─────╎─● │ │ ╏
 <Unroll> ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┤┄┄┄│┄│┄╏┄#6
 <Verify> ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘┄┄┄│┄│┄╏┄#7
@@ -10,7 +10,7 @@
 {Summary} ◀━━━━━━━━━━━━━━━━━━━━┻───────────● ╏
                                              ╏
 ── {Entity} state machine ────────────────────────
-{Entity} #2                                  ╏
+{Entity} #1                                  ╏
 ├─· ● ─────────────────────────●             ╏
 ├─· live <assert> <resolve> ◀──┼───●         ╏
 ├─· disputed <dispute> ◀───────●───┼╍╍╍╍╍╍╍╍╍┤┄#8
@@ -18,18 +18,14 @@
 ├─· retracted <retract> ◀────────●─┴╍╍╍╍╍╍╍╍╍┘┄#10
 └─· ◉ <archive> ◀────────────────┘
 
-──────────────────────────────────────────────────
-{Fact}
-{Concept}
-
 ── notes ──
 
-#1 aliases · mutation surface (agent-visible events)
-#2 entity lifecycle
-#3 core read/write loop · summary materialization (out-of-loop) · global
+#1 entity lifecycle
+#2 core read/write loop · summary materialization (out-of-loop) · global
    invariants
-#4 hydration policy (on [MCP.r])
-#5 staged delivery
+#3 hydration policy (on [MCP.r])
+#4 staged delivery
+#5 mutation surface (agent-visible events)
 #6 walk wasDerivedFrom backward
 #7 unroll + re-check antecedents
 #8 reversible flag
@@ -44,4 +40,4 @@ blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& j
        ── ── section
 wires  ┬● ●┤ ◀ a trunk: every flow of one kind into one target (or out of one source) on one lane
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
+examples-12-agent-memory.sigil: 15 nodes, 16 edges, 1 unit · #!spec

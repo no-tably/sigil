@@ -39,10 +39,6 @@
   │ [MCP.w] │                          │ {Entity} ▾ │
   └─────────┘                          └────────────┘
 
-┌────────┐ ┌───────────┐
-│ {Fact} │ │ {Concept} │
-└────────┘ └───────────┘
-
 ── {Entity} state machine ────────────────────────────────────────────────────────────────────────
 
                      ┌───────────┐   ╭───╮   ┌─────────────┐   ┌───────────┐
@@ -72,13 +68,5 @@ arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄
        ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
        ⇱ host op  ↶ to itself
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
-warn:6:SGL197: prose-definition: `[Agent] := reasoning worker, stateless wrt memory` names [Agent]
-  but draws nothing: its right-hand side is plain words. Describe it in a comment above its first
-  line (`# [Agent]: …`); a task plan is no design (keep it in the campaign's markdown).
-warn:11:SGL197: prose-definition: `{Fact} := atomic assertion, content-addressed` names {Fact} but
-  draws nothing: its right-hand side is plain words. Describe it in a comment above its first line
-  (`# {Fact}: …`); a task plan is no design (keep it in the campaign's markdown).
-warn:12:SGL197: prose-definition: `{Concept} := versioned subgraph of facts + sub-refs` names
-  {Concept} but draws nothing: its right-hand side is plain words. Describe it in a comment above
-  its first line (`# {Concept}: …`); a task plan is no design (keep it in the campaign's markdown).
+examples-12-agent-memory.sigil: 15 nodes, 16 edges, 1 unit · #!spec
+lint: OK

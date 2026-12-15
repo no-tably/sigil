@@ -5,8 +5,8 @@
                                    │ ┌#> [Agent] ◀──────────────────────›───┴╍○╍│╍│╍│╍›
 │ hydration policy (on [MCP.r]) │ ─┘ │   [MCP.w] <Activity> ◀───────────┴─────╎─● │ │ ╏
                                      │   <Unroll> ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┤┄┄┄│┄│┄╏┄┆b┆
-╭ aliases · mutation surface    ╮ ───┘   <Verify> ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘┄┄┄│┄│┄╏┄┆c┆
-╰ (agent-visible events)        ╯        [Renderer] <ΔHash> ◀───────────◆─────────┘ │ ╏
+╭ mutation surface (agent-      ╮ ───┘   <Verify> ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘┄┄┄│┄│┄╏┄┆c┆
+╰ visible events)               ╯        [Renderer] <ΔHash> ◀───────────◆─────────┘ │ ╏
                                          {Summary} ◀━━━━━━━━━━━━━━━━━━━━┻───────────● ╏
                                                                                       ╏
                                          ── {Entity} state machine ────────────────────────
@@ -17,10 +17,6 @@
                                          ├─· superseded <supersede> ◀─────●─┼╍╍╍╍╍╍╍╍╍┤┄┆e┆
                                          ├─· retracted <retract> ◀────────●─┴╍╍╍╍╍╍╍╍╍┘┄┆f┆
                                          └─· ◉ <archive> ◀────────────────┘
-
-                                         ──────────────────────────────────────────────────
-                                         {Fact}
-                                         {Concept}
 
                                                         ┆a┆ # staged delivery
                                                         ┆b┆ # walk wasDerivedFrom backward
@@ -37,4 +33,4 @@ blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& j
        ── ── section
 wires  ┬● ●┤ ◀ a trunk: every flow of one kind into one target (or out of one source) on one lane
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
+examples-12-agent-memory.sigil: 15 nodes, 16 edges, 1 unit · #!spec

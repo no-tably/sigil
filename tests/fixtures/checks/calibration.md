@@ -98,8 +98,6 @@ store's races.
   accepted — `charge ×3` has no timeout inside `parallel @all` (catalog §12, Example 3)
 - examples.md · saga-uncompensated · info · `[API] -> [Fraud]     : score   @timeout(500ms)`
   noted — hint (catalog §12)
-- examples.md · fragile-compensation · warn · `!> [Inventory] : release({Hold})`
-  accepted — `release` is not retried if it fails (catalog §12, Example 3)
 - examples.md · undriven-transition · warn · `+         -<submit>->    Pending`
   accepted — case 2: the example shows the lifecycle, and `<submit>` comes from a client the example leaves out; it folds the machine's waits (catalog §12, Example 5)
 - examples.md · wildcard-leaves-terminal · warn · `_         -<cancel>->    Cancelled`

@@ -18,10 +18,6 @@
 ├─· retracted <retract> ◀────────●─┴╍╍╍╍╍╍╍╍╍┘
 └─· ◉ <archive> ◀────────────────┘
 
-──────────────────────────────────────────────
-{Fact}
-{Concept}
-
 tree   ─ contains  & has  * spawns  ? when  $ from data  @ attached  ! alerts  = gathers  _ one of
        (N) weight
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
@@ -30,13 +26,5 @@ blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& j
        ── ── section
 wires  ┬● ●┤ ◀ a trunk: every flow of one kind into one target (or out of one source) on one lane
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
-warn:6:SGL197: prose-definition: `[Agent] := reasoning worker, stateless wrt memory` names [Agent]
-  but draws nothing: its right-hand side is plain words. Describe it in a comment above its first
-  line (`# [Agent]: …`); a task plan is no design (keep it in the campaign's markdown).
-warn:11:SGL197: prose-definition: `{Fact} := atomic assertion, content-addressed` names {Fact} but
-  draws nothing: its right-hand side is plain words. Describe it in a comment above its first line
-  (`# {Fact}: …`); a task plan is no design (keep it in the campaign's markdown).
-warn:12:SGL197: prose-definition: `{Concept} := versioned subgraph of facts + sub-refs` names
-  {Concept} but draws nothing: its right-hand side is plain words. Describe it in a comment above
-  its first line (`# {Concept}: …`); a task plan is no design (keep it in the campaign's markdown).
+examples-12-agent-memory.sigil: 15 nodes, 16 edges, 1 unit · #!spec
+lint: OK

@@ -1,16 +1,15 @@
-   ╭─▶ (User) ──▶ [API] ─┬╌▶ <OrderPlaced> ═╦═▶ [Shipping]
-   │                     │                  ╠═▶ [Email]
-   │                     │                  ╚═▶ |Ledger|
-   ╰─────────────────────╯
+<CheckoutFailed> ─┬───▶ [Inventory]
+                  ╰─┬─▶ (User) ───────▶ [API] ─┬╌▶ <OrderPlaced> ═╦═▶ [Shipping]
+                    │                          │                  ╠═▶ [Email]
+                    │                          │                  ╚═▶ |Ledger|
+                    ╰──────────────────────────╯
 
-╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
-╎ [API] ─┬─────────────────────────────────────▶┐[Inventory] ╎
-╎        │                                   ╭─✖┘            ╎
-╎        ├───┆×3 @after exp-backoff, cap=…┆──│─▶ [Payment]   ╎
-╎        ├───┆@timeout 500ms┆────────────────│─▶ [Fraud]     ╎
-╎        ├───────────────────────────────────╯               ╎
-╎        ╰─────────────────────────────────────✖ (User)      ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
+╎ [API] ─┬────────────────────────────────────▶ [Inventory]      ╎
+╎        ├───┆×3 @after exp-backoff, cap=…┆───▶ [Payment]        ╎
+╎        ├───┆@timeout 500ms┆─────────────────▶ [Fraud]          ╎
+╎        ╰────────────────────────────────────✖ <CheckoutFailed> ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
        ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
@@ -18,4 +17,4 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄
        &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
        ▾ ▸ expansion below / not  ┆@… ×N┆ modifiers
 
-examples-02.sigil: 9 nodes, 11 edges, 0 units · #!spec
+examples-02.sigil: 10 nodes, 12 edges, 0 units · #!spec

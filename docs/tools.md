@@ -17,7 +17,7 @@ sigil check [FILE|-] [--mode M] [--k N] [--budget N] [--limit NAME=N] [--overlap
 sigil view FILE [--once] [--graph|--tree|--flow|--run] [--sim S] …
 sigil view FILE --structure [--json]
 sigil view FILE --slices [--json]
-sigil export SPEC --out DIR [--name NAME] [--limit NAME=N] [--json] [--dry-run] [--replace]
+sigil export SPEC --out DIR [--name NAME] [--limit NAME=N] [--json] [--dry-run] [--renamed-from OLD]
 sigil export FILE --mermaid [--depth N|all] [--composition subgraphs|edges|none]
 sigil export FILE --mermaid --spine [--name NAME]
 sigil frames draw FILE [--view V] [--depth N|all] [--width N] [--scenario S] [--limit NAME=N] …
@@ -102,8 +102,14 @@ rule reports what the drawing shows: a `#`, a brace or a `\-` inside a `"…"`
 string is string text, and a branch marker counts only where the tree reads one.
 
 - `--deep` also runs the composition checks (`sigil check`) and merges both reports into
-  one list by line. Acknowledged findings come last, as `accepted:` lines. The exit
-  code is the worse of the two.
+  one list by line, and checks each `# shared: OTHER` contract against OTHER
+  (SGL098; see "Shared contracts" in [`language.md`](../language.md)). Acknowledged
+  findings come last, as `accepted:` lines. The exit code is the worse of the two.
+- `sigil lint FILE` reads the files beside FILE for a `# see: PATH` link (SGL199
+  warns when PATH does not exist); `sigil lint -` has no folder and skips that check.
+  The design-growth rules (SGL196 prose-heavy, SGL197 prose-definition, SGL198
+  error-route-dead-end, SGL097 a limit at its default) are under "Design lint" in
+  [`language.md`](../language.md).
 - `--dialect NAME` lints with a dialect's extra vocabulary (see [Dialects](#dialects)).
 
 ## `sigil check FILE|-`
@@ -131,15 +137,28 @@ binding rules errors. The line format and [exit codes](#exit-codes) match lint.
   under [`sigil view`](#sigil-view-file)), so a way out of that state is walked; a
   finding only it shows names it as the witness. They run whatever `--overlaps` or
   the `#%` kind says, and an event on the machine's way to that state arriving
-  again is the replay, not an `event-ignored` (SGC203) drop. A check that ran out
-  of budget says so (SGC090, a hint, counting the unrun combinations, state starts
-  and overlap runs) and names `--budget N`.
+  again is the replay, not an `event-ignored` (SGC203) drop. `--budget N` sets the
+  `budget` limit (default 256). A document sets its own with `#% budget=N` (at most
+  100000 there; above that lint warns SGL096 and the run takes 100000; the flag may
+  go higher), and `--limit budget=N` is the same flag. `check --json` reports
+  `limits.budget` and `limit_sources.budget` (`default`, `document` or `flag`).
+  What the budget leaves unrun is SGC090 **info: it never blocks a spec or the
+  export gate**. SGC090 counts the unrun combinations, state starts and overlap
+  runs, and its fix starts "nothing needed to export;". When every count is a
+  total, it then gives a budget that runs them all: "to run it all, run with
+  --budget N or set `#% budget=N`" (only "run with --budget N" when N is above the
+  document ceiling, 100000), N being the budget plus the state starts and overlap
+  runs left. When the failure combinations did not finish, the counts read "at
+  least …" and the fix says "no budget is known to run it all (each combination run
+  can add deeper ones and overlap runs with its choices, so the count grows with
+  the budget): run fewer overlap runs (--overlaps listed) or a smaller --k". Raise
+  `--budget` only to look for one race; never as a promotion gate.
   The overlap runs also stop at a **work cap**: 400 frames a run × the budget (a
   budget below the default 256 counts as 256), so a large spec's sweep takes
   seconds, not minutes. When the cap stops the sweep, SGC090 says how many overlap
   runs were left and how far the frames got (`58 overlap runs (…; their frames
-  reached the work cap: 103729 of 102400)`), and its fix names `--budget N` (above
-  256 it raises the cap), `--overlaps listed` or a smaller `--k`.
+  reached the work cap: 103729 of 102400)`), and the fix's parenthesis is "(the
+  overlap runs stopped at the work cap (400 frames a run of the budget))".
 - `--limit NAME=N` sets one simulator limit (repeatable, e.g. `depth=5`;
   `window=N` the start ticks tried per pair of entries, 64) over the document's own
   (`name=N` words on its `#%` line, see [Limits in the document](#limits-in-the-document))
@@ -159,7 +178,8 @@ binding rules errors. The line format and [exit codes](#exit-codes) match lint.
   at its `frames` lists its overlaps only with `--limit frames=N` raised.
 - `--overlaps off|listed|all|N` says which overlap runs to make. `off` makes none,
   and `listed` makes the listed `Entry@t` runs, alone and with each failure. `all`
-  makes those, then every start tick, and `N` is `all` but at most N runs. The
+  makes those, then every start tick, and `N` is `all` but at most N runs (the
+  runs past N are not asked for, so SGC090 does not count them as unrun). The
   default is `all` in `#!spec` and `off` in sketch and craft: the sweep is the
   exhaustive check you run before a spec is final, not on every edit. `--json`
   reports the setting as `limits.overlap_runs`.
@@ -196,7 +216,10 @@ A `name=N` word on the document's `#%` line is a simulator limit:
 `#% daemon frames=300000 activations=80000`, or `#% frames=300000` alone. The names
 are those of `--limit` (under [`sigil view`](#sigil-view-file)): `hop`,
 `iterations`, `depth`, `spawn`, `spawns`, `visits`, `activations`, `stack`,
-`frames`, `scenarios`, `overlaps`, `pair_overlaps`, `window`; N is at least 1. Each
+`frames`, `scenarios`, `overlaps`, `pair_overlaps`, `window`, and `budget` (the
+runs one `sigil check` exploration may make, `--budget`); N is at least 1. A limit
+is the simulator's cap, not a fact about the system: `iterations=2` does not say a
+loop runs twice, and lint notes a limit written at its default (SGL097, info). Each
 run starts from the defaults (`frames` and `activations` grown to the document's
 size), lays the document's limits over them as written (never scaled), then
 `--limit`'s (a flag wins, raised or lowered). `sigil check`, the export gate,
@@ -205,13 +228,17 @@ start from the document's limits, so a host's pane that passes no flag runs them
 `--structure` runs nothing. Lint reports an unknown name, a value below 1, a word
 that is not `NAME=N` and a name written twice as `SGL096` (error): a run ignores a
 bad limit and takes the first of a doubled one, and a bad limit blocks the export,
-whose gate needs lint clean. There is no ceiling.
+whose gate needs lint clean. A document's limit has a ceiling (`frames` and
+`activations` 1,000,000, `budget` 100,000; see language.md "System kind"). A value
+above it warns (SGL096) and the run takes the ceiling. `--limit` is yours and may
+go higher.
 
 Two structure rules read the units that [`sigil view --structure`](#sigil-view-file---structure)
 lists, so the two never disagree: SGC176 `unit-cycle` (two sibling units whose
 flows depend on each other; info in craft, a warning in spec, acknowledged on the
 header of a unit in the cycle, never document-wide) and SGC177 `large-unit` (a unit
-with more than 9 built members, actors not counted; info). A flow from a unit into
+with more than 9 components; actors, data shapes, events and stores are its
+contract, not its parts, and are not counted; info). A flow from a unit into
 one enclosing it is never a finding. The web page's playground runs without them.
 
 See "Checks" in [`language.md`](../language.md).
@@ -224,8 +251,15 @@ the manifest first. Building itself happens outside sigil.
 
 **The gate.** Only a ready document exports: its mode line is `#!spec`, `sigil lint`
 reports no error, and `sigil check --export` (spec mode, so the overlap runs too) leaves
-no error and no warning unacknowledged; info findings are fine. Otherwise
-`sigil export` prints the lines that block it, exits 2 and touches nothing.
+no error and no warning unacknowledged; info findings are fine (SGC090's unrun
+budget is info). Otherwise `sigil export` prints the lines that block it, exits 2
+and touches nothing. On a sketch or craft document it lists the mode line first.
+Then come lint's errors as written; if there are none, it lists lint's errors and
+check's blocking lines with the document read as `#!spec` (the mode line replaced
+in place; with no mode line, `#!spec` becomes line 1, and the mode line says so
+when the lines listed are the `#!spec` reading. Lint's errors as written keep the
+file's own line numbers). `--dry-run` therefore previews promotion; it writes
+nothing and exits 2.
 
 **Systems** are read off the design, with no syntax of their own (see "Ready to
 export" in [`language.md`](../language.md)): every `X := { … }` expansion is a
@@ -256,11 +290,18 @@ any call (SGC402).
   another spec file (`"spec"`) is refused (exit 2, a dry run too), since exporting a
   second spec there would read as a re-export that removes the first one's systems.
   Give each spec its own folder (`--out build/pipeline`, `--out build/widget`).
-- `--replace` lets the export replace another spec's in DIR: for a spec file that
-  was renamed (the delta then reads against the old name's manifest, as a re-export).
+- `--renamed-from OLD.sigil` re-exports a renamed spec into its old folder. DIR's
+  manifest must name OLD.sigil, and OLD.sigil must be gone, both at the path given
+  and next to SPEC. Otherwise it is refused (exit 2): no export there, an export of
+  another file, SPEC's own export already there ("export without it"), or OLD still
+  exists ("another spec, not OLD renamed"). Without the flag, a DIR holding another
+  spec's export is refused, and the message suggests `--renamed-from <manifest's
+  spec>`. The delta reads against the old name's manifest, as a re-export, and
+  reports the top system's rename (`renamed: {from, to}`; the folder is `moved`).
+  `--replace` is removed.
 - `--name NAME` names the top system (and its folder) instead of the file's stem. No
   hash depends on the top system's name, so renaming the spec (re-exported with
-  `--replace`, as the folder holds the old name's export), or exporting it under
+  `--renamed-from`, as the folder holds the old name's export), or exporting it under
   another name, moves no hash; the top's key and folder follow it, and the delta
   reports the move as `renamed`. A name that matches a top-level service rooting a
   tree or owning an expansion (by folder name: `--name shop` and `[Shop]`) makes that
@@ -270,13 +311,15 @@ any call (SGC402).
   (a store's tree) is keyed `NAME (top)`, and that system keeps its name. A blank
   name is refused (exit 2).
   `--mermaid --spine` takes it too; plain `--mermaid` refuses it.
-- `--dry-run` prints the delta and writes nothing.
+- `--dry-run` prints the delta and writes nothing; on a sketch or craft document it
+  is the promotion preview (see **The gate** above).
 - `--json` prints the delta as JSON instead of the summary in words.
 - `--limit NAME=N` sets one simulator limit for the gate's check (repeatable,
   e.g. `frames=20000`) over the document's own `#%` limits, as `sigil check` takes
   it. A run cut at a limit is a warning in spec mode, so it blocks the export until
   the limit is raised (on the `#%` line, or with the flag) or the cut is
-  acknowledged on its entry's line.
+  acknowledged on its entry's line. `--limit budget=N` is accepted (an unrun budget
+  never blocks).
 - `--dialect NAME` loads a dialect, as `lint`, `check` and `view` do.
 
 Exit codes: 0 exported (or a dry run), 1 the folder could not be written, 2 not
@@ -412,7 +455,9 @@ A flow holds:
 
 A component holds `name`, `kind`, `glyph` (as written, a dialect kind in its own
 brackets), `home`, `also_in` (the other systems it is written in), `attrs`,
-`description` (its comment lines), `interface` (flows, as above), `requirements`
+`description` (its comment lines), `see` (the `# see: PATH[#anchor]` links of
+those comments, one per comment line that starts with `see:`, as written; omitted
+when none), `interface` (flows, as above), `requirements`
 (`{"modifiers": [[name, arg]…], "access": [[store, mode]…], "accepts": [text…]}`),
 `lifecycle` (`{"states", "initial", "terminal", "transitions": [{"from", "to", "on",
 "mods"}]}`), `shapes` (as a system's: the shaped data its flows carry, its own shape
@@ -491,8 +536,9 @@ picked and why (the skill's "Which view" has the details).
 
 Options:
 
-- `--once` prints the drawing and a lint summary, then exits (1 on a lint error; see
-  [exit codes](#exit-codes)).
+- `--once` prints the drawing, the view's legend (`--no-legend` drops it), the
+  summary (`N nodes, M edges, K units[, S shapes]`) and lint, then exits (1 on a
+  lint error; see [exit codes](#exit-codes)).
 - The view starts in the flow view; `--graph` starts in the graph view, `--tree`
   in the tree view, `--run` in the run view (`--sim`'s run, else the happy one; `--unroll N|all` sets how many instances
   of one node it shows before the rest fold, 3 by default).
@@ -582,9 +628,18 @@ Options:
 - `--focus SPEC` draws one slice of the design (see [Slices](#slices)), in any
   view and with `--sim`, `--checks` and `--run`; repeat it or join specs with
   commas for their union. A spec that names nothing exits 2 and lists the slices.
-- `--slices` prints no drawing: the slices `--focus` can name, one a row (kind,
-  name, `:line`, size, `= [X]` when a section is one unit, `in [Owner]` for a
-  nested one); `--json` the same as data. Any mode, exit 0.
+- `--slices` prints no drawing: the slices `--focus` can name, one a row,
+  `KIND NAME  :LINE-END  N nodes  P% prose[  = ALIAS][  in OWNER]`. `LINE-END` are
+  the lines to read to edit it, and `P% prose` its share of comment-only lines. A
+  section's size counts the distinct nodes homed in its lines at every level (a
+  node written at the top and inside a unit defined there counts once). A section
+  whose only part is one unit, at any depth, shows `= [Unit]`, and `--focus
+  SECTION` draws that unit (rooted in its parent unit when nested; the slice keeps
+  the section's label as its name). `in [Owner]` marks a nested unit. `--json`
+  rows are `{kind, name, line, end, size, comments, aliases, inside}`. Any mode,
+  exit 0.
+- `--no-legend` (with `--once`) leaves out the legend rows that `--once` prints
+  under every view's drawing (the graph's `arrows …` rows included).
 - `--checks` marks composition-check findings on the drawing, with a checks legend.
   Each finding's question follows the lint summary.
 - `--compact` draws the view's compact form: the tree without the blank row
@@ -612,8 +667,8 @@ Options:
   after their source's label instead (`[Planner] → {Plan} › <Paid>`); triggers,
   permissions and every lane into a component, store or actor stay. `off` draws no
   gutter: each row counts its lanes after its label (`→3 ◀2`), the chips still on
-  the right. `auto`, the default, bundles when the lanes take more than 10 gutter
-  columns or the drawing does not fit its width, else draws all. Live, `b` cycles
+  the right. `auto`, the default: all, else the first of bundle, folded plugs,
+  quiet, off that fits the width. Live, `b` cycles
   auto → bundle → quiet → off → all; the status bar says what is drawn (`wires
   auto→bundle`). A lane into a slice's boundary stub draws no vertical: its live
   row ends in a plug naming the stub (`→ [SagaRunner] ⋯`, `◀ [SagaRunner] ⋯`).
@@ -624,10 +679,16 @@ Options:
 - `--layout auto|wrap|pan` says how a drawing wider than the window is shown. `wrap`
   fits it to the width and lets it grow down; `pan` keeps its natural layout and
   pans across (arrows, mouse drag; with `--once`, the natural drawing, its lines
-  under it still wrapped); `auto`, the default, picks whichever overflows less:
-  wrap when the drawing is wider than the window in proportion to its height, pan
-  when it is already much taller than the window and only a little too wide. A
-  printout grows down freely, so `--once` wraps under `auto`. Live, `o` cycles
+  under it still wrapped); `auto`, the default, fits the pane: the natural drawing
+  when it fits, else the drawing rearranged to the width when that fits across and
+  grows at most half again as tall (or still fits the window), else pan (so the
+  run view's long timeline usually opens panned at its start). A printout grows
+  down freely, so `--once` wraps under `auto`. A drawing narrower than the window
+  is centred across it, top-aligned. Panned, it opens on the design's entry (the
+  first block of drawn rows), not at column 0, and a section's title rule panned
+  past its start is drawn from the window's left edge so its title stays
+  readable. A resize re-fits and re-centres the drawing unless you have panned
+  it; then your place is kept as a fraction of the drawing. Live, `o` cycles
   the three and `f` flips between wrap and pan; the status bar says what is shown
   (`wrap`, `pan`, `auto→wrap`), and a run plays without switching layout.
 - `--width N` fits a `--once` drawing to N columns (default: the terminal's width, or
@@ -639,11 +700,21 @@ Options:
 
 The graph and tree views also draw:
 
-- control blocks. The graph view draws titled frames (`↺ loop …`, `∥ parallel …`,
+- control blocks. The graph view draws titled frames (`╭╌ loop @while … ╌╮`, `∥ parallel …`,
   `◇ branch on …` with a decision node and arm chips, and `□ scope`). The tree view
   draws brackets in a left gutter.
 - `&`, `&?` and `/` joins, `--- section ---` dividers, `[[alias]]` nodes, and the
   `#!mode` in the status bar.
+- `↺` on a self-call only; `↶` ("to itself" in the legend, graph, flow and tree) on a
+  state's self-transition.
+
+A node sits under the `--- section ---` where it lives, in every view and slice:
+its definition (`:=` / `state`), else its first declaration (`~|Focus| @write(…)`,
+a tree root or `\-` entry), else its first mention. So entities declared in a tree
+section are drawn in that section, and a node declared before the first section is
+drawn before the sections. The tree view rules each section once; a state machine
+with more of its section after it is closed by a plain untitled rule; "sections
+without parts: A · B" lists the sections where nothing drawn lives.
 
 The flow view reads like the project page's background graphs. A node's first callee
 sits on its row and the rest below it; wires from one source share a trunk
@@ -713,16 +784,16 @@ cancelled. A call is drawn at its send tick: a vertical from the sender's lane, 
 transit along the receiver's lane in its arrow's stroke (`╰──▶` `╰╌╌▶` `╰━━▶`
 `├══▶`) into the callee's first cell. An attempt that fails on arrival ends `✖` with
 no bar, and retries repeat the segment; a race's loser ends `⊘`; a reply runs on the
-callee's lane to `↩`. `↺` is a self-call's pulse, `┤` where the depth limit stopped
+callee's lane to `↩`. `↺` is a self-call's pulse (and only that), `┤` where the depth limit stopped
 a recursion, `⇱` a host op, `•` an actor reached with no work of its own, `┆` the
 boundary between episodes (an episode that begins while another runs gets no
 boundary, only its start mark `ep2`, in its run colour, and a line under the drawing
 lists the episodes, `episodes  ep1 (Operator)@0   ep2 (Author)@25`, with `▸` on the
-running ones while it plays), `↺2` where a loop's next iteration starts ("loops 2×"
+running ones while it plays), `i2` where a loop's next iteration starts ("loops 2×"
 in the note of the lane running it), and with the checks overlay (`c`) a finding's
 number at the tick this run shows it, when the run is its witness. These marks (and
 `ep2` for an episode) sit on a row of their own above the ruler's scale, so they
-never hide its ticks; when `↺k` marks crowd, only every second, fifth, tenth …
+never hide its ticks; when `ik` marks crowd, only every second, fifth, tenth …
 one is labelled (findings and episodes are placed first). A
 spawned lane carries `◌` while its spawn hop flies;
 many instances fold into `{…×k more}` (`u` / `--unroll`). Each lane has a note in
@@ -767,15 +838,21 @@ Live keys:
 | `n` `e` `v` | notes · triggers · events (where they land / as nodes); in the run view `n` cycles run notes · the design's · none |
 | `u` | the run view: instances shown before folding, 3 → 8 → all |
 | `p` `m` `a` | payloads · modifiers · access |
-| `d` `s` `l` | depth · spacing · lint |
+| `d` `s` | depth · spacing |
+| `l` | lint panel (a one-line count `? keys · l lint: OK` / `2E 3W` by default; the first error shows under it) |
+| `?` | the full keys and the view's legend (hidden by default; in a short pane the last row says `… N more`) |
 | `b` | the graph's boxes: auto → compact → full; the tree's wires: auto → bundle → quiet → off → all (the status bar says what is drawn) |
-| `o` | layout: auto → wrap → pan (the status bar says what is shown) |
+| `o` | layout: auto → wrap → pan (the status bar says what is shown); `o` and `f` re-home unless you have panned |
 | `/` `{` `}` `F` | slices: `/` opens a picker (type to filter; a digit or enter picks, esc closes), `{` `}` the previous / next slice in document order, `F` the whole design again |
 | `f` | flip between wrap and pan (sets `o`'s layout) |
 | arrows, `h` `j` `k` `L` | pan; mouse drag pans, the wheel scrolls (shift+wheel across) |
-| `z` `g` | centre · home |
+| `z` `g` | centre across · home (the entry, top) |
 | `r` `q` | reload · quit |
 | ctrl+z | suspend (the shell's `fg` brings the view back, redrawn) |
+
+Under the drawing: the kind-legend rule and one hint row; `?` and `l` open more,
+within a third of the pane (the drawing keeps at least two thirds, rows−3 by
+default).
 
 The live view repaints only the cells that changed. It draws in the colours the
 terminal says it shows: 24-bit when `COLORTERM` (or `TERM`) says so, else the
@@ -799,7 +876,9 @@ view's `/` picker, the viewer tool's `focus`. SPEC is a comma list of terms:
 - `#A-B`: source lines A to B.
 
 A section's members are the nodes that live in it: where they are defined (`X :=
-{ … }`, `state X { … }`), else where they are first written; plus the tree entries,
+{ … }`, `state X { … }`), else where they are first declared (a bare declaration
+such as `~|Focus| @write(…)`, a tree root or `\-` entry), else where they are first
+written; plus the tree entries,
 access principals and stores written in it. The slice keeps every flow that
 touches a member and every flow written in it; the far end of a kept flow that is
 no member is a stub, drawn in its kind's muted colour, unfilled, its label `⋯`.
@@ -824,16 +903,16 @@ rules read the same units. For `site/examples/02-shop.sigil`:
 
 ```
 units
-  02-shop  top · 5 members · 3 internal flows
+  02-shop  top · 3 components · 2 stores · 3 internal flows
     members: [Edge] · [Shop] · |Catalog| · [Fulfilment] · |Ledger|
     calls: Shop
     nests: Fulfilment · Shop
-  Shop  expansion in 02-shop · 4 members · 4 internal flows
+  Shop  expansion in 02-shop · 3 components · 1 event · 4 internal flows
     members: <OrderPlaced> · [Cart] · [Checkout] · [Payments]
     calls: 02-shop · Fulfilment · Payments
     nests: Payments
   …
-  Fulfilment  expansion in 02-shop · 2 members · 2 internal flows
+  Fulfilment  expansion in 02-shop · 2 components · 2 internal flows
     members: [Picker] · [Packer]
 
 cycles (units whose flows depend on one another)
@@ -858,7 +937,7 @@ reach (what each part can drive / be driven by, largest first)
 pass-throughs (one caller, one callee, no actor)
   (none)
 
-units over 9 members
+units over 9 components
   (none)
 
 a name declared in two units (one name, one entity)
@@ -869,12 +948,15 @@ writers per store
   |Features| in Risk  0: no writer
   |Ledger| in 02-shop  0: no writer
 
-6 units: 0 cycles, 2 up, 1 edge part, 0 pass-throughs, 0 over 9 members, 0 names in two units, 0 stores with two or more writers
+6 units: 0 cycles, 2 up, 1 edge part, 0 pass-throughs, 0 over 9 components, 0 names in two units, 0 stores with two or more writers
 ```
 
-- **units**: each unit, its kind and where it sits, its members (the built parts
-  homed there: services, stores, events, data; actors are not built, so they are
-  kept apart, as `actors` in the JSON), its internal flows, the units its flows call
+- **units**: each unit, its kind and where it sits, its members by kind
+  (`5 components · 26 shapes · 5 events · 8 stores`: components always shown, the
+  contract kinds only when not zero), then the members (the built parts homed
+  there: services, stores, events, data; actors are not built, so they are kept
+  apart, as `actors` in the JSON, and each unit's `kinds` runs parallel to its
+  `members`), its internal flows, the units its flows call
   (`calls`) and the units nested in it (`nests`). A flow to or from an actor makes
   no dependency.
 - **cycles**: sibling units (neither encloses the other) whose flows depend on one
@@ -892,8 +974,10 @@ writers per store
   failed or hostile part reaches what its `out` counts.
 - **pass-throughs**: a part (no data, event, store or actor, and no unit's face)
   with exactly one caller and one callee, neither an actor: a layer that may isolate nothing.
-- **units over 9 members**: units too big to scan at a glance; each is one SGC177
-  `large-unit` finding.
+- **units over 9 components**: units too big to scan at a glance, counting
+  components only (actors, data shapes, events and stores are the unit's contract,
+  not its parts); each is one SGC177 `large-unit` finding, "`U` has N components
+  (over 9)". JSON `large` rows are `{"unit", "components"}`.
 - **a name declared in two units**: a part written in two units neither of which
   encloses the other, so it has no home; `sigil check --export` calls it SGC401
   `no-home`.
@@ -927,6 +1011,8 @@ The tool's input:
   level, a unit or glyph, several joined by commas; `""` shows the whole design.
   Like `scenario`, it is kept only while the file is the same. In a split it
   becomes `--focus`.
+- `asked` — `true` when the person asked to see the design this turn (see `mod`
+  below).
 
 A field you leave out keeps its last value. The reply says where the document is
 shown, then gives the summary line, lint, the run's step at that frame, its
@@ -944,8 +1030,11 @@ where it draws, `/sigil-pane layout [auto|wrap|pan]` how a drawing wider than
 the pane fits, and `/sigil-pane placement [split|tab]` whether a multiplexer opens
 it in a split or a tab (see [the viewer plugin contract](#the-viewer-plugin-contract)).
 `layout` is the plugin option of that name, a `/config` row as `display` is; in a
-split it is `sigil view`'s `--layout`. Panned, a drawing wider than the pane shows its
-`h` and `l` keys (`◀` `▶`), which move it half a pane across.
+split it is `sigil view`'s `--layout`. A drawing narrower than the pane is centred;
+panned, it opens on the design's entry (`home_x` in `sigil frames draw`'s JSON; 0
+when it fits) and stays where the person pans it until the next request. Panned, a
+drawing wider than the pane shows its `h` and `l` keys (`◀` `▶`), which move it
+half a pane across.
 
 The plugin option `display` picks where the viewer draws. `/sigil-pane display
 VALUE` writes it, as `/config sigil.display=VALUE` does; the module reloads with
@@ -967,9 +1056,18 @@ the new value and the next view draws there.
   legends. The pane draws the cells that `sigil frames
   draw` packs (with hex colours), not ANSI. A pane opened
   without being asked needs 144 columns. Below that, the reply says it's waiting
-  and names `/sigil-pane`, which opens it at any width.
-- `multiplex` opens a split to the right in herdr, tmux or zellij, running
-  `sigil frames follow CONTROL`. Herdr Core (`hc`) has no splits or tabs, so there it
+  and names `/sigil-pane`, which opens it at any width. The engine seats a pane
+  opened from a tool call by its own rule, and the mod never takes the keys on the
+  agent's open: with `asked: true` and the pane not seated, the reply is "The sigil
+  pane is waiting: Claude Code did not seat it (REASON). They can open it at any
+  width with /sigil-pane."
+- `multiplex` opens a split to the right in herdr, cmux, tmux or zellij, running
+  `sigil frames follow CONTROL`. In cmux that is `cmux new-split right --workspace
+  $CMUX_WORKSPACE_ID --surface $CMUX_SURFACE_ID --command 'exec python3 …/sigil
+  frames follow CONTROL'` (`--command` types the line into the new terminal's
+  shell; `exec` makes `q` close the terminal). There is no readiness wait, and the
+  new view's surface is read from the reply's result (or top level), never from a
+  `caller` part. Herdr Core (`hc`) has no splits or tabs, so there it
   starts one background terminal, `hc run --bg --no-notify --rm --name
   sigil-<terminal id> --cwd DIR -- python3 … frames follow CONTROL`, whose exit types
   no note into the agent and which ends with the agent's own terminal. Nothing shows
@@ -983,20 +1081,40 @@ the new value and the next view draws there.
   `tab` (`/sigil-pane placement tab`, or `/config sigil.placement=tab`) it opens in
   a tab of its own instead, labelled `sigil view`, without taking the focus where the
   multiplexer allows: a herdr tab in this session's workspace (`herdr tab create
-  --no-focus`, then the follow line run in its pane), a tmux window (`new-window
-  -d`) or a zellij tab (`action new-tab` with a layout of one pane running the follow
+  --no-focus`, then the follow line run in its pane), a cmux tab (`cmux new-surface
+  --workspace W --pane P --type terminal --focus false --command 'exec …'` in the
+  session's own pane, P the `caller` pane in `cmux identify --json`, never the
+  focused one; with no caller pane there is no tab, and the reply suggests
+  `/sigil-pane placement split`), a tmux window (`new-window -d`) or a zellij tab (`action new-tab` with a layout of one pane running the follow
   line, closed when it exits). `split`, the default, is the split to the right. An
   open view is reused only while the multiplexer and the placement are the same, so
-  after switching, the next view opens the new way. A run starts where the agent asked: the
+  after switching, the next view opens the new way. After a reload only Herdr Core
+  finds its view again (by name); herdr, cmux, tmux and zellij open a new one (the
+  Claude Code mod keeps its view in session state across a module reload, so there
+  only a new session opens a second view). A run starts where the agent asked: the
   file's flags carry `frame` and `play` as `sigil view`'s `--frame` and `--play` (a run
   with neither starts on its last frame, as in the pane), and the reply reads the
   run at that frame. From there the split's own keys drive it.
 - `auto`, the default, picks `multiplex` inside a multiplexer and `mod` otherwise.
   The multiplexer is the first of: Herdr Core (`HC_TERMINAL_ID` set and
   `HC_TERMINAL_SOCKET` naming a socket that is there; `HERDR_ENV` is unset inside it),
-  herdr (`HERDR_ENV`), tmux (`TMUX`), zellij (`ZELLIJ`). `detectMux` in
-  `plugin/claude/hooks/logic.ts` is that rule, and the skill's **Where am I?** table
-  gives the same order to an agent starting a view by hand.
+  herdr (`HERDR_ENV`), cmux (`CMUX_WORKSPACE_ID` and `CMUX_SURFACE_ID` with a live
+  `CMUX_SOCKET_PATH`, else `CMUX_SOCKET`, else `/tmp/cmux.sock`; when no file is at
+  that path at all, `cmux ping` exiting 0, asked once a session; it comes ahead of a
+  `TMUX` that cmux claude-teams fakes, unless `CMUX_CLAUDE_TEAMS_CMUX_BIN` is unset,
+  in which case that TMUX is a real nested tmux and wins), tmux (`TMUX`), zellij
+  (`ZELLIJ`). A socket variable that names anything other than a socket is stale
+  and falls through. `detectMux` in `plugin/claude/hooks/logic.ts` is that rule,
+  and the skill's **Where am I?** table gives the same order to an agent starting
+  a view by hand.
+
+  cmux here means manaflow-ai/cmux (the Ghostty-based macOS terminal). Its Rust
+  'cmux TUI' has a different CLI and is not detected. coder/cmux (now Xum) is not a
+  multiplexer. On a Linux host, cmux shows up only through `cmux ssh`, whose relay
+  runs cmux commands on the user's Mac. The agent's verbs for a cmux view: read it
+  with `cmux read-screen --surface S --lines 80`; focus it with `cmux focus-panel
+  --panel S` only if asked; close it with `cmux close-surface --surface S` (S is
+  the surface ref the open printed, if any).
 
 ## The pi viewer
 
@@ -1011,7 +1129,7 @@ Claude Code, with these differences:
   many rows were left out. A run's path and narration line (`›`) follow the
   drawing, as in the pane. A widget opened without being asked needs 144 columns.
   Below that, the reply says it's waiting and names `/sigil-pane`, which opens it at
-  any width.
+  any width; the tool's `asked: true` opens it at any width too.
 - The widget takes no keys, since it never has focus. `/sigil-pane` takes the tool's
   words (`FILE`, a view name, `depth N|all`, `sim SCENARIO`, `frame N|last`,
   `play`, `payloads`) plus `pause`, `back`, `next`, `-` and `+` (the run's speed,
@@ -1048,21 +1166,31 @@ finds the same command and the same words.
 - **`/sigil-pane layout`** and **`/sigil-pane layout VALUE`** do the same for the
   layout: `wrap` fits a drawing wider than the viewer to its width and lets it
   grow down, `pan` keeps the natural layout and pans across (the viewer's own keys
-  or words), `auto` picks whichever overflows less (the viewer's `pick_layout`, given
-  the viewer's columns and rows). The reply says what the drawing shown was laid
+  or words), `auto` fits the pane as the live view does (natural, else wrapped if it
+  fits across without growing much taller, else pan; the viewer's `pick_layout`,
+  given the viewer's columns and rows). The reply says what the drawing shown was laid
   out as under `auto`. `layout` is never read as a file name either. A split
   passes it to `sigil view` as `--layout`.
 - **`/sigil-pane placement`** and **`/sigil-pane placement VALUE`** do the same for
   where `multiplex` opens the view: `split` (the default) a split to the right of
-  the session, `tab` a tab of its own labelled `sigil view` (a herdr tab, a tmux
-  window, a zellij tab). It changes nothing for `mod`, nor in Herdr Core, where
+  the session, `tab` a tab of its own labelled `sigil view` (a herdr tab, a cmux
+  tab — `cmux new-surface --workspace W --pane P --type terminal --focus false
+  --command 'exec …'` in the session's own pane, P the `caller` pane in `cmux
+  identify --json`, never the focused one; no caller pane, no tab — a tmux window,
+  a zellij tab). It changes nothing for `mod`, nor in Herdr Core, where
   both are the one background terminal.
 - **The values**: `mod` draws inside the agent's own UI (a pane, a widget),
   `multiplex` opens a split to the right running `sigil view` live (through
   `sigil frames follow`; in Herdr Core a named background terminal), and `auto` picks
-  `multiplex` inside Herdr Core, herdr, tmux or zellij (`detectMux`'s order), and `mod`
+  `multiplex` inside Herdr Core, herdr, cmux, tmux or zellij (`detectMux`'s order), and `mod`
   otherwise. `resolveDisplay` in `plugin/claude/hooks/logic.ts` is the rule; a plugin
   in TypeScript imports it.
+- **`asked`**: the tool takes `asked` (boolean), true when the person asked to see
+  the design this turn. pi: the widget opens at any width (otherwise it waits below
+  144 columns). Claude Code: the engine seats a pane opened from a tool call by its
+  own rule; the mod never takes the keys on the agent's open. With `asked` and the
+  pane not seated, the reply is "The sigil pane is waiting: Claude Code did not
+  seat it (REASON). They can open it at any width with /sigil-pane."
 - **The split's control file** is private. It names the `sigil view` command line
   the split runs, and a `--dialect` there is Python code, so a host writes it as
   `control.json`, mode 0600, in a directory of its own that only this user can
@@ -1115,7 +1243,7 @@ finds the same command and the same words.
 
 OpenCode gets the skill and commands but no viewer plugin. To show a design live
 there, start the view as the skill's **Where am I?** table says (Herdr Core, herdr,
-tmux, zellij, or a second terminal); the agent reads `sigil view FILE --once`. Checked on 2026-10-07:
+cmux, tmux, zellij, or a second terminal); the agent reads `sigil view FILE --once`. Checked on 2026-10-07:
 
 - OpenCode's published plugin docs (opencode.ai/docs/plugins) cover server
   plugins only: hooks, events and custom tools. Nothing there draws in the TUI.
@@ -1155,10 +1283,15 @@ by an agent starting a live view itself (the skill's **Where am I?**).
   [--payloads] [--focus SPEC] [--boxes auto|compact|full] [--wires auto|bundle|quiet|off|all]
   [--theme NAME] [--dialect D] [--limit NAME=N]` prints the drawing as one JSON
   object of packed rows (text and a style id per run, a style table with hex
-  colours), with the legend, summary, lint, scenarios and `slices` (the names
+  colours), with the legend, summary, lint, scenarios, `home_x` (the column to
+  start panning at: the design's entry; 0 when it fits) and `slices` (the names
   `--focus` can give; with `--focus`, `slice`: its name, spec, nodes of how many,
   edges and stubs, and the drawing is the slice's), and for a run its frames
-  a window at a time. Widths are grapheme clusters (cure's rule): a wide cluster
+  a window at a time. `legend` is the view's legend for a pane: a graph carries no
+  `arrows …` rows, only its compact-boxes row when the boxes are compact; the
+  tree's key, the flow view's wires and the run view's markers are as in `--once`.
+  `--layout auto` picks as the live view does for a `--width` × `--height` pane.
+  Widths are grapheme clusters (cure's rule): a wide cluster
   is its first code point and then a `\u0000` cell, which draws nothing, and a
   cluster longer than one code point (a letter and its marks, an emoji ZWJ
   sequence, a flag) is its first code point in the row, whole in a side table.

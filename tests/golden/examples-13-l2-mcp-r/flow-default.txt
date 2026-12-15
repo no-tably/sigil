@@ -15,16 +15,3 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄
 examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 units
 warn:1:SGL002: first content line is not a mode declaration (#!spec / #!sketch / #!craft). Got: '---
   L2: [MCP.r] ---'
-warn:3:SGL197: prose-definition: `[Surface] := agent-facing semantic API` names [Surface] but draws
-  nothing: its right-hand side is plain words. Describe it in a comment above its first line (`#
-  [Surface]: …`); a task plan is no design (keep it in the campaign's markdown).
-warn:4:SGL197: prose-definition: `[Hydrator] := lifecycle filter, staged drill` names [Hydrator] but
-  draws nothing: its right-hand side is plain words. Describe it in a comment above its first line
-  (`# [Hydrator]: …`); a task plan is no design (keep it in the campaign's markdown).
-warn:10:SGL197: prose-definition: `[Surface] := agent-facing semantic API` names [Surface] but draws
-  nothing: its right-hand side is plain words. Describe it in a comment above its first line (`#
-  [Surface]: …`); a task plan is no design (keep it in the campaign's markdown).
-warn:11:SGL197: prose-definition: `[Validator] := immutability + supersession integrity gate` names
-  [Validator] but draws nothing: its right-hand side is plain words. Describe it in a comment above
-  its first line (`# [Validator]: …`); a task plan is no design (keep it in the campaign's
-  markdown).

@@ -1,17 +1,15 @@
 ── agent-memory ────────────────────────────────────────────────────────────────────────────────────
 
 ╭─┬─▶ |PROV| ─┬─▶ [MCP.r] ─a▶ {Payload} ───▶ [Agent] ╌╌╌┬╌▶ <Activity> ──────▶ [MCP.w] ────╮
-│ │   #3      ╎   #4                         #1         ├b▶ <Unroll>                       │
-│ │           ╎   a┆#5                       b┆#6       ├c▶ <Verify>                       │
+│ │   #2      ╎   #3                         #5         ├b▶ <Unroll>                       │
+│ │           ╎   a┆#4                       b┆#6       ├c▶ <Verify>                       │
 │ │           ╎                              c┆#7       ├d▶ <Dispute> ╍╍╍┬╍┬╍▶ {Entity} ▾  │
-│ │           ╎                              d┆#8       ╎                ╏ ╏   #2          │
+│ │           ╎                              d┆#8       ╎                ╏ ╏   #1          │
 │ │           ╎                              e┆#9       ├e▶ <Supersede> ╍╯ ╏               │
 │ │           ╎                              f┆#10      ╰f▶ <Retract> ╍╍╍╍╍╯               │
 │ │           ╰╌▶ <ΔHash> ──▶ [Renderer] ━━▶ {Summary} ─╮                                  │
 │ ╰─────────────────────────────────────────────────────╯                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
-
-{Fact}   {Concept}
 
 ── {Entity} state machine ──────────────────────────────────────────────────────────────────────────
 
@@ -28,12 +26,12 @@
 
 ── notes ───────────────────────────────────────────────────────────────────────────────────────────
 
-#1 aliases · mutation surface (agent-visible events)
-#2 entity lifecycle
-#3 core read/write loop · summary materialization (out-of-loop) · global
+#1 entity lifecycle
+#2 core read/write loop · summary materialization (out-of-loop) · global
    invariants
-#4 hydration policy (on [MCP.r])
-#5 staged delivery
+#3 hydration policy (on [MCP.r])
+#4 staged delivery
+#5 mutation surface (agent-visible events)
 #6 walk wasDerivedFrom backward
 #7 unroll + re-check antecedents
 #8 reversible flag
@@ -46,4 +44,4 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄
        &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
        ▾ ▸ expansion below / not
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
+examples-12-agent-memory.sigil: 15 nodes, 16 edges, 1 unit · #!spec

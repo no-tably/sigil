@@ -4,6 +4,7 @@ flowchart TD
     Inventory_service["Inventory"]
     Payment_service["Payment"]
     Fraud_service["Fraud"]
+    CheckoutFailed_event>"CheckoutFailed"]
     OrderPlaced_event>"OrderPlaced"]
     Shipping_service["Shipping"]
     Email_service["Email"]
@@ -12,15 +13,16 @@ flowchart TD
     API_service --> Inventory_service
     API_service --> Payment_service
     API_service --> Fraud_service
-    API_service -- "!" --> Inventory_service
-    API_service -- "!" --> User_actor
+    API_service -- "!" --> CheckoutFailed_event
+    CheckoutFailed_event --> Inventory_service
+    CheckoutFailed_event --> User_actor
     API_service -.-> OrderPlaced_event
     OrderPlaced_event --> Shipping_service
     OrderPlaced_event --> Email_service
     OrderPlaced_event --> Ledger_store
     API_service --> User_actor
     class API_service,Inventory_service,Payment_service,Fraud_service,Shipping_service,Email_service service
-    class OrderPlaced_event event
+    class CheckoutFailed_event,OrderPlaced_event event
     class User_actor actor
     class Ledger_store store
 

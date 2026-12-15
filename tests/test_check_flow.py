@@ -65,14 +65,15 @@ def rule_of(text: str) -> str:
     return re.search(r"^# (SGC\d{3}) ", text, re.M).group(1)
 
 
-def block_at(path: Path, line: int) -> str:
-    """The fenced code block of a markdown file that holds `line` (1-based)."""
+def example_block(path: Path, example: str) -> str:
+    """The first fenced code block under a markdown file's `## Example X:` heading
+    (`example` is X), cited by name, as calibration.md cites them: the lines move
+    whenever the file grows."""
     lines = path.read_text(encoding="utf-8").splitlines()
-    opens = [i for i, ln in enumerate(lines) if ln.startswith("```")]
-    for a, b in zip(opens[::2], opens[1::2]):
-        if a < line - 1 < b:
-            return "\n".join(lines[a + 1:b]) + "\n"
-    raise AssertionError(f"{path.name}:{line} is in no code block")
+    head = lines.index(next(ln for ln in lines if ln.startswith(f"## Example {example}:")))
+    a = next(i for i in range(head + 1, len(lines)) if lines[i].startswith("```"))
+    b = next(i for i in range(a + 1, len(lines)) if lines[i].startswith("```"))
+    return "\n".join(lines[a + 1:b]) + "\n"
 
 
 def probe(name: str, rid: str, line: int, scopes=()):
@@ -254,7 +255,7 @@ class Tiers(unittest.TestCase):
         message carries an empty code span."""
         texts = {p.name: p.read_text(encoding="utf-8")
                  for p in sorted(_FIXTURES.glob("*.sigil"))}
-        texts["examples.md:968"] = block_at(ROOT / "examples.md", 968)
+        texts["examples.md Example Q"] = example_block(ROOT / "examples.md", "Q")
         for name, text in texts.items():
             for mode in ("sketch", "spec", "craft"):
                 with self.subTest(source=name, mode=mode):
@@ -333,9 +334,9 @@ def on(report, rid: str) -> list:
 
 class Corpus(unittest.TestCase):
     def test_examples_md_external_reaches_are_bounded(self):
-        """examples.md:545-546 now state `@timeout` and `@fallback` (the catalog's
+        """examples.md Example K states `@timeout` and `@fallback` (the catalog's
         former corpus hits for SGC101 and SGC201)."""
-        block = block_at(ROOT / "examples.md", 547)
+        block = example_block(ROOT / "examples.md", "K")
         rep = ck.check(block, mode="spec", registry=registry())
         self.assertIn("op db.insert(${out.score})  @timeout(2s)", block)
         self.assertEqual(on(rep, "SGC101"), [])
@@ -373,11 +374,11 @@ class Corpus(unittest.TestCase):
         self.assertEqual(on(rep, "SGC111"), [8])
 
     def test_language_examples_give_no_binding_finding(self):
-        """Examples 3 and 4 (the catalog §12 calibration rows this module owns)."""
-        for line, expected in ((102, {"SGC111", "SGC121", "SGC122", "SGC163", "SGC165"}),
-                               (163, {"SGC161", "SGC165"})):
-            with self.subTest(example_at=line):
-                rep = ck.check(block_at(ROOT / "examples.md", line), mode="spec",
+        """Examples B and D (the catalog §12 calibration rows this module owns)."""
+        for name, expected in (("B", {"SGC111", "SGC121", "SGC163", "SGC165"}),
+                               ("D", {"SGC161", "SGC165"})):
+            with self.subTest(example=name):
+                rep = ck.check(example_block(ROOT / "examples.md", name), mode="spec",
                                registry=registry())
                 self.assertEqual([f for f in rep.findings if f.severity == "error"], [])
                 self.assertEqual({f.rule.id for f in rep.findings} & set(FLOW_IDS),

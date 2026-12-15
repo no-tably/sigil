@@ -11,8 +11,6 @@
                  ╰╌▶ <Retract> ╍╍╍╍╍╯
 ②━━━▶ {Summary} ──────────────────────────────────────▶④↑
 
-{Fact}   {Concept}
-
 ── {Entity} state machine ──────────────────────────────────
 
   ● ─────────a┬─▶ live ────────┬─▶┐disputed ────╮
@@ -36,5 +34,5 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error
        ↻ recursion  ⇱ host op  ↶ to itself
        ▾ ▸ expansion below / not
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit
+examples-12-agent-memory.sigil: 15 nodes, 16 edges, 1 unit
   · #!spec
