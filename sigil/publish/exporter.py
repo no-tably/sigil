@@ -174,14 +174,17 @@ def ready(text: str, dialect, lint, check, limits=None) -> Gate:
 
     A document that is no spec never exports, but its gate is the promotion
     preview: the mode line first, then what would block it as a spec (preview;
-    its Gate keeps no reading)."""
+    its Gate keeps no reading). Without a mode line, the mode line says the
+    lines below count the `#!spec` added as line 1 when they are the promoted
+    reading's (not when lint's errors as written stopped the preview)."""
     lines = split_lines(text)
     mode = check.read_mode(lines)
     if mode != "spec":
-        moved = "" if mode_word(lines) else (" (it has no mode line: the lines below "
-                                             "count `#!spec` as line 1)")
+        promoted, found = preview(text, dialect, lint, check, limits)
+        moved = ("" if mode_word(lines) or not promoted else
+                 " (it has no mode line: the lines below count `#!spec` as line 1)")
         return Gate((f"mode: the document is `#!{mode}`; only a `#!spec` document "
-                     f"exports{moved}",) + preview(text, dialect, lint, check, limits))
+                     f"exports{moved}",) + found)
     linted = lint.lint_reading(text, dialect=dialect)
     errors = lint_errors(linted)
     if errors:
@@ -204,15 +207,17 @@ def check_blocking(text: str, dialect, check, limits, linted) -> tuple:
 
 def preview(text: str, dialect, lint, check, limits=None) -> tuple:
     """What would block a sketch or craft document from exporting once its mode
-    line says `#!spec` (as_spec): lint's errors as written (a document lint
-    refuses now is not checked further), else lint's errors as a spec (holes
-    among them), then check's blocking lines on that reading. Nothing is written."""
+    line says `#!spec` (as_spec), and which reading its lines number: (False,
+    lint's errors as written) when lint refuses the document now (it is not
+    checked further), else (True, lint's errors as a spec — holes among them —
+    then check's blocking lines), numbered against as_spec(text). Nothing is
+    written."""
     errors = lint_errors(lint.lint_reading(text, dialect=dialect))
     if errors:
-        return errors
+        return False, errors
     promoted = as_spec(text)
     linted = lint.lint_reading(promoted, dialect=dialect)
-    return lint_errors(linted) + check_blocking(promoted, dialect, check, limits, linted)
+    return True, lint_errors(linted) + check_blocking(promoted, dialect, check, limits, linted)
 
 
 def as_spec(text: str) -> str:

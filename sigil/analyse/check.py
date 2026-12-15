@@ -26,7 +26,7 @@ Options:
                  document's `#% budget=N`; the flag wins, as --limit budget=N
                  would); the overlap runs also stop once their frames reach
                  rules.trace.work_cap (WORK_PER_RUN frames per run of the
-                 budget, at least BUDGET's). What it leaves unrun is an
+                 budget, at least the default budget's). What it leaves unrun is an
                  SGC090 hint: it never blocks a spec or the export gate
     --overlaps off|listed|all|N  overlap runs (a later entry started while an
                  earlier one's episode runs) to make: none; the listed starts

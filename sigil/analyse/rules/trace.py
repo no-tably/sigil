@@ -11,7 +11,7 @@ the default choices), then the overlap runs — the listed overlap
 starts (sim.overlaps), then those with each deviated run's choices, then each
 later entry started at every tick of each earlier entry's busy window
 (sim.overlap_runs), round-robin over the windows — at most
-`doc.budget` runs in all (default BUDGET), the overlap runs also stopping
+`doc.budget` runs in all (the `budget` limit), the overlap runs also stopping
 once their frames reach the work cap (work_cap), each under
 `doc.limits`) and reports a candidate as a trace Hit: its witness is the
 scenario that shows it (`B@t`, or `dev+B@t`, for an overlap run; `Owner=State`
@@ -80,17 +80,12 @@ from typing import Callable, NamedTuple, Optional
 
 from sigil.core import graph as core_graph
 from sigil.analyse.rules import state as state_rules   # the shared static facts
-from sigil.model.sim.program import Limits
 
 # The modifiers that bound a wait on a join (catalog §3 SGC206 "Declare").
 BOUNDING_MODS = ("timeout", "fallback")
 
-# Runs one exploration may make, the happy run aside (sim.combinations' budget):
-# the `budget` limit's default (a document sets its own with `#% budget=N`).
-BUDGET = Limits().budget
-
 # Frames of overlap runs one exploration may simulate, per run of the budget (at
-# least BUDGET's): the sweep is bounded by work as well as by runs, since a large
+# least the default budget's, sim.Limits().budget): the sweep is bounded by work as well as by runs, since a large
 # design's runs are long (its frames limit grows with it, sim.sized) and the sweep
 # would make every one of them. 400 × 256 keeps every overlap run of a small
 # document (the corpus's most, tests/fixtures/coverage.sigil, is about 70k frames)
@@ -100,9 +95,11 @@ WORK_PER_RUN = 400
 
 def work_cap(budget: int) -> int:
     """The frames the overlap runs of an exploration with `budget` may make in
-    all: WORK_PER_RUN per run of the budget, a budget below BUDGET counting as
-    BUDGET (a larger --budget raises it, a smaller one never lowers it)."""
-    return WORK_PER_RUN * max(budget, BUDGET)
+    all: WORK_PER_RUN per run of the budget, a budget below the default
+    (sim.Limits().budget) counting as the default (a larger --budget raises it,
+    a smaller one never lowers it)."""
+    from sigil.model.sim.program import Limits     # the simulator, on first use
+    return WORK_PER_RUN * max(budget, Limits().budget)
 
 # The simulator fixes (catalog §6 "Prerequisite tool fixes"; the keys are its ids) whose
 # regression probes pass, and the fixes each rule's trace evidence relies on. A rule's
@@ -174,7 +171,8 @@ def explore(sim, sc, k: int, budget: int, limits, overlaps="all",
     state, `Owner=State`, on the default choices), then the overlap runs
     (overlap_scenarios) `overlaps` asks for — "off" none, "listed" the listed
     starts alone and with each deviation, "all" those then the sweep, a number N
-    "all" but at most N runs — at most `budget` runs in all (the happy run
+    the first N of "all" (those past N are not asked for, so not counted as
+    unrun) — at most `budget` runs in all (the happy run
     aside), the overlap runs stopping too once their frames reach
     work_cap(budget), each under `limits` (a sim.Limits). The state starts are
     listed runs, one per machine state with a way out, so like the deviations
@@ -198,8 +196,9 @@ def explore(sim, sc, k: int, budget: int, limits, overlaps="all",
     room -= len(machines) - st.left
     starts = ([] if overlaps == "off" else
               overlap_scenarios(sim, sc, runs[1:], limits, sweep=overlaps != "listed"))
-    ran = run_new(simulate, starts, room if isinstance(overlaps, str) else min(room, overlaps),
-                  seen, work_cap(budget), keep=keep)
+    if not isinstance(overlaps, str):
+        starts = starts[:overlaps]     # --overlaps N runs these; the rest are not unrun
+    ran = run_new(simulate, starts, room, seen, work_cap(budget), keep=keep)
     return Explored(runs + st.runs + ran.runs, ex.left_out, k, budget, sim.sized(limits, sc),
                     ran.left, ran.work, ran.work_cut, st.left,
                     tuple(s.name for s in machines[:len(machines) - st.left]))
@@ -1258,12 +1257,14 @@ def covering_budget(ex: Explored) -> Optional[int]:
 
 def budget_fix(ex: Explored) -> str:
     """The fix for what the budget (or the overlap work cap) left unrun: nothing
-    is needed to export, then the budget that covers it (covering_budget), or why
-    none is known and what runs fewer."""
+    is needed to export, then the budget that covers it (covering_budget) — the
+    flag, and the `#%` line too while it is within the document's ceiling
+    (sim.DOC_MAX) — or why none is known and what runs fewer."""
     n = covering_budget(ex)
     if n is not None:
-        return (f"nothing needed to export; to run it all, run with --budget {n} "
-                f"or set `#% budget={n}`")
+        from sigil.model.sim.program import DOC_MAX     # the simulator, on first use
+        line = f" or set `#% budget={n}`" if n <= DOC_MAX["budget"] else ""
+        return f"nothing needed to export; to run it all, run with --budget {n}{line}"
     if ex.work_cut:
         why = (f"the overlap runs stopped at the work cap ({WORK_PER_RUN} frames a run "
                "of the budget)")

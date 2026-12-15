@@ -42,6 +42,10 @@ def budget_hits(report) -> list:
             if f.rule.id == "SGC090" and "exploration budget" in f.hit.statement]
 
 
+def plural(n: int) -> str:
+    return f"{n} overlap run{'s' if n != 1 else ''}"
+
+
 def run_cli(argv: list) -> tuple:
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -121,6 +125,45 @@ class TheCoveringBudget(unittest.TestCase):
         self.assertIsNone(ct.covering_budget(ct.Explored((), 0, 1, 10, sim.Limits(), 5,
                                                          work_cut=True)))
 
+    def test_overlaps_n_counts_only_what_the_budget_left_of_the_n(self):
+        top = 3
+        for budget in (1, 2, sim.Limits().budget, 100_000):
+            with self.subTest(budget=budget):
+                hits = budget_hits(ck.check(OVERLAP, overlaps=top, budget=budget,
+                                            registry=REGISTRY))
+                if budget >= top:
+                    self.assertEqual(hits, [])
+                    continue
+                (f,) = hits
+                self.assertIn(f"left {plural(top - budget)} (", f.hit.statement)
+                self.assertTrue(f.hit.fix.endswith(f"--budget {top} or set `#% budget={top}`"),
+                                f.hit.fix)
+        # the named budget clears it, on the command line too
+        self.assertEqual(budget_hits(ck.check(OVERLAP, overlaps=top, budget=top,
+                                              registry=REGISTRY)), [])
+        code, out, _err = run_cli(["check", str(FIXTURES / "trace-204-overlap.sigil"),
+                                   "--overlaps", str(top), "--budget", "100000"])
+        self.assertNotIn("exploration budget", out)
+
+    def test_above_the_documents_ceiling_only_the_flag_is_named(self):
+        top = sim.DOC_MAX["budget"]
+        over = ct.Explored((), 0, 1, top, sim.Limits(), 13)
+        self.assertEqual(ct.covering_budget(over), top + 13)
+        self.assertEqual(ct.budget_fix(over), "nothing needed to export; to run it all, "
+                                              f"run with --budget {top + 13}")
+        within = ct.Explored((), 0, 1, top - 13, sim.Limits(), 13)
+        self.assertEqual(ct.budget_fix(within), "nothing needed to export; to run it all, "
+                                                f"run with --budget {top} or set "
+                                                f"`#% budget={top}`")
+
+    def test_the_rule_module_loads_no_simulator(self):
+        import subprocess
+        code = ("import sys; import sigil.analyse.rules.trace; "
+                "print('sigil.model.sim' in sys.modules)")
+        got = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True,
+                             text=True, check=True)
+        self.assertEqual(got.stdout.strip(), "False")
+
     def test_the_spec_line_leads_with_nothing_needed(self):
         (f,) = budget_hits(ck.check(OVERLAP, budget=2, registry=REGISTRY))
         self.assertIn(" — nothing needed to export; ", f.message)
@@ -150,7 +193,7 @@ class TheBudgetIsALimit(unittest.TestCase):
             self.assertEqual((rep.limits["budget"], rep.limit_sources["budget"]), (3, "flag"))
         given = ck.check(text, budget=3, limits=sim.Limits(depth=5), registry=REGISTRY)
         self.assertEqual((given.limits["budget"], given.limits["depth"]), (3, 5))
-        self.assertEqual(ck.check(OVERLAP, registry=REGISTRY).limits["budget"], ct.BUDGET)
+        self.assertEqual(ck.check(OVERLAP, registry=REGISTRY).limits["budget"], sim.Limits().budget)
 
     def test_check_json_on_the_command_line(self):
         with tempfile.TemporaryDirectory() as tmp:

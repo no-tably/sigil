@@ -642,7 +642,7 @@ class Exploration(unittest.TestCase):
         self.assertEqual([s.name for s in got], listed)
         ex = ct.explore(sim, d.sc, 1, 500, d.limits, overlaps=1)
         self.assertEqual(sum(1 for r in ex.runs if r.scenario.starts), 1)
-        self.assertGreater(ex.overlaps_left_out, 0)
+        self.assertEqual(ex.overlaps_left_out, 0)     # past N is not asked for, not unrun
         off = ct.explore(sim, d.sc, 1, 500, d.limits, overlaps="off")
         self.assertEqual((sum(1 for r in off.runs if r.scenario.starts),
                           off.overlaps_left_out), (0, 0))
@@ -748,29 +748,30 @@ class Exploration(unittest.TestCase):
         self.assertEqual(ct.frames_of(ct.Run(scen[0], {}, "ok")), 0)
 
     def test_the_work_cap_grows_with_a_larger_budget_only(self):
-        floor = ct.WORK_PER_RUN * ct.BUDGET
-        self.assertEqual([ct.work_cap(b) for b in (1, ct.BUDGET, 2 * ct.BUDGET)],
+        default = sim.Limits().budget
+        floor = ct.WORK_PER_RUN * default
+        self.assertEqual([ct.work_cap(b) for b in (1, default, 2 * default)],
                          [floor, floor, 2 * floor])
 
     def test_the_overlap_sweep_is_bounded_by_its_frames(self):
         from unittest import mock
         text = fixture("trace-204-overlap.sigil")
         d = make_doc(text)
-        whole = ct.explore(sim, d.sc, 1, ct.BUDGET, d.limits)
+        whole = ct.explore(sim, d.sc, 1, sim.Limits().budget, d.limits)
         self.assertEqual((whole.overlaps_left_out, whole.work_cut), (0, False))
         self.assertGreater(whole.work, 0)
         self.assertEqual(cause_of(ck.check(text, registry=REGISTRY), "exploration budget"), [])
-        with mock.patch.object(ct, "WORK_PER_RUN", 1):           # a cap of BUDGET frames
-            cut = ct.explore(sim, d.sc, 1, ct.BUDGET, d.limits)
+        with mock.patch.object(ct, "WORK_PER_RUN", 1):           # a cap of the default budget's frames
+            cut = ct.explore(sim, d.sc, 1, sim.Limits().budget, d.limits)
             (f,) = cause_of(ck.check(text, registry=REGISTRY), "exploration budget")
         self.assertTrue(cut.work_cut)
         self.assertGreater(cut.overlaps_left_out, 0)
-        self.assertGreaterEqual(cut.work, ct.BUDGET)
+        self.assertGreaterEqual(cut.work, sim.Limits().budget)
         self.assertLess(sum(1 for r in cut.runs if r.scenario.starts),
                         sum(1 for r in whole.runs if r.scenario.starts))
         self.assertIn(f"left {cut.overlaps_left_out} overlap runs (an entry started while an "
                       f"earlier one runs; their frames reached the work cap: {cut.work} of "
-                      f"{ct.BUDGET}) unrun", f.hit.statement)
+                      f"{sim.Limits().budget}) unrun", f.hit.statement)
         self.assertIn("no budget is known to run it all (the overlap runs stopped at "
                       "the work cap (1 frames a run", f.hit.fix)
         self.assertIn("--overlaps listed", f.hit.fix)

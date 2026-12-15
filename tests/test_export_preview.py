@@ -86,7 +86,7 @@ class PromotionPreview(Tmp):
                 promoted = SKETCH.replace("#!sketch", "#!spec")
                 got = exporter.gate(text, None, lint, check)
                 self.assertIn(f"`#!{mode}`", got[0])
-                self.assertEqual(got[1:], exporter.preview(text, None, lint, check))
+                self.assertEqual(exporter.preview(text, None, lint, check), (True, got[1:]))
                 # what the spec's own gate says, holes first (its lint stops the check)
                 self.assertEqual(got[1], exporter.gate(promoted, None, lint, check)[0])
 
@@ -107,6 +107,14 @@ class PromotionPreview(Tmp):
         got = exporter.gate(bare, None, lint, check)
         self.assertIn("it has no mode line: the lines below count `#!spec` as line 1", got[0])
         self.assertIn((5, "SGL010"), codes(got[1:]))
+
+    def test_without_a_mode_line_lint_errors_as_written_keep_their_own_lines(self):
+        bare = "(User) -> [Shop] : buy({Order})\n[Shop] := {\n  [Loose] -> [Cart] : {Order}\n"
+        got = exporter.gate(bare, None, lint, check)
+        self.assertEqual(got[0], "mode: the document is `#!sketch`; only a `#!spec` "
+                                 "document exports")
+        self.assertEqual(codes(got[1:]), [(2, "SGL160")])     # the file's own line 2
+        self.assertEqual(exporter.preview(bare, None, lint, check), (False, got[1:]))
 
     def test_as_spec_keeps_every_other_line(self):
         text = "# header\n\n#!craft\n[A] -> [B]\r\n[B] -> [C]"

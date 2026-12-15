@@ -139,7 +139,7 @@ class CheckRuns(unittest.TestCase):
     """check's own scenario set: the exploration under the document's limits."""
 
     def explored(self, limits) -> list:
-        ex = ct.explore(sim, canon(), 1, ct.BUDGET, limits, overlaps="listed")
+        ex = ct.explore(sim, canon(), 1, sim.Limits().budget, limits, overlaps="listed")
         return names(r.scenario for r in ex.runs)
 
     def test_limits_that_let_the_run_end_add_the_overlap_runs(self):
