@@ -27,7 +27,7 @@ plugin settings, so `/sigil-pane display VALUE`, `/sigil-pane layout VALUE` and
 `SIGIL_DISPLAY`, which wins over the file (`--sigil-layout`, `SIGIL_LAYOUT` for
 the layout; `--sigil-placement`, `SIGIL_PLACEMENT` for the placement); with none
 set it's `auto` (`split` for the placement: `tab` opens `sigil view` in a tab of
-its own — a herdr tab, a tmux window, a zellij tab; in Herdr Core both are one
+its own — a herdr tab, a cmux tab, a tmux window, a zellij tab; in Herdr Core both are one
 background `hc` terminal, opened with `hc attach NAME`).
 
 ## Develop

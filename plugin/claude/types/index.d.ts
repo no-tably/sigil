@@ -28,6 +28,7 @@ export type Drawing = {
   width: number | null
   layout?: 'wrap' | 'pan' // what `sigil frames` drew: fitted to the width, or the natural layout
   height?: number // the pane rows auto picked the layout by (0: not auto)
+  home_x?: number // where a panned drawing opens: the first column of the design's entry, centred across
   styles: Style[]
   frames: PackedRow[][]
   legend: PackedRow[]
@@ -58,7 +59,7 @@ export type Playback = { at: number; isPlaying: boolean }
  * drives, by the control file it writes. */
 export type Split = { mux: Mux; control: string; pane?: string; placement?: 'split' | 'tab' }
 
-export type Mux = 'hc' | 'herdr' | 'tmux' | 'zellij'
+export type Mux = 'hc' | 'herdr' | 'cmux' | 'tmux' | 'zellij'
 
 declare module 'claude-code' {
   interface PluginState {
@@ -68,7 +69,7 @@ declare module 'claude-code' {
       error: string | null
       playback: Playback
       split: Split | null
-      panX: number // the first column a panned drawing shows
+      panX: number | null // the first column a panned drawing shows, as the person panned it; null: its home (home_x)
       /** The played run's speed: an index into logic.ts's SPEEDS. */
       speed: number
     }

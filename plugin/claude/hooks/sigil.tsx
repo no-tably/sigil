@@ -10,9 +10,9 @@ import type { EngineInterface, Register, UiOpenResult } from 'claude-code'
 
 import type { Drawing, Mux, Playback, Split, ViewRequest } from '../types'
 import {
-  COMMAND, DEFAULT_WIDTH, PANE, VIEWS, RASTER_COLUMNS, START_SPEED, SUPERSEDED, TOOL, UNASKED_COLUMNS,
-  aheadFrom, askedFrame, controlPath, cropRows, detectMux, drawnRuns, heldBy, holdsWide, displayReport, drawArgv, drawnFrame, followArgv, frameIndex, frameMs,
-  hcBusyText, hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcWhere, noMuxText,
+  CMUX_IDENTIFY, CMUX_NO_PANE, CMUX_PING, COMMAND, DEFAULT_WIDTH, PANE, VIEWS, RASTER_COLUMNS, START_SPEED, SUPERSEDED, TOOL, UNASKED_COLUMNS,
+  aheadFrom, askedFrame, cmuxCallerPane, cmuxOpenedSurface, cmuxSocketPath, controlPath, cropRows, detectMux, drawnRuns, heldBy, holdsWide, displayReport, drawArgv, drawnFrame, followArgv, frameIndex, frameMs,
+  hcBusyText, hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcWhere, leadCells, panAt, noMuxText,
   herdrPaneGetArgv, herdrPaneOf, herdrReadyArgv, herdrWorkspaceOf,
   isDisplayChoice, lastFrame, layoutOf, layoutReport, nextDepth, nextSpeed, nextView, panTo, parseCommandArgs,
   parseDisplayArgs, parseDrawing, parseLayoutArgs, parsePlacementArgs, parseRequest, placementOf, placementReport,
@@ -21,14 +21,14 @@ import {
   resolveDisplay, rowsWidth, runLines, shellQuote, sideTables, slices, slot, splitArgv, splitStart, statusLine, tabArgv, viewArgv,
   windowFor, windowStart, zellijLayout, zellijLayoutPath,
 } from './logic'
-import type { Ahead, Asked, Clusters, Display, DisplayChoice, LayoutChoice, Placement } from './logic'
+import type { Ahead, Asked, Clusters, Display, DisplayChoice, Here, LayoutChoice, Placement } from './logic'
 
 const request = atom({ plugin: 'sigil', key: 'request' } as const, null)
 const drawing = atom({ plugin: 'sigil', key: 'drawing' } as const, null)
 const failure = atom({ plugin: 'sigil', key: 'error' } as const, null)
 const playback = atom({ plugin: 'sigil', key: 'playback' } as const, { at: 0, isPlaying: false })
 const split = atom({ plugin: 'sigil', key: 'split' } as const, null)
-const panX = atom({ plugin: 'sigil', key: 'panX' } as const, 0)
+const panX = atom({ plugin: 'sigil', key: 'panX' } as const, null) // null: the drawing's home (panAt)
 const speed = atom({ plugin: 'sigil', key: 'speed' } as const, START_SPEED)
 
 const WATCH_MS = 1000 // how often the shown file is looked at
@@ -76,6 +76,11 @@ const TOOL_SCHEMA = {
       description: 'Show one slice: a --- section --- title or level (L2), a unit/glyph ([Narrator], {Quest}),' +
         ' several joined by commas; "" shows the whole design. The reply lists the slice names.',
     },
+    asked: {
+      type: 'boolean',
+      description: 'true when the person asked to see the design this turn. Claude Code itself decides whether' +
+        ' a pane a tool call opens is seated on a narrow terminal; if the reply says it waits, /sigil-pane opens it.',
+    },
   },
 }
 
@@ -93,6 +98,7 @@ let drawSeq = 0 // counts redraws: only the latest stores what it drew
 let isWindowing = false // a run window is being drawn (fetchWindow asks for one at a time)
 let ahead: Ahead | null = null // the window after the shown one, drawn while a run plays (aheadFrom)
 let isDrawingAhead = false // that window is being drawn
+let cmuxPinged: Promise<boolean> | null = null // `cmux ping` answered: asked once a load, only when cmux's socket is no file
 
 /** The skill's `bin/sigil`: in the built plugin, else the repo's (plugin/claude
  * loaded as it is, two directories below it). */
@@ -101,14 +107,37 @@ async function scriptPath($: $): Promise<string> {
   return (await $.fs.exists(built)) ? built : `${$.plugin.root}/../../bin/sigil`
 }
 
-/** The multiplexer's variables; HC_TERMINAL_SOCKET only while its file is there
- * (a stale variable falls through to the next multiplexer). */
+/** What is at `path`: a socket (stat's kind `other`: neither a file nor a
+ * directory), something else, or nothing. */
+async function socketKind($: $, path: string): Promise<'socket' | 'other' | 'none'> {
+  const stat = await $.fs.stat(path).catch(() => undefined)
+  return stat === undefined ? 'none' : stat.kind === 'other' ? 'socket' : 'other'
+}
+
+/** cmux's socket while it is live: a socket at cmuxSocketPath; with no file
+ * there at all (the `cmux ssh` relay, UNVERIFIED), when `cmux ping` answers,
+ * asked once a load. Anything else there is stale: not cmux. */
+async function cmuxSocket($: $): Promise<string | undefined> {
+  const path = cmuxSocketPath(await $.env.get('CMUX_SOCKET_PATH'), await $.env.get('CMUX_SOCKET'))
+  const at = await socketKind($, path)
+  if (at !== 'none') return at === 'socket' ? path : undefined
+  cmuxPinged ??= $.process.run([...CMUX_PING], { timeoutMs: 5000 }).then(r => r.exitCode === 0, () => false)
+  return (await cmuxPinged) ? path : undefined
+}
+
+/** The multiplexer's variables; HC_TERMINAL_SOCKET and CMUX_SOCKET_PATH (else
+ * CMUX_SOCKET, else /tmp/cmux.sock) only while their file is a socket (a stale
+ * variable falls through to the next multiplexer). */
 async function muxEnv($: $) {
   const socket = await $.env.get('HC_TERMINAL_SOCKET')
-  const hcSocket = socket && (await $.fs.stat(socket).catch(() => undefined)) !== undefined ? socket : undefined
+  const hcSocket = socket && (await socketKind($, socket)) === 'socket' ? socket : undefined
+  const cmux = await $.env.get('CMUX_SURFACE_ID')
+  const cmuxWorkspace = await $.env.get('CMUX_WORKSPACE_ID')
   return {
-    hc: await $.env.get('HC_TERMINAL_ID'), hcSocket,
-    herdr: await $.env.get('HERDR_ENV'), tmux: await $.env.get('TMUX'), zellij: await $.env.get('ZELLIJ'),
+    hc: await $.env.get('HC_TERMINAL_ID'), hcSocket, herdr: await $.env.get('HERDR_ENV'),
+    cmux, cmuxWorkspace, cmuxSocket: cmux && cmuxWorkspace ? await cmuxSocket($) : undefined,
+    cmuxTeams: await $.env.get('CMUX_CLAUDE_TEAMS_CMUX_BIN'),
+    tmux: await $.env.get('TMUX'), zellij: await $.env.get('ZELLIJ'),
   }
 }
 
@@ -242,15 +271,21 @@ async function setSpeed($: $, delta: number): Promise<void> {
   if ((await read($, playback)).isPlaying) await startPlay($)
 }
 
-/** Shows `asked` in the mod's pane; `isAsked`: the person's /sigil (any width). */
-async function showInPane($: $, asked: Asked, isAsked: boolean): Promise<string> {
+/** Who opened the view: the person's /sigil-pane, the agent's call with
+ * `asked: true` (the person asked to see it this turn), or the agent unasked. */
+type Opener = 'person' | 'asked' | 'unasked'
+
+/** Shows `asked` in the mod's pane. Claude Code seats a pane by who is behind
+ * the open (the person's command, prompt or press: any width; else from
+ * UNASKED_COLUMNS): `by` changes only which keys it takes and what the reply says. */
+async function showInPane($: $, asked: Asked, by: Opener): Promise<string> {
   const before = await read($, request)
   const path = await located($, asked.request.file)
   if (typeof path !== 'string') return `sigil: ${path.error}`
   const req = { ...asked.request, file: path }
   const isNewRun = req.scenario !== before?.scenario || req.file !== before?.file
   await update($, request, () => req)
-  await update($, panX, () => 0)
+  await update($, panX, () => null)
   const was = await read($, playback)
   const got = await redraw($, req, columns, windowStart(askedFrame(asked, was, isNewRun)))
   if ('error' in got) return `sigil: ${got.error}`
@@ -259,27 +294,40 @@ async function showInPane($: $, asked: Asked, isAsked: boolean): Promise<string>
   startWatch($)
   // Opened by the person, the pane takes the keys (Esc hands them back); opened
   // by the agent, it never takes the prompt from them.
-  const opened: UiOpenResult = await $.ui.open({ id: PANE, title: TITLE, ...(isAsked ? { focus: true as const } : {}) })
+  const opened: UiOpenResult = await $.ui.open({ id: PANE, title: TITLE, ...(by === 'person' ? { focus: true as const } : {}) })
   const where = opened.isPlaced
     ? 'Shown in the sigil pane (redrawn on every save).'
-    : isAsked
+    : by === 'person'
       ? `The sigil pane is open but not drawn: ${opened.reason}`
-      : `The sigil pane is waiting: a pane the person did not ask for opens from ${UNASKED_COLUMNS} columns (${opened.reason}). `
-        + `They can open it at any width with /${COMMAND}.`
+      : by === 'asked'
+        ? `The sigil pane is waiting: Claude Code did not seat it (${opened.reason}). `
+          + `They can open it at any width with /${COMMAND}.`
+        : `The sigil pane is waiting: a pane the person did not ask for opens from ${UNASKED_COLUMNS} columns (${opened.reason}). `
+          + `They can open it at any width with /${COMMAND}.`
   return replyText(got, frameIndex(got, now), now.isPlaying, where)
 }
 
 /** The command that opens the view's split or tab (`placement`) running
- * `follow`; a zellij tab's layout file is written first, a herdr tab opens in
- * this session's workspace (`herdr pane get`). */
-async function openArgv($: $, mux: Exclude<Mux, 'hc'>, placement: Placement, follow: readonly string[], control: string): Promise<string[]> {
-  const herdrPane = mux === 'herdr' ? await $.env.get('HERDR_PANE_ID') : undefined
-  if (placement === 'split') return splitArgv(mux, follow, herdrPane)
+ * `follow` beside this session (Here); a zellij tab's layout file is written
+ * first, a herdr tab opens in this session's workspace (`herdr pane get`), a
+ * cmux tab in this session's pane (`cmux identify`; the reply when it names none). */
+async function openArgv($: $, mux: Exclude<Mux, 'hc'>, placement: Placement, follow: readonly string[],
+                        control: string): Promise<string[] | { error: string }> {
+  const here: Here = mux === 'herdr' ? { herdrPane: await $.env.get('HERDR_PANE_ID') }
+    : mux === 'cmux' ? { cmuxWorkspace: await $.env.get('CMUX_WORKSPACE_ID'), cmuxSurface: await $.env.get('CMUX_SURFACE_ID') }
+      : {}
+  if (placement === 'split') return splitArgv(mux, follow, here)
   const layoutFile = zellijLayoutPath(control)
   if (mux === 'zellij') await $.fs.write(layoutFile, zellijLayout(follow))
-  const got = herdrPane ? await $.process.run(herdrPaneGetArgv(herdrPane), { timeoutMs: 10000 }).catch(() => undefined) : undefined
-  const workspace = got?.exitCode === 0 ? herdrWorkspaceOf(got.stdout) : undefined
   const cwd = await sessionCwd($)
+  if (mux === 'cmux') {
+    const got = await $.process.run([...CMUX_IDENTIFY], { timeoutMs: 10000 }).catch(() => undefined)
+    const pane = got?.exitCode === 0 ? cmuxCallerPane(got.stdout) : undefined
+    if (pane === undefined) return { error: CMUX_NO_PANE }
+    return tabArgv(mux, follow, { cwd, layout: layoutFile, workspace: here.cmuxWorkspace, pane })
+  }
+  const got = here.herdrPane ? await $.process.run(herdrPaneGetArgv(here.herdrPane), { timeoutMs: 10000 }).catch(() => undefined) : undefined
+  const workspace = got?.exitCode === 0 ? herdrWorkspaceOf(got.stdout) : undefined
   return tabArgv(mux, follow, { cwd, layout: layoutFile, ...(workspace ? { workspace } : {}) })
 }
 
@@ -332,7 +380,9 @@ async function showInSplit($: $, asked: Asked): Promise<string> {
   const wrote = await writeControl($, opened.control, control)
   if (wrote !== undefined) return wrote
   const follow = followArgv(await scriptPath($), opened.control)
-  const ran = await $.process.run(await openArgv($, mux, placement, follow, opened.control))
+  const argv = await openArgv($, mux, placement, follow, opened.control)
+  if ('error' in argv) return argv.error
+  const ran = await $.process.run(argv)
   if (ran.exitCode !== 0) return `sigil: could not open a ${mux} ${placement}: ${ran.stderr.trim()}`
   if (mux === 'herdr') {
     const pane = herdrPaneOf(ran.stdout)
@@ -342,6 +392,11 @@ async function showInSplit($: $, asked: Asked): Promise<string> {
     await $.process.run(['herdr', 'pane', 'run', pane, shellQuote(follow)])
   } else if (mux === 'tmux') {
     opened.pane = ran.stdout.trim()
+  } else if (mux === 'cmux') {
+    // the new surface's ref, when the reply names one (a bare `OK` names none:
+    // the view is still found again by its control file's heartbeat, isAlive)
+    const surface = cmuxOpenedSurface(ran.stdout)
+    if (surface !== undefined) opened.pane = surface
   }
   await update($, split, () => opened)
   return about($, req, asked, `Opened a ${mux} ${placement} running sigil view live (it redraws on every save; `
@@ -392,14 +447,17 @@ async function isAlive($: $, held: Split): Promise<boolean> {
   return stat !== undefined && (await $.clock.now()) - stat.mtimeMs < ALIVE_MS
 }
 
-async function show($: $, input: Record<string, unknown>, display: Display, isAsked: boolean): Promise<string> {
+/** Shows a tool call's or /sigil-pane's input; `isPerson`: the person's
+ * /sigil-pane, else the agent's call (asked when its `asked` is true). */
+async function show($: $, input: Record<string, unknown>, display: Display, isPerson: boolean): Promise<string> {
   // the file as the request stores it (its real path), so naming the shown
   // file again keeps its run
   const named = typeof input.file === 'string' && input.file !== '' ? await located($, input.file) : undefined
   if (typeof named === 'object') return `sigil: ${named.error}`
   const asked = parseRequest(named === undefined ? input : { ...input, file: named }, await read($, request))
   if ('error' in asked) return `sigil: ${asked.error}`
-  return display === 'multiplex' ? showInSplit($, asked) : showInPane($, asked, isAsked)
+  const by: Opener = isPerson ? 'person' : input.asked === true ? 'asked' : 'unasked'
+  return display === 'multiplex' ? showInSplit($, asked) : showInPane($, asked, by)
 }
 
 /** The plugin's own row in /config for an option (`display`, `layout`, `placement`):
@@ -463,7 +521,7 @@ async function press($: $, change: (req: ViewRequest) => ViewRequest): Promise<v
   if (req === null) return
   const next = change(req)
   await update($, request, () => next)
-  await update($, panX, () => 0)
+  await update($, panX, () => null)
   await redraw($, next, columns)
 }
 
@@ -541,8 +599,8 @@ export const register: Register = (on, options) => {
     fetchWindow($, req, shown, at, now.isPlaying)
     const drawn = shown.frames[slot(shown, at)] ?? []
     const across = rowsWidth(drawn)
-    const x = await read($, panX)
     const isPanned = shown.layout === 'pan' && across > width
+    const x = panAt(await read($, panX), shown, across, width)
     const isRun = shown.status !== undefined
     const told = runLines(shown, at)
     // a panned drawing is cut to the pane's columns from x; a cluster the side
@@ -576,7 +634,7 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column" {...fill}>
         <Text bold wrap="truncate">{statusLine(shown, req, at, now.isPlaying, pace)}</Text>
         {error !== null && <Text color="error" wrap="truncate">✖ {error}</Text>}
-        <Box flexDirection="column" flexGrow={1}>
+        <Box flexDirection="column" flexGrow={1} paddingLeft={isPanned ? 0 : leadCells(across, width)}>
           {body(drawn, 'frame', sideTables(shown, 'frames', slot(shown, at)), isPanned ? x : 0,
                 isPanned ? width : Infinity)}
         </Box>
@@ -603,9 +661,9 @@ export const register: Register = (on, options) => {
           {isRun && <Button key="back" plain hotkey="b" label="back" onPress={step(-1)} />}
           {isRun && <Button key="next" plain hotkey="n" label="next" onPress={step(1)} />}
           {isPanned && <Button key="left" plain hotkey="h" label="◀"
-            onPress={() => update($, panX, p => panTo(p, -Math.floor(width / 2), across, width))} />}
+            onPress={() => update($, panX, p => panTo(panAt(p, shown, across, width), -Math.floor(width / 2), across, width))} />}
           {isPanned && <Button key="right" plain hotkey="l" label="▶"
-            onPress={() => update($, panX, p => panTo(p, Math.floor(width / 2), across, width))} />}
+            onPress={() => update($, panX, p => panTo(panAt(p, shown, across, width), Math.floor(width / 2), across, width))} />}
           {isRun && <Button key="slower" plain hotkey="s" label="slower" onPress={() => setSpeed($, -1)} />}
           {isRun && <Button key="faster" plain hotkey="f" label="faster" onPress={() => setSpeed($, 1)} />}
           <Text dimColor>{e.props.isFocused ? '· esc: prompt' : '· ctrl+x tab: keys'}</Text>

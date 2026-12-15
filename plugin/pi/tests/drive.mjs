@@ -22,7 +22,7 @@
 // API every child process is counted (node:child_process's spawn, wrapped
 // before pi loads; syncBuiltinESMExports hands the wrapper to its import).
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 
@@ -39,9 +39,10 @@ childProcess.spawn = function counted(...args) {
 }
 syncBuiltinESMExports()
 // the multiplexers this session itself runs in say nothing here (inside Herdr
-// Core, HC_TERMINAL_* would be found first)
-for (const k of ['HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HERDR_ENV', 'HERDR_PANE_ID', 'TMUX', 'ZELLIJ',
-  'SIGIL_DISPLAY', 'SIGIL_LAYOUT', 'SIGIL_PLACEMENT']) delete process.env[k]
+// Core, HC_TERMINAL_* would be found first; inside cmux, CMUX_*)
+for (const k of ['HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HERDR_ENV', 'HERDR_PANE_ID',
+  'CMUX_WORKSPACE_ID', 'CMUX_SURFACE_ID', 'CMUX_SOCKET_PATH', 'CMUX_SOCKET', 'CMUX_CLAUDE_TEAMS_CMUX_BIN',
+  'TMUX', 'TMUX_PANE', 'ZELLIJ', 'SIGIL_DISPLAY', 'SIGIL_LAYOUT', 'SIGIL_PLACEMENT']) delete process.env[k]
 
 async function load() {
   if (piDir) {
@@ -130,6 +131,9 @@ if (out.errors.length === 0) {
   const hcLog = () => {
     try { return readFileSync(process.env.FAKE_HC_LOG ?? '', 'utf8') } catch { return null }
   }
+  const cmuxLog = () => {
+    try { return readFileSync(process.env.FAKE_CMUX_LOG ?? '', 'utf8') } catch { return null }
+  }
 
   async function step(name, run, width = 120) {
     const reply = await run()
@@ -139,7 +143,7 @@ if (out.errors.length === 0) {
       name, reply: reply ?? null, widget: factory !== null,
       lines: drawn && drawn.map(strip), coloured: drawn !== null && drawn.some(l => /\x1b\[[0-9;]*38;2;/.test(l)),
       widest: drawn ? Math.max(...drawn.map(l => [...strip(l)].length)) : 0, notes: notes.splice(0),
-      texts: texts.splice(0), tmux: tmuxLog(), hc: hcLog(),
+      texts: texts.splice(0), tmux: tmuxLog(), hc: hcLog(), cmux: cmuxLog(),
     })
   }
   const call = input => tool.execute('call-1', input, undefined, undefined, ctx).then(r => r.content[0].text)
@@ -147,6 +151,8 @@ if (out.errors.length === 0) {
   process.stdout.columns = 100
   process.stdout.isTTY = true
   await step('narrow tool call', () => call({ file, view: 'tree' }))
+  await step('narrow tool call, asked', () => call({ file, view: 'tree', asked: true }))
+  await step('close after asked', () => command.handler('close', ctx))
   await step('command opens it', () => command.handler('', ctx))
   await step('a run at frame 0', () => call({ scenario: 'happy', frame: '0' }))
   await step('next', () => command.handler('next', ctx))
@@ -205,6 +211,35 @@ if (out.errors.length === 0) {
   await step('hc stale socket', () => command.handler('display', ctx))
   delete process.env.HC_TERMINAL_ID
   delete process.env.HC_TERMINAL_SOCKET
+  // cmux claude-teams: a fake `cmux` on PATH logs its calls to $FAKE_CMUX_LOG
+  // (`@@` after each) and touches the heartbeat of the control file a new
+  // split or surface follows, as a live view would; the test made
+  // $FAKE_CMUX_SOCKET a socket. The TMUX still set is the teams' fake one.
+  writeFileSync(process.env.FAKE_TMUX_LOG ?? '', '')
+  process.env.CMUX_WORKSPACE_ID = 'workspace:1'
+  process.env.CMUX_SURFACE_ID = 'surface:2'
+  process.env.CMUX_SOCKET_PATH = process.env.FAKE_CMUX_SOCKET ?? ''
+  process.env.CMUX_CLAUDE_TEAMS_CMUX_BIN = '/x/cmux'
+  await step('cmux display', () => command.handler('display', ctx))
+  await step('cmux opens', () => call({ file, view: 'tree' }))
+  await step('cmux reused', () => call({ view: 'graph' }))
+  reg.setFlag('sigil-placement', 'tab')
+  await step('cmux tab', () => call({ view: 'tree' }))
+  reg.setFlag('sigil-placement', 'split')
+  // a reload: a fresh extension holds no split, so it opens a second one (no
+  // cmux surface is found again by name, as tmux's, herdr's and zellij's are not)
+  const reloaded = await load()
+  await step('cmux after a reload', () => reloaded.tools.sigil_view.execute('call-3', { file, view: 'tree' }, undefined, undefined, ctx)
+    .then(r => r.content[0].text))
+  for (const fn of reloaded.handlers.session_shutdown ?? []) await fn({}, ctx)
+  delete process.env.CMUX_CLAUDE_TEAMS_CMUX_BIN // a TMUX inside cmux without teams: a real tmux, nearer
+  await step('cmux nested tmux', () => command.handler('display', ctx))
+  process.env.CMUX_CLAUDE_TEAMS_CMUX_BIN = '/x/cmux'
+  process.env.CMUX_SOCKET_PATH = file // a regular file: stale, so not cmux (and no ping)
+  await step('cmux stale socket', () => command.handler('display', ctx))
+  process.env.CMUX_SOCKET_PATH = `${process.env.FAKE_CMUX_SOCKET}.gone` // no file at all: `cmux ping` decides
+  await step('cmux ping', () => command.handler('display', ctx))
+  for (const k of ['CMUX_WORKSPACE_ID', 'CMUX_SURFACE_ID', 'CMUX_SOCKET_PATH', 'CMUX_CLAUDE_TEAMS_CMUX_BIN']) delete process.env[k]
   reg.setFlag('sigil-display', 'mod')
   if (!piDir) {
     // the graph's draw is held until the tree's has finished: it finishes last

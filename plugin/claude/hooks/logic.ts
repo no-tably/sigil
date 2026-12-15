@@ -28,15 +28,27 @@ export const WINDOW_BACK = 8 // frames a window keeps before the one it is drawn
 export type Display = 'mod' | 'multiplex'
 /** What the host read from the environment: `hc` is HC_TERMINAL_ID and
  * `hcSocket` HC_TERMINAL_SOCKET, given only when that socket is there (a host
- * looks); `herdr` HERDR_ENV, `tmux` TMUX, `zellij` ZELLIJ. */
-export type MuxEnv = { hc?: string; hcSocket?: string; herdr?: string; tmux?: string; zellij?: string }
+ * looks); `herdr` HERDR_ENV; `cmux` CMUX_SURFACE_ID and `cmuxWorkspace`
+ * CMUX_WORKSPACE_ID, with `cmuxSocket` the live cmux socket (cmuxSocketPath,
+ * given only when it is a socket, or, when no file is there at all, when `cmux
+ * ping` answered: the `cmux ssh` relay); `cmuxTeams` CMUX_CLAUDE_TEAMS_CMUX_BIN
+ * (`cmux claude-teams`, whose TMUX is a fake); `tmux` TMUX, `zellij` ZELLIJ. */
+export type MuxEnv = {
+  hc?: string; hcSocket?: string; herdr?: string
+  cmux?: string; cmuxWorkspace?: string; cmuxSocket?: string; cmuxTeams?: string
+  tmux?: string; zellij?: string
+}
 
 /** The multiplexer this session runs in, first match wins (the skill's "Where
- * am I?" order): Herdr Core (hc: a terminal id and its core's socket, whatever
- * HERDR_ENV says), herdr, tmux, zellij; else null. */
+ * am I?" order): Herdr Core (hc), herdr, cmux (both CMUX_* ids and a live
+ * socket), tmux, zellij; else null. An inner multiplexer sets its own variable
+ * and inherits the outer one's, so the nearer one is listed first, except TMUX,
+ * which cmux claude-teams fakes: a TMUX inside cmux is a real tmux, nearer,
+ * only when CMUX_CLAUDE_TEAMS_CMUX_BIN is unset. */
 export function detectMux(env: MuxEnv): Mux | null {
   if (env.hc && env.hcSocket) return 'hc'
   if (env.herdr) return 'herdr'
+  if (env.cmux && env.cmuxWorkspace && env.cmuxSocket && !(env.tmux && !env.cmuxTeams)) return 'cmux'
   if (env.tmux) return 'tmux'
   if (env.zellij) return 'zellij'
   return null
@@ -326,7 +338,21 @@ export function panTo(at: number, step: number, drawn: number, width: number): n
   return Math.max(0, Math.min(at + step, Math.max(drawn - width, 0)))
 }
 
-/** An argv as one POSIX shell line (herdr runs a pane's command as typed). */
+/** The first column a panned drawing `drawn` wide shows in a pane `width`
+ * wide: where the person panned it (`held`), else its home — the `home_x`
+ * `sigil frames draw` gave for this width (the design's entry, centred
+ * across; 0 from a sigil that gives none) — kept within the drawing. */
+export function panAt(held: number | null, drawing: Drawing, drawn: number, width: number): number {
+  return panTo(held ?? drawing.home_x ?? 0, 0, drawn, width)
+}
+
+/** The blank columns before a drawing `drawn` wide in a pane `width` wide, so
+ * it sits centred; none for one that fills the pane or is panned across it. */
+export function leadCells(drawn: number, width: number): number {
+  return Math.max(0, Math.floor((width - drawn) / 2))
+}
+
+/** An argv as one POSIX shell line (herdr and cmux type a pane's command into its shell). */
 export function shellQuote(argv: readonly string[]): string {
   return argv.map(a => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)).join(' ')
 }
@@ -334,28 +360,59 @@ export function shellQuote(argv: readonly string[]): string {
 /** The multiplexers that open splits and tabs (hc has neither: hcRunArgv). */
 export type PaneMux = Exclude<Mux, 'hc'>
 
-/** The command that opens a split to the right running `follow` (herdr: the
- * split alone; the follow line is then run in the pane it names). */
-export function splitArgv(mux: PaneMux, follow: readonly string[], herdrPane?: string): string[] {
+/** Where this session sits, as its multiplexer names it: herdr's pane
+ * (HERDR_PANE_ID); cmux's workspace and surface (CMUX_WORKSPACE_ID,
+ * CMUX_SURFACE_ID). */
+export type Here = { herdrPane?: string; cmuxWorkspace?: string; cmuxSurface?: string }
+
+/** cmux's shell line for a new terminal: `--command` types it into the new
+ * terminal's shell with one Enter (cli-contract.md), and `exec` makes the view
+ * the shell, so `q` closes the terminal rather than leaving a shell behind. */
+function cmuxCommand(follow: readonly string[]): string[] {
+  return ['--command', `exec ${shellQuote(follow)}`]
+}
+
+/** The command that opens a split to the right running `follow`, next to this
+ * session (herdr: the split alone; the follow line is then run in the pane it
+ * names). cmux: right of this session's surface in its workspace (`--focus
+ * false` is left out: whether new-split takes it is UNVERIFIED). */
+export function splitArgv(mux: PaneMux, follow: readonly string[], here: Here = {}): string[] {
   if (mux === 'tmux') return ['tmux', 'split-window', '-h', '-d', '-P', '-F', '#{pane_id}', '--', ...follow]
   if (mux === 'zellij') return ['zellij', 'run', '--direction', 'right', '--close-on-exit', '--name', 'sigil', '--', ...follow]
-  return ['herdr', 'pane', 'split', ...(herdrPane ? [herdrPane] : ['--current']), '--direction', 'right', '--no-focus']
+  if (mux === 'cmux') {
+    return ['cmux', 'new-split', 'right', ...cmuxScope(here), ...cmuxCommand(follow)]
+  }
+  return ['herdr', 'pane', 'split', ...(here.herdrPane ? [here.herdrPane] : ['--current']), '--direction', 'right', '--no-focus']
+}
+
+/** `--workspace W --surface S`: this session's own place, never the focused one. */
+function cmuxScope(here: Here): string[] {
+  return [...(here.cmuxWorkspace ? ['--workspace', here.cmuxWorkspace] : []),
+    ...(here.cmuxSurface ? ['--surface', here.cmuxSurface] : [])]
 }
 
 /** The label a view's tab gets in every multiplexer. */
 export const TAB_LABEL = 'sigil view'
 
-/** Where a tab opens: the session's directory, herdr's workspace (the session's
- * own, herdrWorkspaceOf; left out, herdr picks), and the zellij layout file
- * that runs the follow line (zellijLayout, written beside the control file). */
-export type TabPlace = { cwd: string; workspace?: string; layout: string }
+/** Where a tab opens: the session's directory, the workspace (herdr's: the
+ * session's own, herdrWorkspaceOf, left out, herdr picks; cmux's:
+ * CMUX_WORKSPACE_ID), cmux's pane (the session's own, `cmux identify`:
+ * cmuxCallerPane), and the zellij layout file that runs the follow line
+ * (zellijLayout, written beside the control file). */
+export type TabPlace = { cwd: string; workspace?: string; pane?: string; layout: string }
 
 /** The command that opens a tab of its own running `follow`, keeping this
- * session's tab in front where the multiplexer can (herdr: the tab alone; the
- * follow line is then run in the pane it names, as for a split). */
+ * session's tab in front where the multiplexer can: a herdr tab, a cmux tab
+ * (new-surface in the session's own pane, unfocused; never the focused pane,
+ * which may be another agent's), a tmux window, a zellij tab (herdr: the tab
+ * alone; the follow line is then run in the pane it names, as for a split). */
 export function tabArgv(mux: PaneMux, follow: readonly string[], place: TabPlace): string[] {
   if (mux === 'tmux') return ['tmux', 'new-window', '-d', '-P', '-F', '#{pane_id}', '-n', TAB_LABEL, '-c', place.cwd, '--', ...follow]
   if (mux === 'zellij') return ['zellij', 'action', 'new-tab', '--name', TAB_LABEL, '--cwd', place.cwd, '--layout', place.layout]
+  if (mux === 'cmux') {
+    return ['cmux', 'new-surface', ...(place.workspace ? ['--workspace', place.workspace] : []),
+      ...(place.pane ? ['--pane', place.pane] : []), '--type', 'terminal', '--focus', 'false', ...cmuxCommand(follow)]
+  }
   const workspace = place.workspace ? ['--workspace', place.workspace] : []
   return ['herdr', 'tab', 'create', ...workspace, '--cwd', place.cwd, '--label', TAB_LABEL, '--no-focus']
 }
@@ -424,7 +481,7 @@ export function hcBusyText(name: string): string {
 
 /** The reply when display is multiplex and no multiplexer was found. */
 export function noMuxText(fallback: string): string {
-  return 'sigil: display is multiplex, but no Herdr Core (hc), herdr, tmux or zellij session was found; '
+  return 'sigil: display is multiplex, but no Herdr Core (hc), herdr, cmux, tmux or zellij session was found; '
     + `${fallback}.`
 }
 
@@ -497,6 +554,74 @@ export function herdrPaneOf(stdout: string): string | undefined {
   } catch {
     return undefined
   }
+}
+
+/** cmux's socket: CMUX_SOCKET_PATH, else CMUX_SOCKET (its deprecated alias), else
+ * /tmp/cmux.sock (cmux.com/docs/api.md's own detection). */
+export function cmuxSocketPath(path?: string, alias?: string): string {
+  return path || alias || '/tmp/cmux.sock'
+}
+
+/** `cmux ping`: whether cmux answers, asked (once a session) when its socket
+ * is no file at all — over the `cmux ssh` relay the socket may not be a local
+ * file (UNVERIFIED). */
+export const CMUX_PING: readonly [string, ...string[]] = ['cmux', 'ping']
+
+/** `cmux identify --json`: this session's own workspace, pane and surface,
+ * whose pane a cmux tab opens in. (Its JSON shape is UNVERIFIED: cmuxCallerPane
+ * reads only its `caller` part.) */
+export const CMUX_IDENTIFY: readonly [string, ...string[]] = ['cmux', 'identify', '--json']
+
+/** The reply when `cmux identify` names no pane for this session: a cmux tab
+ * opens in the session's own pane, never the focused one (another agent's). */
+export const CMUX_NO_PANE = 'sigil: cmux identify named no pane for this session, so a cmux tab has nowhere of its own '
+  + 'to open; /sigil-pane placement split opens a split beside it instead.'
+
+/** This session's own pane in `cmux identify --json`'s reply: the `caller`
+ * part only (top level or under `result`; its shape is UNVERIFIED), never the
+ * focused pane, which may be another agent's. undefined when the caller names
+ * no pane or the reply is not JSON, so the tab is refused (CMUX_NO_PANE). */
+export function cmuxCallerPane(stdout: string): string | undefined {
+  const got = parsedJson(stdout)
+  return refIn(got?.caller ?? got?.result?.caller, 'pane')
+}
+
+/** The new surface's ref in a `cmux new-split` / `new-surface` reply, read
+ * leniently: the formats are UNVERIFIED and documented three ways (`OK`,
+ * `OK surface:N pane:N workspace:N`, `OK surface=surface:5 pane=pane:3`), and
+ * JSON where --json is honoured. JSON: `result`'s surface, else the top
+ * level's, never a `caller` part (the session's own surface); text:
+ * `surface=REF`, else the token `surface:N`. undefined when none (a bare `OK`). */
+export function cmuxOpenedSurface(stdout: string): string | undefined {
+  const got = parsedJson(stdout)
+  if (got !== undefined) return refIn(got?.result, 'surface') ?? refIn(got, 'surface')
+  const text = stdout.trim()
+  return (/\bsurface=(\S+)/.exec(text) ?? /\b(surface:\S+)/.exec(text))?.[1]
+}
+
+function parsedJson(stdout: string): any {
+  try {
+    return JSON.parse(stdout)
+  } catch {
+    return undefined
+  }
+}
+
+/** The ref of `kind` that one JSON object names itself (not its parts):
+ * `<kind>_ref`, `<kind>_id` or `<kind>` (a number N as `<kind>:N`, an object
+ * by its ref or id). */
+function refIn(value: unknown, kind: string): string | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const fields = value as Record<string, unknown>
+  for (const key of [`${kind}_ref`, `${kind}_id`, kind]) {
+    const v = fields[key]
+    if (typeof v === 'string' && v !== '') return v
+    if (typeof v === 'number') return `${kind}:${v}`
+    const inner = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : undefined
+    const named = inner?.ref ?? inner?.id
+    if (typeof named === 'string' && named !== '') return named
+  }
+  return undefined
 }
 
 /** `sigil frames draw`'s stdout as a Drawing, or the error it reported. */

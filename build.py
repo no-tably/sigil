@@ -445,7 +445,7 @@ def build_pi(out: Path, meta: dict) -> list[Path]:
           "Install: `pi install ./` from this directory (add `-l` for project-local).\n"
           f"Provides the `{SKILL}` skill, the prompts {prompts}, and a viewer: the\n"
           "agent's `sigil_view` tool and the `/sigil-pane` command show a design live, in a\n"
-          "widget above the editor or in a herdr / tmux / zellij split (in Herdr Core,\n"
+          "widget above the editor or in a herdr / cmux / tmux / zellij split (in Herdr Core,\n"
           "a background hc terminal: `hc attach NAME` opens it).\n"
           "`/sigil-pane display auto|mod|multiplex` picks which (saved in\n"
           "~/.config/sigil/viewer.json; `--sigil-display` or `SIGIL_DISPLAY` wins for a\n"
