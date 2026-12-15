@@ -192,6 +192,16 @@ class TestStateOwnersAndTriggers(unittest.TestCase):
         self.assertEqual(inner.role, "expansion")
         self.assertEqual(inner.expansions["Checkout_service_machine"].role, "state")
 
+    def test_machine_beside_a_shape_is_the_owners_own(self):
+        """`{Quest} := { id, state }` gives a shape, not members: the machine is
+        {Quest}'s, not an anonymous `states` part inside an empty expansion."""
+        doc = ("{Quest} := { id, state }\nstate {Quest} {\n  + -<Begin>-> Running\n"
+               "  Running -<Finish>-> $\n}\n[Svc] ~> <Begin>\n[Svc] ~> <Finish>\n")
+        g = render.parse_document(doc)
+        self.assertEqual(g.expansions["Quest_data"].role, "state")
+        self.assertNotIn("Quest_data_machine", g.expansions["Quest_data"].nodes)
+        self.assertEqual([f.name for f in g.shapes["Quest_data"]], ["id", "state"])
+
 
 NOTED = """#!sketch
 # a title, detached by the blank line below

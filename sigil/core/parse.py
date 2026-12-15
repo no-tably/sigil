@@ -555,6 +555,12 @@ PSEUDO_STATES = {"+": "start", "$": "end", "_": "any"}
 _CORE_KINDS = set(GLYPH_BRACKETS)
 
 
+def _bare(g) -> bool:
+    """An expansion with nothing inside it: no nodes, flows or blocks (a data
+    shape's `:=`, whose fields are kept as a shape, not as members)."""
+    return not (g.nodes or g.edges or g.blocks or g.expansions)
+
+
 def _layer_num(layer) -> int:
     m = re.match(r"L(\d+)$", layer or "")
     return int(m.group(1)) if m else 1
@@ -805,7 +811,9 @@ class _Builder:
             for pair in machine.mods:
                 _add_mod(node.mods, pair)
             home = graph.expansions.get(owner.id)
-            if home is None:
+            if home is None or _bare(home):
+                # No `:=`, or one that only gives a shape (`{Quest} := { id, state }`:
+                # its fields live in graph.shapes): the machine is the owner's inside.
                 graph.expansions[owner.id] = machine
             else:
                 # The owner also has a `:=` expansion: the machine hangs inside it.
