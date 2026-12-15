@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import {
   WIDE_TAIL, WINDOW, WINDOW_BACK, aheadFrom, askedFrame, cellWidth, charCells, colourOf, cropRows, cutCells, displayReport, drawArgv, drawnFrame, followArgv, frameIndex,
-  detectMux, hcBusyText, hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcWhere, noMuxText,
+  CMUX_IDENTIFY, CMUX_PING, cmuxRefOf, cmuxSocketPath, detectMux, leadCells, panAt, hcBusyText, hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcWhere, noMuxText,
   herdrPaneGetArgv, herdrPaneOf, herdrReadyArgv, herdrWorkspaceOf, holds, layoutOf, layoutReport, nextView, nextSpeed, panTo, parseCommandArgs, parseDisplayArgs,
   drawnRuns, heldBy, holdsWide, sideTables, parseDrawing, parseLayoutArgs, parsePlacementArgs, parseRequest, pickDisplay, pickLayout, pickPlacement,
   placementOf, placementReport, playbackFor, playTick, rasterCells, replyText,
@@ -27,8 +27,28 @@ describe('display', () => {
     expect(detectMux({ hc: 't5b' })).toBeNull()                    // no socket (the core is down): not hc
     expect(detectMux({ hc: 't5b', tmux: 'x' })).toBe('tmux')        // ... and the next one found wins
     expect(detectMux({ hcSocket: hc.hcSocket })).toBeNull()
-    expect(detectMux({ herdr: '1', tmux: 'x' })).toBe('herdr')      // herdr, tmux, zellij: as before
+    expect(detectMux({ herdr: '1', tmux: 'x' })).toBe('herdr')      // herdr, cmux, tmux, zellij: as before
     expect(displayReport('auto', 'the default', hc)).toBe('display: auto → multiplex (hc detected) · from the default')
+  })
+  test('cmux: both ids and a live socket, ahead of the TMUX cmux claude-teams fakes', () => {
+    const cmux = { cmux: 'u1', cmuxWorkspace: 'w1', cmuxSocket: '/tmp/cmux.sock' }
+    // claude-teams: a fake TMUX (its shim on PATH) and CMUX_CLAUDE_TEAMS_CMUX_BIN
+    expect(detectMux({ ...cmux, tmux: '/tmp/shim,1,0', cmuxTeams: '/x/cmux' })).toBe('cmux')
+    expect(detectMux(cmux)).toBe('cmux')
+    expect(resolveDisplay(undefined, cmux)).toBe('multiplex')
+    expect(displayReport('auto', 'X', cmux)).toBe('display: auto → multiplex (cmux detected) · from X')
+    expect(detectMux({ cmux: 'u1', cmuxWorkspace: 'w1' })).toBeNull()                  // no live socket: not cmux
+    expect(detectMux({ cmux: 'u1', cmuxWorkspace: 'w1', tmux: 'x', cmuxTeams: '/x/cmux' })).toBe('tmux')
+    expect(detectMux({ cmux: 'u1', cmuxSocket: '/tmp/cmux.sock' })).toBeNull()         // both ids, or none
+    expect(detectMux({ cmuxWorkspace: 'w1', cmuxSocket: '/tmp/cmux.sock' })).toBeNull()
+    expect(detectMux({ ...cmux, tmux: '/tmp/tmux-1/default,1,0' })).toBe('tmux')       // a real tmux started inside cmux is nearer
+    expect(detectMux({ ...cmux, hc: 't5b', hcSocket: '/run/hc.sock' })).toBe('hc')
+    expect(detectMux({ ...cmux, herdr: '1' })).toBe('herdr')
+    expect(detectMux({ ...cmux, zellij: '0' })).toBe('cmux')
+    expect(cmuxSocketPath('/a.sock', '/b.sock')).toBe('/a.sock')
+    expect(cmuxSocketPath(undefined, '/b.sock')).toBe('/b.sock')                       // CMUX_SOCKET: the deprecated alias
+    expect(cmuxSocketPath('', undefined)).toBe('/tmp/cmux.sock')
+    expect(CMUX_PING).toEqual(['cmux', 'ping'])
   })
   test('set: the setting wins over what is detected', () => {
     expect(resolveDisplay('mod', { tmux: 'x' })).toBe('mod')
@@ -96,6 +116,18 @@ describe('the layout command', () => {
     expect(panTo(0, 5, 7, 4)).toBe(3)
     expect(panTo(3, -5, 7, 4)).toBe(0)
     expect(panTo(0, 5, 3, 4)).toBe(0)
+  })
+  test('a drawing narrower than the pane is centred; a panned one opens at home_x', () => {
+    expect(leadCells(40, 100)).toBe(30)
+    expect(leadCells(41, 100)).toBe(29)
+    expect(leadCells(100, 100)).toBe(0)
+    expect(leadCells(140, 100)).toBe(0)
+    const drawing = { home_x: 50 } as Drawing
+    expect(panAt(null, drawing, 200, 80)).toBe(50)
+    expect(panAt(null, drawing, 100, 80)).toBe(20)       // kept within the drawing
+    expect(panAt(null, {} as Drawing, 200, 80)).toBe(0)  // an older sigil gives none
+    expect(panAt(7, drawing, 200, 80)).toBe(7)           // where the person panned it
+    expect(panAt(150, drawing, 200, 80)).toBe(120)
   })
 })
 
@@ -178,7 +210,12 @@ describe('commands', () => {
     expect(follow).toEqual(['python3', '/s/bin/sigil', 'frames', 'follow', '/tmp/c.json'])
     expect(splitArgv('tmux', follow)).toEqual(['tmux', 'split-window', '-h', '-d', '-P', '-F', '#{pane_id}', '--', ...follow])
     expect(splitArgv('zellij', follow).slice(0, 3)).toEqual(['zellij', 'run', '--direction'])
-    expect(splitArgv('herdr', follow, 'w6:p1')).toEqual(['herdr', 'pane', 'split', 'w6:p1', '--direction', 'right', '--no-focus'])
+    expect(splitArgv('herdr', follow, { herdrPane: 'w6:p1' })).toEqual(['herdr', 'pane', 'split', 'w6:p1', '--direction', 'right', '--no-focus'])
+    expect(splitArgv('herdr', follow)).toEqual(['herdr', 'pane', 'split', '--current', '--direction', 'right', '--no-focus'])
+    expect(splitArgv('cmux', follow, { cmuxWorkspace: 'W', cmuxSurface: 'S' })).toEqual(['cmux', 'new-split', 'right',
+      '--workspace', 'W', '--surface', 'S', '--command', 'exec python3 /s/bin/sigil frames follow /tmp/c.json'])
+    expect(splitArgv('cmux', followArgv('/a b/sigil', '/t/c.json'), { cmuxWorkspace: 'W', cmuxSurface: 'S' }).at(-1))
+      .toBe(`exec python3 '/a b/sigil' frames follow /t/c.json`)
     expect(herdrPaneOf('{"result":{"pane":{"pane_id":"w6:p2"}}}')).toBe('w6:p2')
     expect(herdrPaneOf('nope')).toBeUndefined()
     expect(herdrReadyArgv('w6:p2')).toEqual(['herdr', 'pane', 'wait-output', 'w6:p2', '--regex', '\\S', '--source', 'visible'])
@@ -205,7 +242,7 @@ describe('commands', () => {
       + 'they open it with `hc attach sigil-t5b` (ctrl+\\ detaches; `hc read --lines 0 sigil-t5b` prints its screen): /a.sigil --tree.')
     expect(hcWhere('sigil-t5b', ['/a.sigil'])).toMatch(/^Shown in the hc terminal sigil-t5b running sigil view live; they open it with `hc attach sigil-t5b`/)
     expect(hcBusyText('sigil-t5b')).toContain('`hc kill sigil-t5b` frees the name')
-    expect(noMuxText('x')).toBe('sigil: display is multiplex, but no Herdr Core (hc), herdr, tmux or zellij session was found; x.')
+    expect(noMuxText('x')).toBe('sigil: display is multiplex, but no Herdr Core (hc), herdr, cmux, tmux or zellij session was found; x.')
   })
   test('the control file: a private directory (mktemp -d, 0700), written 0600 and whole', () => {
     expect([CONTROL_PREFIX, CONTROL_NAME]).toEqual(['sigil-view-', 'control.json'])
@@ -233,6 +270,29 @@ describe('commands', () => {
     expect(herdrWorkspaceOf('{"result":{"pane":{"pane_id":"w6:p1","workspace_id":"w6"}}}')).toBe('w6')
     expect(herdrWorkspaceOf('nope')).toBeUndefined()
     expect(herdrPaneOf('{"result":{"root_pane":{"pane_id":"w6:pY"},"tab":{"tab_id":"w6:tK"}}}')).toBe('w6:pY')
+    expect(tabArgv('cmux', follow, { ...place, workspace: 'W', pane: 'pane:3' })).toEqual(['cmux', 'new-surface',
+      '--workspace', 'W', '--pane', 'pane:3', '--type', 'terminal', '--focus', 'false',
+      '--command', 'exec python3 /s/bin/sigil frames follow /tmp/c.json'])
+    expect(CMUX_IDENTIFY).toEqual(['cmux', 'identify', '--json'])
+  })
+  test("cmux's replies are read leniently (their formats are unverified)", () => {
+    // new-split's reply, as its docs give it three ways
+    expect(cmuxRefOf('OK\n', 'surface')).toBeUndefined()
+    expect(cmuxRefOf('OK surface:7 pane:3 workspace:1\n', 'surface')).toBe('surface:7')
+    expect(cmuxRefOf('OK surface:7 pane:3 workspace:1', 'pane')).toBe('pane:3')
+    expect(cmuxRefOf('OK surface=surface:5 pane=pane:3', 'surface')).toBe('surface:5')
+    expect(cmuxRefOf('OK surface=surface:5 pane=pane:3', 'pane')).toBe('pane:3')
+    // JSON: a ref, an id, a number, or an object holding one
+    expect(cmuxRefOf('{"ok":true,"result":{"surface_ref":"surface:9","pane_ref":"pane:2"}}', 'surface')).toBe('surface:9')
+    expect(cmuxRefOf('{"surface_id":"6F1C-AB"}', 'surface')).toBe('6F1C-AB')
+    expect(cmuxRefOf('{"surface":4}', 'surface')).toBe('surface:4')
+    expect(cmuxRefOf('{"surface":{"id":"U1","ref":"surface:4"}}', 'surface')).toBe('surface:4')
+    // identify: this session's own pane (`caller`), not the focused one
+    expect(cmuxRefOf('{"focused":{"pane_ref":"pane:9"},"caller":{"pane_ref":"pane:2","surface_ref":"surface:3"}}', 'pane'))
+      .toBe('pane:2')
+    expect(cmuxRefOf('{"result":{"focused":{"pane_ref":"pane:9"},"caller":{"pane_ref":"pane:2"}}}', 'pane')).toBe('pane:2')
+    expect(cmuxRefOf('{"workspace_ref":"workspace:1"}', 'pane')).toBeUndefined()
+    expect(cmuxRefOf('', 'pane')).toBeUndefined()
   })
 })
 

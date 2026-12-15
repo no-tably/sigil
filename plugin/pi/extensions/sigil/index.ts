@@ -15,15 +15,15 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
-  DEFAULT_WIDTH, DISPLAYS, LAYOUTS, PLACEMENTS, START_SPEED, SUPERSEDED, UNASKED_COLUMNS, VIEWS,
-  CONTROL_PREFIX, aheadFrom, askedFrame, cellWidth, controlPath, cutCells, drawnRuns, heldBy, detectMux, displayReport, drawArgv, drawnFrame, followArgv, frameIndex, frameMs,
-  hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcBusyText, hcWhere, noMuxText,
+  CMUX_IDENTIFY, CMUX_NO_PANE, CMUX_PING, DEFAULT_WIDTH, DISPLAYS, LAYOUTS, PLACEMENTS, START_SPEED, SUPERSEDED, UNASKED_COLUMNS, VIEWS,
+  CONTROL_PREFIX, aheadFrom, askedFrame, cellWidth, cmuxRefOf, cmuxSocketPath, controlPath, cutCells, drawnRuns, heldBy, detectMux, displayReport, drawArgv, drawnFrame, followArgv, frameIndex, frameMs,
+  hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcBusyText, hcWhere, leadCells, noMuxText, panAt,
   herdrPaneGetArgv, herdrPaneOf, herdrReadyArgv, herdrWorkspaceOf,
   lastFrame, layoutReport, nextSpeed, panTo, parseCommandArgs, parseDisplayArgs, parseDrawing, parseLayoutArgs, parsePlacementArgs, parseRequest,
-  pickDisplay, pickLayout, pickPlacement, placementReport, playbackFor, playTick, replyText, resolveDisplay, runLines, shellQuote, slot, splitArgv,
+  pickDisplay, pickLayout, pickPlacement, placementReport, playbackFor, playTick, replyText, resolveDisplay, rowsWidth, runLines, shellQuote, slot, splitArgv,
   sideTables, splitStart, statusLine, tabArgv, viewArgv, windowFor, windowStart, zellijLayout, zellijLayoutPath,
 } from './logic.ts'
-import type { Ahead, Asked, Clusters, Display, DisplayChoice, LayoutChoice, Placement } from './logic.ts'
+import type { Ahead, Asked, Clusters, Display, DisplayChoice, Here, LayoutChoice, Placement } from './logic.ts'
 
 // The shapes this file uses (types/index.d.ts in plugin/claude has them all).
 type ViewRequest = { file: string; view: 'graph' | 'tree' | 'flow' | 'run'; depth: number; scenario?: string; payloads?: boolean; focus?: string }
@@ -31,6 +31,7 @@ type PackedRow = [string, number][]
 type Style = [string | null, string | null, boolean]
 type Drawing = {
   file: string; view: string; width: number | null; layout?: 'wrap' | 'pan'; height?: number
+  home_x?: number // where a panned drawing opens: the first column of the design's entry, centred across
   styles: Style[]; frames: PackedRow[][]
   legend: PackedRow[]; summary: string; lint: string[]; scenarios: string[]
   slices?: string[]; slice?: { name: string; spec: string; nodes: number; of: number; edges: number; stubs: number }
@@ -39,7 +40,7 @@ type Drawing = {
   clusters?: { frames?: [number, string][][][]; path?: [number, string][][][]; legend?: [number, string][][] }
 }
 type Playback = { at: number; isPlaying: boolean }
-type Mux = 'hc' | 'herdr' | 'tmux' | 'zellij'
+type Mux = 'hc' | 'herdr' | 'cmux' | 'tmux' | 'zellij'
 type Split = { mux: Mux; control: string; pane?: string; placement: Placement }
 
 // The part of pi's extension API this uses, as its docs describe it.
@@ -65,13 +66,19 @@ type Pi = {
   on(event: string, handler: (event: unknown, ctx: Ctx) => unknown): void
 }
 
-/** Whether `path` is a socket (HC_TERMINAL_SOCKET: Herdr Core's, while it runs). */
-function isSocket(path: string | undefined): string | undefined {
+/** What is at `path`: a socket (HC_TERMINAL_SOCKET: Herdr Core's, while it
+ * runs; cmux's), something else, or nothing. */
+function socketKind(path: string): 'socket' | 'other' | 'none' {
   try {
-    return path && statSync(path).isSocket() ? path : undefined
+    return statSync(path).isSocket() ? 'socket' : 'other'
   } catch {
-    return undefined
+    return 'none'
   }
+}
+
+/** `path` while it is a socket, else undefined. */
+function isSocket(path: string | undefined): string | undefined {
+  return path && socketKind(path) === 'socket' ? path : undefined
 }
 
 export const TOOL = 'sigil_view'
@@ -130,6 +137,11 @@ const TOOL_SCHEMA = {
       type: 'string',
       description: 'Show one slice: a --- section --- title or level (L2), a unit/glyph ([Narrator], {Quest}),' +
         ' several joined by commas; "" shows the whole design. The reply lists the slice names.',
+    },
+    asked: {
+      type: 'boolean',
+      description: 'true when the person asked to see the design this turn: the widget opens at any width' +
+        ' (unasked, it waits on a terminal narrower than 144 columns).',
     },
   },
 }
@@ -226,18 +238,20 @@ export function wrapped(text: string, width: number, sgr?: string): string[] {
  * from column `panX`), the run's path and narration line (runLines), the
  * legend, summary, lint and the command hint. */
 export function widgetLines(drawing: Drawing, request: ViewRequest, playback: Playback,
-                            error: string | null, width: number, bodyRows: number, panX = 0,
+                            error: string | null, width: number, bodyRows: number, panX: number | null = null,
                             speed: number = START_SPEED): string[] {
   const at = frameIndex(drawing as never, playback)
-  const drawn = drawing.frames[slot(drawing as never, at)] ?? []
-  const isPanned = drawing.layout === 'pan' && drawn.some(r => r.reduce((n, [t]) => n + [...t].length, 0) > width)
-  const rows = drawn
-  const from = isPanned ? panX : 0
+  const rows = drawing.frames[slot(drawing as never, at)] ?? []
+  const across = rowsWidth(rows)
+  const isPanned = drawing.layout === 'pan' && across > width
+  // panned: from where the person panned it, else its home; narrower than the widget: centred
+  const from = isPanned ? panAt(panX, drawing as never, across, width) : 0
+  const lead = ' '.repeat(isPanned ? 0 : leadCells(across, width))
   const tables = sideTables(drawing as never, 'frames', slot(drawing as never, at))
   const lines = [styled(statusLine(drawing as never, request, at, playback.isPlaying, speed), width, '1')]
   if (error !== null) lines.push(styled(`✖ ${error}`, width, '31'))
   const shown = rows.length > bodyRows ? rows.slice(0, Math.max(1, bodyRows - 1)) : rows
-  shown.forEach((row, y) => lines.push(ansiRow(row, drawing.styles, width, tables[y], from)))
+  shown.forEach((row, y) => lines.push(lead + ansiRow(row, drawing.styles, width, tables[y], from)))
   if (shown.length < rows.length) {
     lines.push(styled(`… ${rows.length - shown.length} more rows: sigil view ${drawing.file} draws the whole of it`, width, '2'))
   }
@@ -293,7 +307,8 @@ export default function sigil(pi: Pi): void {
   let watchTimer: ReturnType<typeof setInterval> | null = null
   let playTimer: ReturnType<typeof setInterval> | null = null
   let seenMtime = 0
-  let panX = 0 // the first column a panned drawing shows
+  let panX: number | null = null // the first column a panned drawing shows, as the person panned it; null: its home (panAt)
+  let cmuxPinged: Promise<boolean> | null = null // `cmux ping` answered: asked once a session, only when cmux's socket is no file
   let drawingFor = '' // the request + size the latest redraw is for ('' once it drew; kept when it failed)
   let drawSeq = 0 // counts redraws: only the latest stores what it drew
   let isWindowing = false // a run window is being drawn (fetchWindow asks for one at a time)
@@ -305,12 +320,28 @@ export default function sigil(pi: Pi): void {
   /** RPC mode: pi speaks JSON on stdout, so it is no terminal, and it sends a
    * client only text widgets (a component widget is dropped). */
   const isTextOnly = () => !process.stdout.isTTY
-  /** The multiplexer's variables; HC_TERMINAL_SOCKET only when it is a socket
-   * (a core that is down leaves none, and a stale variable falls through). */
-  const env = () => ({
-    hc: process.env.HC_TERMINAL_ID, hcSocket: isSocket(process.env.HC_TERMINAL_SOCKET),
-    herdr: process.env.HERDR_ENV, tmux: process.env.TMUX, zellij: process.env.ZELLIJ,
-  })
+  /** cmux's socket while it is live: a socket at cmuxSocketPath; with no file
+   * there at all (the `cmux ssh` relay, UNVERIFIED), when `cmux ping` answers,
+   * asked once a session. Anything else there is stale: not cmux. */
+  const cmuxSocket = async (): Promise<string | undefined> => {
+    const path = cmuxSocketPath(process.env.CMUX_SOCKET_PATH, process.env.CMUX_SOCKET)
+    const at = socketKind(path)
+    if (at !== 'none') return at === 'socket' ? path : undefined
+    cmuxPinged ??= pi.exec(CMUX_PING[0], CMUX_PING.slice(1), { timeout: 5000 }).then(r => r.code === 0, () => false)
+    return (await cmuxPinged) ? path : undefined
+  }
+  /** The multiplexer's variables; HC_TERMINAL_SOCKET and CMUX_SOCKET_PATH (else
+   * CMUX_SOCKET, else /tmp/cmux.sock) only when they are a socket (a core that
+   * is down leaves none, and a stale variable falls through). */
+  const env = async () => {
+    const cmux = process.env.CMUX_SURFACE_ID
+    const cmuxWorkspace = process.env.CMUX_WORKSPACE_ID
+    return {
+      hc: process.env.HC_TERMINAL_ID, hcSocket: isSocket(process.env.HC_TERMINAL_SOCKET), herdr: process.env.HERDR_ENV,
+      cmux, cmuxWorkspace, cmuxSocket: cmux && cmuxWorkspace ? await cmuxSocket() : undefined,
+      cmuxTeams: process.env.CMUX_CLAUDE_TEAMS_CMUX_BIN, tmux: process.env.TMUX, zellij: process.env.ZELLIJ,
+    }
+  }
   /** The display setting by precedence: --sigil-display, SIGIL_DISPLAY, the
    * shared settings file (read on each use), else auto. */
   const setting = () => pickDisplay([
@@ -318,7 +349,7 @@ export default function sigil(pi: Pi): void {
     ['SIGIL_DISPLAY', process.env.SIGIL_DISPLAY],
     [settingsPath(), savedDisplay(settingsPath())],
   ], 'the default')
-  const display = (): Display => resolveDisplay(setting().choice, env())
+  const display = async (): Promise<Display> => resolveDisplay(setting().choice, await env())
   /** The layout setting by the same precedence: --sigil-layout, SIGIL_LAYOUT,
    * the settings file, else auto. */
   const layoutSetting = () => pickLayout([
@@ -372,15 +403,16 @@ export default function sigil(pi: Pi): void {
   /** `/sigil-pane display [VALUE]`: the setting in words, or saved to the file. */
   async function displayCommand(choice: DisplayChoice | undefined): Promise<string> {
     const now = setting()
-    if (choice === undefined) return displayReport(now.choice, now.source, env())
+    const here = await env()
+    if (choice === undefined) return displayReport(now.choice, now.source, here)
     const path = settingsPath()
     await saveDisplay(path, choice)
     const after = setting()
-    const said = displayReport(choice, path, env())
+    const said = displayReport(choice, path, here)
     if (after.source !== path) {
       return `${said}\nBut ${after.source} (${after.choice}) wins in this session; the file applies once it is unset.`
     }
-    return `${said}\nThe next view draws ${resolveDisplay(choice, env()) === 'mod' ? 'in the sigil widget' : 'in a split'}.`
+    return `${said}\nThe next view draws ${resolveDisplay(choice, here) === 'mod' ? 'in the sigil widget' : 'in a split'}.`
   }
 
   /** The file as an absolute path, or why it cannot be shown. */
@@ -559,7 +591,8 @@ export default function sigil(pi: Pi): void {
     texted = null
   }
 
-  /** Shows `asked` in the widget; `isAsked`: the person's /sigil-pane (any width). */
+  /** Shows `asked` in the widget; `isAsked`: the person's /sigil-pane, or the
+   * agent's call with `asked: true` (the person asked to see it): any width. */
   async function showInWidget(ctx: Ctx, asked: Asked, isAsked: boolean): Promise<string> {
     if (!ctx.hasUI) {
       return 'sigil: this pi session has no terminal UI (print or json mode); sigil view --once prints the drawing.'
@@ -569,7 +602,7 @@ export default function sigil(pi: Pi): void {
     const req = { ...asked.request, file: path }
     const isNewRun = req.scenario !== request?.scenario || req.file !== request?.file
     request = req
-    panX = 0
+    panX = null
     const width = columns()
     const got = await redraw(req, width, windowStart(askedFrame(asked, playback, isNewRun)))
     if ('error' in got) return `sigil: ${got.error}`
@@ -600,14 +633,24 @@ export default function sigil(pi: Pi): void {
   }
 
   /** The command that opens the view's split or tab (`placement`) running
-   * `follow`; a zellij tab's layout file is written first, a herdr tab opens
-   * in this session's workspace (`herdr pane get`). */
-  async function openArgv(ctx: Ctx, mux: Exclude<Mux, 'hc'>, placement: Placement, follow: readonly string[], control: string): Promise<string[]> {
-    const herdrPane = mux === 'herdr' ? process.env.HERDR_PANE_ID : undefined
-    if (placement === 'split') return splitArgv(mux, follow, herdrPane)
+   * `follow` beside this session (Here); a zellij tab's layout file is written
+   * first, a herdr tab opens in this session's workspace (`herdr pane get`), a
+   * cmux tab in this session's pane (`cmux identify`; the reply when it names none). */
+  async function openArgv(ctx: Ctx, mux: Exclude<Mux, 'hc'>, placement: Placement, follow: readonly string[],
+                          control: string): Promise<string[] | { error: string }> {
+    const here: Here = mux === 'herdr' ? { herdrPane: process.env.HERDR_PANE_ID }
+      : mux === 'cmux' ? { cmuxWorkspace: process.env.CMUX_WORKSPACE_ID, cmuxSurface: process.env.CMUX_SURFACE_ID }
+        : {}
+    if (placement === 'split') return splitArgv(mux, follow, here)
     const layoutFile = zellijLayoutPath(control)
     if (mux === 'zellij') await writeFile(layoutFile, zellijLayout(follow))
-    const get = herdrPane ? herdrPaneGetArgv(herdrPane) : undefined
+    if (mux === 'cmux') {
+      const got = await pi.exec(CMUX_IDENTIFY[0], CMUX_IDENTIFY.slice(1), { timeout: 10000 }).catch(() => undefined)
+      const pane = got?.code === 0 ? cmuxRefOf(got.stdout, 'pane') : undefined
+      if (pane === undefined) return { error: CMUX_NO_PANE }
+      return tabArgv(mux, follow, { cwd: ctx.cwd, layout: layoutFile, workspace: here.cmuxWorkspace, pane })
+    }
+    const get = here.herdrPane ? herdrPaneGetArgv(here.herdrPane) : undefined
     const got = get ? await pi.exec(get[0] ?? 'herdr', get.slice(1), { timeout: 10000 }).catch(() => undefined) : undefined
     const workspace = got?.code === 0 ? herdrWorkspaceOf(got.stdout) : undefined
     return tabArgv(mux, follow, { cwd: ctx.cwd, layout: layoutFile, ...(workspace ? { workspace } : {}) })
@@ -625,7 +668,7 @@ export default function sigil(pi: Pi): void {
     if (typeof path !== 'string') return `sigil: ${path.error}`
     const req = { ...asked.request, file: path }
     request = req
-    const mux = detectMux(env())
+    const mux = detectMux(await env())
     if (mux === null) return noMuxText(`/${COMMAND} display mod draws in the widget`)
     const layout = layoutSetting().choice
     const placement = placementSetting().choice
@@ -644,6 +687,7 @@ export default function sigil(pi: Pi): void {
     await writeControl(opened.control, control)
     const follow = followArgv(SIGIL, opened.control)
     const argv = await openArgv(ctx, mux, placement, follow, opened.control)
+    if ('error' in argv) return argv.error
     const ran = await pi.exec(argv[0] ?? mux, argv.slice(1), { timeout: 30000 })
     if (ran.code !== 0) return `sigil: could not open a ${mux} ${placement}: ${ran.stderr.trim()}`
     if (mux === 'herdr') {
@@ -655,6 +699,11 @@ export default function sigil(pi: Pi): void {
       await pi.exec('herdr', ['pane', 'run', pane, shellQuote(follow)], { timeout: 30000 })
     } else if (mux === 'tmux') {
       opened.pane = ran.stdout.trim()
+    } else if (mux === 'cmux') {
+      // the new surface's ref, when the reply names one (a bare `OK` names none:
+      // the view is still found again by its control file's heartbeat, isAlive)
+      const surface = cmuxRefOf(ran.stdout, 'surface')
+      if (surface !== undefined) opened.pane = surface
     }
     split = opened
     return about(req, asked, `Opened a ${mux} ${placement} running sigil view live (it redraws on every save; `
@@ -692,12 +741,12 @@ export default function sigil(pi: Pi): void {
     if (typeof named === 'object') return `sigil: ${named.error}`
     const asked = parseRequest(named === undefined ? input : { ...input, file: named }, request as never)
     if ('error' in asked) return `sigil: ${asked.error}`
-    return display() === 'multiplex' ? showInSplit(ctx, asked) : showInWidget(ctx, asked, isAsked)
+    return (await display()) === 'multiplex' ? showInSplit(ctx, asked) : showInWidget(ctx, asked, isAsked)
   }
 
   pi.registerFlag(FLAG, {
     description: 'Where the sigil viewer draws: mod (a widget above the editor), multiplex '
-      + '(an hc terminal, or a herdr / tmux / zellij split, running sigil view live) or auto (multiplex inside a multiplexer, else mod). '
+      + '(an hc terminal, or a herdr / cmux / tmux / zellij split, running sigil view live) or auto (multiplex inside a multiplexer, else mod). '
       + `Unset: SIGIL_DISPLAY, then ${settingsPath()} (/${COMMAND} display sets it), then auto.`,
     type: 'string',
   })
@@ -709,7 +758,7 @@ export default function sigil(pi: Pi): void {
   })
   pi.registerFlag(PLACEMENT_FLAG, {
     description: 'Where the multiplex display opens sigil view: split (a pane beside this session, to the right) '
-      + 'or tab (a tab of its own: herdr tab, tmux window, zellij tab); in Herdr Core both are one background hc terminal. '
+      + 'or tab (a tab of its own: herdr tab, cmux tab, tmux window, zellij tab); in Herdr Core both are one background hc terminal. '
       + `Unset: SIGIL_PLACEMENT, then ${settingsPath()} (/${COMMAND} placement sets it), then split.`,
     type: 'string',
   })
@@ -721,7 +770,7 @@ export default function sigil(pi: Pi): void {
     promptSnippet: 'Show a Sigil design (and a simulated run of it) to the person in a live viewer',
     parameters: TOOL_SCHEMA,
     async execute(_id, params, _signal, _onUpdate, ctx) {
-      const text = await show(ctx, params, false)
+      const text = await show(ctx, params, params.asked === true)
         .catch((err: unknown) => `sigil: the viewer failed (${String(err)}); sigil view --once still prints the drawing.`)
       return { content: [{ type: 'text', text }], details: {} }
     },
@@ -758,9 +807,8 @@ export default function sigil(pi: Pi): void {
       if (action === 'left' || action === 'right') {
         if (drawing === null) return ctx.ui.notify(`sigil: nothing shown yet: /${COMMAND} FILE`, 'warning')
         const width = drawing.width ?? columns()
-        const across = Math.max(0, ...(drawing.frames[slot(drawing as never, frameIndex(drawing as never, playback))] ?? [])
-          .map(r => r.reduce((n, [t]) => n + [...t].length, 0)))
-        panX = panTo(panX, (action === 'right' ? 1 : -1) * Math.floor(width / 2), across, width)
+        const across = rowsWidth(drawing.frames[slot(drawing as never, frameIndex(drawing as never, playback))] ?? [])
+        panX = panTo(panAt(panX, drawing as never, across, width), (action === 'right' ? 1 : -1) * Math.floor(width / 2), across, width)
         refresh()
         return openWidget(ctx.ui)
       }
@@ -775,7 +823,7 @@ export default function sigil(pi: Pi): void {
         }
         if (Object.keys(input).length === 0) return openWidget(ctx.ui)
       }
-      if (Object.keys(input).length === 0 && display() === 'mod' && request !== null) return openWidget(ctx.ui)
+      if (Object.keys(input).length === 0 && (await display()) === 'mod' && request !== null) return openWidget(ctx.ui)
       const text = await show(ctx, input, true)
       const first = text.split('\n')[0] ?? ''
       ctx.ui.notify(first, first.startsWith('sigil:') ? 'error' : 'info')

@@ -35,7 +35,7 @@ those rows stay text until the engine's Raster takes wide cells.
 `/sigil-pane layout [auto|wrap|pan]` how a wide drawing fits, and
 `/sigil-pane placement [split|tab]` whether `multiplex` opens the view in a split
 to the right (`split`, the default) or in a tab of its own labelled `sigil view`
-(`tab`: a herdr tab in the session's workspace, a tmux window, a zellij tab, opened
+(`tab`: a herdr tab in the session's workspace, a cmux tab in the session's pane, a tmux window, a zellij tab, opened
 without taking the focus where the multiplexer allows). Herdr Core (`hc`) has
 neither: both are one background terminal, `sigil-<terminal id>`, which the reply
 tells the person to open with `hc attach NAME`. Each writes the plugin's

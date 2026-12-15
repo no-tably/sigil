@@ -182,7 +182,24 @@ class HelpersTest(unittest.TestCase):
             "console.log(JSON.stringify(m.plainLines(m.widgetLines(d, req, {at: 281, isPlaying: false},"
             " null, 120, 20))))")
         self.assertIn("frame 282/900", got[0])
-        self.assertEqual(got[1], "[N281]")
+        self.assertEqual(got[1], " " * 57 + "[N281]")             # centred: 6 wide in 120
+
+    def test_a_drawing_narrower_than_the_widget_is_centred_and_a_panned_one_opens_at_home(self):
+        got = self.node(
+            "const st = [[null, null, false]];"
+            "const req = {file: '/a.sigil', view: 'flow', depth: 1};"
+            "const d = (layout, extra) => ({file: 'a.sigil', view: 'flow', width: 100, layout, styles: st,"
+            " frames: [[[['x'.repeat(40), 0]]]], legend: [], summary: 's', lint: [], scenarios: [], ...extra});"
+            "const p = {at: 0, isPlaying: false};"
+            "console.log(JSON.stringify(["
+            " m.plainLines(m.widgetLines(d('wrap', {}), req, p, null, 100, 20))[1],"
+            " m.plainLines(m.widgetLines(d('pan', {home_x: 25, frames: [[[['a'.repeat(25) + 'b'.repeat(25), 0]]]]}),"
+            "   req, p, null, 20, 20))[1],"
+            " m.plainLines(m.widgetLines(d('pan', {home_x: 25, frames: [[[['a'.repeat(25) + 'b'.repeat(25), 0]]]]}),"
+            "   req, p, null, 20, 20, 3))[1]]))")
+        self.assertEqual(got[0], " " * 30 + "x" * 40)               # 40 wide in 100: 30 cells before it
+        self.assertEqual(got[1], "b" * 20)                           # panned: from home_x
+        self.assertEqual(got[2], "a" * 20)                           # where the person panned it
 
 
 # A stand-in for Herdr Core's `hc`: each call's argv to $FAKE_HC_LOG, a line
@@ -204,6 +221,28 @@ esac
 """
 
 
+# A stand-in for cmux's CLI (manaflow-ai/cmux; macOS only, so never run here):
+# each call's argv to $FAKE_CMUX_LOG, a line `@@` after it. `ping` answers;
+# `identify --json` names a focused pane and this session's own (`caller`);
+# new-split and new-surface touch the heartbeat of the control file their
+# `--command` follows, as the live view would, and answer in two of the forms
+# cmux's docs give (UNVERIFIED which one cmux prints).
+FAKE_CMUX = r"""#!/bin/sh
+{ printf '%s\n' "$@"; echo '@@'; } >> "$FAKE_CMUX_LOG"
+verb=$1
+case "$verb" in
+ping) echo PONG ;;
+identify)
+  echo '{"focused":{"pane_ref":"pane:9","surface_ref":"surface:8"},"caller":{"workspace_ref":"workspace:1","pane_ref":"pane:3","surface_ref":"surface:2"}}' ;;
+new-split|new-surface)
+  while [ $# -gt 0 ] && [ "$1" != "--command" ]; do shift; done
+  touch "${2##* }.alive"
+  if [ "$verb" = new-split ]; then echo 'OK surface:7 pane:3 workspace:1'; else echo 'OK surface=surface:8 pane=pane:3'; fi ;;
+*) exit 2 ;;
+esac
+"""
+
+
 class DriveMixin:
     pi_dir: Path | None = None
 
@@ -219,15 +258,20 @@ class DriveMixin:
         (fake / "tmux").chmod(0o755)
         (fake / "hc").write_text(FAKE_HC)
         (fake / "hc").chmod(0o755)
+        (fake / "cmux").write_text(FAKE_CMUX)
+        (fake / "cmux").chmod(0o755)
         cls.tmux_log = tmp / "tmux.log"
         cls.settings = tmp / "xdg" / "sigil" / "viewer.json"
         # Herdr Core's socket: a real one, as the extension looks (HC_TERMINAL_SOCKET)
         sock = socket.socket(socket.AF_UNIX)
         sock.bind(str(tmp / "hc.sock"))
+        cmux_sock = socket.socket(socket.AF_UNIX)   # cmux's, as the extension looks (CMUX_SOCKET_PATH)
+        cmux_sock.bind(str(tmp / "cmux.sock"))
         env = dict(os.environ, PATH=f"{fake}{os.pathsep}{os.environ['PATH']}",
                    FAKE_TMUX_LOG=str(cls.tmux_log), TMPDIR=str(tmp), XDG_CONFIG_HOME=str(tmp / "xdg"),
                    FAKE_HC_LOG=str(tmp / "hc.log"), FAKE_HC_STATE=str(tmp / "hc.json"),
-                   FAKE_HC_SOCKET=str(tmp / "hc.sock"))
+                   FAKE_HC_SOCKET=str(tmp / "hc.sock"),
+                   FAKE_CMUX_LOG=str(tmp / "cmux.log"), FAKE_CMUX_SOCKET=str(tmp / "cmux.sock"))
         argv = [NODE, str(DRIVE), str(index), str(SHOP.relative_to(ROOT))]
         if cls.pi_dir is not None:
             argv.append(str(cls.pi_dir))
@@ -235,6 +279,7 @@ class DriveMixin:
             r = subprocess.run(argv, capture_output=True, text=True, timeout=300, cwd=ROOT, env=env)
         finally:
             sock.close()
+            cmux_sock.close()
         assert r.returncode == 0, r.stderr
         cls.out = json.loads(r.stdout)
         cls.steps = {s["name"]: s for s in cls.out["steps"]}
@@ -258,6 +303,13 @@ class DriveMixin:
         self.assertIn("this terminal has 100", s["reply"])
         self.assertIn("/sigil-pane", s["reply"])
         self.assertIn("lint: OK", s["reply"])
+
+    def test_an_asked_tool_call_opens_the_widget_at_any_width(self):
+        s = self.steps["narrow tool call, asked"]
+        self.assertTrue(s["widget"])
+        self.assertIn("Shown in the sigil widget", s["reply"])
+        self.assertNotIn("waiting", s["reply"])
+        self.assertFalse(self.steps["close after asked"]["widget"])
 
     def test_the_command_opens_it_at_any_width(self):
         s = self.steps["command opens it"]
@@ -403,6 +455,56 @@ class DriveMixin:
         self.assertEqual([c[0] for c in calls], ["get", "run", "get"])   # no second run
         control = json.loads(Path(calls[1][-1]).read_text())
         self.assertIn("--graph", control["argv"])
+
+    def cmux_calls(self, name: str) -> list[list[str]]:
+        log = self.steps[name]["cmux"] or ""
+        return [c.strip("\n").split("\n") for c in log.split("@@\n") if c.strip()]
+
+    def test_cmux_is_found_before_the_tmux_claude_teams_fakes(self):
+        self.assertEqual(self.note("cmux display"),
+                         ["info", "display: auto → multiplex (cmux detected) · from --sigil-display"])
+        s = self.steps["cmux opens"]
+        self.assertIn("Opened a cmux split running sigil view live", s["reply"])
+        self.assertIn("lint: OK", s["reply"])
+        self.assertEqual(s["tmux"], "")                       # nothing through the tmux shim
+        (split,) = self.cmux_calls("cmux opens")
+        self.assertEqual(split[:7], ["new-split", "right", "--workspace", "workspace:1", "--surface", "surface:2",
+                                     "--command"])
+        self.assertEqual(len(split), 8)
+        self.assertRegex(split[7], r"^exec python3 \S+/skills/sigil/scripts/bin/sigil frames follow \S+/control\.json$")
+
+    def test_a_cmux_split_still_up_is_reused(self):
+        s = self.steps["cmux reused"]
+        self.assertIn("Shown in the cmux split", s["reply"])
+        calls = self.cmux_calls("cmux reused")
+        self.assertEqual([c[0] for c in calls], ["new-split"])   # no second split
+        control = json.loads(Path(calls[0][7].split(" ")[-1]).read_text())
+        self.assertIn("--graph", control["argv"])
+
+    def test_a_cmux_tab_opens_in_this_sessions_own_pane_unfocused(self):
+        s = self.steps["cmux tab"]
+        self.assertIn("Opened a cmux tab running sigil view live", s["reply"])
+        calls = self.cmux_calls("cmux tab")
+        self.assertEqual([c[0] for c in calls], ["new-split", "identify", "new-surface"])
+        self.assertEqual(calls[1], ["identify", "--json"])
+        self.assertEqual(calls[2][:10], ["new-surface", "--workspace", "workspace:1", "--pane", "pane:3",
+                                         "--type", "terminal", "--focus", "false", "--command"])
+
+    def test_after_a_reload_cmux_opens_a_second_split(self):
+        s = self.steps["cmux after a reload"]
+        self.assertIn("Opened a cmux split", s["reply"])
+        self.assertEqual([c[0] for c in self.cmux_calls("cmux after a reload")],
+                         ["new-split", "identify", "new-surface", "new-split"])
+
+    def test_cmux_nesting_staleness_and_the_relay(self):
+        self.assertEqual(self.note("cmux nested tmux"),
+                         ["info", "display: auto → multiplex (tmux detected) · from --sigil-display"])
+        self.assertEqual(self.note("cmux stale socket"),
+                         ["info", "display: auto → multiplex (tmux detected) · from --sigil-display"])
+        self.assertNotIn("ping", [c[0] for c in self.cmux_calls("cmux stale socket")])
+        self.assertEqual(self.note("cmux ping"),
+                         ["info", "display: auto → multiplex (cmux detected) · from --sigil-display"])
+        self.assertEqual(self.cmux_calls("cmux ping")[-1], ["ping"])
 
     def test_a_stale_hc_socket_is_not_hc(self):
         self.assertEqual(self.note("hc stale socket"),

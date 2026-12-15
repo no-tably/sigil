@@ -53,9 +53,11 @@ function world(on: On, opts: { isPlaced: boolean; env?: Record<string, string>; 
   on('tool.register', ($, e) => ({ value: { tool: `mcp__sigil__${e.name}` } }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('fs.exists', () => ({ value: true }))
+  // a `.sock` path is a socket (stat's kind `other`), a `.alive` file a heartbeat just touched
   on('fs.stat', ($, e) => (opts.missing?.(e.path) ? { deny: 'ENOENT' } : { value: e.path.endsWith('.alive')
     ? { kind: 'file', size: 4, mtimeMs: 9_000, isLink: false }
-    : { kind: 'file', size: 10, mtimeMs: 1, isLink: false, realPath: FILE } }))
+    : e.path.endsWith('.sock') ? { kind: 'other', size: 0, mtimeMs: 1, isLink: false }
+      : { kind: 'file', size: 10, mtimeMs: 1, isLink: false, realPath: FILE } }))
   on('fs.write', ($, e) => {
     seen.writes.push({ path: e.path, text: e.text })
     return { value: undefined }
@@ -99,6 +101,24 @@ describe('mod display', () => {
     expect(String(result)).toContain('waiting')
     expect(String(result)).toContain('144')
     expect(String(result)).toContain('/sigil-pane')
+  })
+
+  test('the agent asked to show it (asked: true): the reply says Claude Code did not seat it, never "did not ask"', { options: { display: 'mod' } }, async ($, on) => {
+    const seen = world(on, { isPlaced: false })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil', asked: true })
+    expect(String(result)).toContain('The sigil pane is waiting: Claude Code did not seat it (unasked panes need 144 columns')
+    expect(String(result)).not.toContain('did not ask')
+    expect(String(result)).toContain('/sigil-pane')
+    expect(seen.focused).toEqual([false])   // the agent's open never takes the keys
+  })
+
+  test('asked: true where Claude Code seats it: shown, and the flag is no part of the request', { options: { display: 'mod' } }, async ($, on) => {
+    const seen = world(on, { isPlaced: true })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil', asked: true })
+    expect(String(result)).toContain('Shown in the sigil pane')
+    expect(seen.runs.find(argv => argv.includes('draw'))).not.toContain('--asked')
   })
 
   test('a run is shown at its last frame unless asked; flow passes through', { options: { display: 'mod' } }, async ($, on) => {
@@ -155,6 +175,22 @@ describe('mod display', () => {
     expect(await desk.find({ key: 'view-flow' })).toMatchObject({ props: { label: '[flow]', hotkey: '3' } })
     expect(await desk.find({ key: 'view-run' })).toMatchObject({ props: { label: 'run', hotkey: '4' } })
     expect((await desk.findAll({ type: 'Box' })).some(box => box.props.height === 40)).toBe(true)   // docked: fills, info at the bottom
+  })
+
+  test('a drawing narrower than the pane is centred in it', { options: { display: 'mod' } }, async ($, on) => {
+    const narrow = (argv: readonly string[]) => (argv.includes('draw')
+      ? JSON.stringify({ ...JSON.parse(drawingOf(argv)), layout: 'wrap', frames: [[[['[API]' + '─'.repeat(35), 0]]]] })
+      : '')
+    world(on, { isPlaced: true, stdout: narrow })
+    await $.session.start(START)
+    await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    const props = { title: 'Sigil', isFocused: false, bodyColumns: 100, placement: 'dock' as const,
+      scroll: { offset: 0, bodyRows: 40 }, view: {} }
+    for (const surface of ['terminal', 'desktop'] as const) {
+      const pane = await $.ui.mount({ plugin: 'sigil', surface, component: 'Pane', props, requestId: 'sigil' })
+      const boxes = await pane.findAll({ type: 'Box' })
+      expect(boxes.filter(box => box.props.paddingLeft === 30)).toHaveLength(1)   // 40 wide in 100: 30 cells before it
+    }
   })
 
   test('a wide character in the drawing is itself over its two cells: such rows are text, not a Raster', { options: { display: 'mod' } }, async ($, on) => {
@@ -452,8 +488,112 @@ describe('multiplex display in Herdr Core (hc)', () => {
     world(on, { isPlaced: true })
     await $.session.start(START)
     const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
-    expect(String(result)).toBe('sigil: display is multiplex, but no Herdr Core (hc), herdr, tmux or zellij session was found; '
+    expect(String(result)).toBe('sigil: display is multiplex, but no Herdr Core (hc), herdr, cmux, tmux or zellij session was found; '
       + '/sigil-pane display mod draws in the pane.')
+  })
+})
+
+describe('multiplex display in cmux', () => {
+  // cmux claude-teams: both ids, a live socket, and a fake TMUX (its tmux shim on PATH)
+  const TEAMS = { CMUX_WORKSPACE_ID: 'workspace:1', CMUX_SURFACE_ID: 'surface:2', CMUX_SOCKET_PATH: '/tmp/cmux.sock',
+    TMUX: '/tmp/shim,1,0', TMUX_PANE: '%1', CMUX_CLAUDE_TEAMS_CMUX_BIN: '/x/cmux', TMPDIR: '/t' }
+  const cmux = (seen: World) => seen.runs.filter(argv => argv[0] === 'cmux')
+  const run = { origin: { kind: 'composer' as const }, presentation: { isFullscreen: true, columns: 90 } }
+
+  test('a split right of this surface, never through the tmux shim; reused while it is up', async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: TEAMS,
+      stdout: argv => (argv[1] === 'new-split' ? 'OK surface:7 pane:3 workspace:1\n' : undefined) })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil', view: 'tree' })
+    expect(seen.runs.some(argv => argv[0] === 'tmux')).toBe(false)
+    expect(seen.opens).toBe(0)
+    const [split] = cmux(seen)
+    expect(split?.slice(0, 8)).toEqual(['cmux', 'new-split', 'right', '--workspace', 'workspace:1', '--surface', 'surface:2', '--command'])
+    expect(split?.[8]).toMatch(/^exec python3 \S+\/sigil frames follow \/t\/sigil-view-q1\/control\.json$/)
+    expect(split).toHaveLength(9)
+    expect(String(result)).toContain('Opened a cmux split running sigil view live')
+    expect(String(result)).toContain('lint: OK')
+    const again = await $.tool.call({ tool: 'mcp__sigil__view', view: 'graph' })   // still up (.alive): rewritten only
+    expect(String(again.result)).toContain('Shown in the cmux split')
+    expect(cmux(seen)).toHaveLength(1)
+    expect(JSON.parse(seen.writes.at(-1)?.text ?? '{}')).toEqual({ argv: [FILE, '--depth', '1', '--graph'] })
+  })
+
+  test('a bare OK names no surface: the split still opens', async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: TEAMS, stdout: argv => (argv[1] === 'new-split' ? 'OK\n' : undefined) })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    expect(String(result)).toContain('Opened a cmux split')
+    expect(cmux(seen)).toHaveLength(1)
+  })
+
+  test("a tab: a new surface in this session's own pane, unfocused", { options: { placement: 'tab' } }, async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: TEAMS,
+      stdout: argv => (argv[1] === 'identify'
+        ? '{"focused":{"pane_ref":"pane:9","surface_ref":"surface:8"},"caller":{"workspace_ref":"workspace:1","pane_ref":"pane:3","surface_ref":"surface:2"}}'
+        : argv[1] === 'new-surface' ? 'OK surface=surface:5 pane=pane:3' : undefined) })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    expect(cmux(seen).map(argv => argv[1])).toEqual(['identify', 'new-surface'])
+    expect(cmux(seen)[1]?.slice(0, 11)).toEqual(['cmux', 'new-surface', '--workspace', 'workspace:1', '--pane', 'pane:3',
+      '--type', 'terminal', '--focus', 'false', '--command'])
+    expect(String(result)).toContain('Opened a cmux tab running sigil view live')
+  })
+
+  test('a tab where cmux identify names no pane is said, not opened in the focused one', { options: { placement: 'tab' } }, async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: TEAMS, exit: argv => (argv[1] === 'identify' ? 1 : 0) })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    expect(String(result)).toContain('cmux identify named no pane for this session')
+    expect(String(result)).toContain('/sigil-pane placement split')
+    expect(cmux(seen).map(argv => argv[1])).toEqual(['identify'])
+  })
+
+  test('a real tmux started inside cmux (no claude-teams) is nearer', { options: { display: 'auto' } }, async ($, on) => {
+    const { CMUX_CLAUDE_TEAMS_CMUX_BIN: _teams, ...nested } = TEAMS
+    world(on, { isPlaced: true, env: nested })
+    await $.session.start(START)
+    expect((await $.command.run({ command: 'sigil-pane', args: 'display', ...run })).text)
+      .toBe('display: auto → multiplex (tmux detected) · from /config sigil.display')
+  })
+
+  test('display says cmux is detected', { options: { display: 'auto' } }, async ($, on) => {
+    world(on, { isPlaced: true, env: TEAMS })
+    await $.session.start(START)
+    expect((await $.command.run({ command: 'sigil-pane', args: 'display', ...run })).text)
+      .toBe('display: auto → multiplex (cmux detected) · from /config sigil.display')
+  })
+
+  test('a socket path naming a regular file is stale: it falls through, with no ping', { options: { display: 'auto' } }, async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: { ...TEAMS, CMUX_SOCKET_PATH: '/tmp/cmux.json' } })
+    await $.session.start(START)
+    expect((await $.command.run({ command: 'sigil-pane', args: 'display', ...run })).text)
+      .toBe('display: auto → multiplex (tmux detected) · from /config sigil.display')
+    expect(cmux(seen)).toEqual([])
+  })
+
+  test('no socket file at all (the cmux ssh relay): cmux if `cmux ping` answers, asked once', { options: { display: 'auto' } }, async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: TEAMS, missing: path => path === '/tmp/cmux.sock' })
+    await $.session.start(START)
+    expect((await $.command.run({ command: 'sigil-pane', args: 'display', ...run })).text)
+      .toBe('display: auto → multiplex (cmux detected) · from /config sigil.display')
+    await $.command.run({ command: 'sigil-pane', args: 'display', ...run })
+    expect(cmux(seen)).toEqual([['cmux', 'ping']])
+  })
+
+  test('no socket file and no answer to `cmux ping`: not cmux', { options: { display: 'auto' } }, async ($, on) => {
+    world(on, { isPlaced: true, env: TEAMS, missing: path => path === '/tmp/cmux.sock', exit: argv => (argv[1] === 'ping' ? 1 : 0) })
+    await $.session.start(START)
+    expect((await $.command.run({ command: 'sigil-pane', args: 'display', ...run })).text)
+      .toBe('display: auto → multiplex (tmux detected) · from /config sigil.display')
+  })
+
+  test('CMUX_SOCKET, the deprecated alias, is read when CMUX_SOCKET_PATH is unset', { options: { display: 'auto' } }, async ($, on) => {
+    const { CMUX_SOCKET_PATH: _path, ...rest } = TEAMS
+    world(on, { isPlaced: true, env: { ...rest, CMUX_SOCKET: '/run/cmux.json' } })
+    await $.session.start(START)
+    expect((await $.command.run({ command: 'sigil-pane', args: 'display', ...run })).text)
+      .toBe('display: auto → multiplex (tmux detected) · from /config sigil.display')   // a file there: stale
   })
 })
 
@@ -519,6 +659,28 @@ describe('/sigil-pane layout', () => {
     expect(await desk.find({ type: 'Text', text: '─'.repeat(20) })).toBeDefined()
     await desk.press({ key: 'left' })
     expect(await desk.find({ type: 'Text', text: '[API]' + '─'.repeat(15) })).toBeDefined()
+    expect((await desk.findAll({ type: 'Box' })).some(box => typeof box.props.paddingLeft === 'number' && box.props.paddingLeft > 0)).toBe(false)   // panned: not centred
+  })
+
+  test('a panned drawing opens at the home_x sigil frames gave, until the person pans it', { options: { display: 'mod', layout: 'pan' } }, async ($, on) => {
+    const wide = (argv: readonly string[]) => (argv.includes('draw')
+      ? JSON.stringify({ ...JSON.parse(drawingOf(argv)), layout: 'pan', home_x: 12,
+        frames: [[[['[API]' + '─'.repeat(40) + '[Entry]', 0]]]] })
+      : '')
+    world(on, { isPlaced: true, stdout: wide })
+    await $.session.start(START)
+    await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    const props = { title: 'Sigil', isFocused: true, bodyColumns: 20, placement: 'dock' as const,
+      scroll: { offset: 0, bodyRows: 40 }, view: {} }
+    const desk = await $.ui.mount({ plugin: 'sigil', surface: 'desktop', component: 'Pane', props, requestId: 'sigil' })
+    expect(await desk.find({ type: 'Text', text: '─'.repeat(20) })).toBeDefined()        // from column 12
+    await desk.press({ key: 'right' })
+    await desk.press({ key: 'right' })
+    expect(await desk.find({ type: 'Text', text: '─'.repeat(13) + '[Entry]' })).toBeDefined()   // 12, 22, 32: the right edge
+    for (let i = 0; i < 4; i++) await desk.press({ key: 'left' })
+    expect(await desk.find({ type: 'Text', text: '[API]' + '─'.repeat(15) })).toBeDefined()
+    await $.tool.call({ tool: 'mcp__sigil__view', view: 'tree' })                         // a new request: home again
+    expect(await desk.find({ type: 'Text', text: '─'.repeat(20) })).toBeDefined()
   })
 })
 
