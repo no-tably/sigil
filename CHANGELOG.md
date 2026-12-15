@@ -2,7 +2,13 @@
 
 Each release's notes, newest first. The same text is the GitHub release's description.
 
-## Unreleased
+## 0.7.2 — 2026-12-15
+
+Agent usability. The skill now says to keep one design, refined in place, and to
+lift behaviour that components share into one wired unit instead of copying it.
+New design lint (SGL196–SGL199) keeps a growing document from turning into prose.
+The viewer fits and centres the drawing in the pane with no keys pressed, and it
+finds Herdr Core (`hc`) and cmux. Read **Upgrading** before re-exporting a spec.
 
 ### Upgrading
 
