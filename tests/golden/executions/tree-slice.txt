@@ -1,12 +1,8 @@
-   ── L1 · crawl ─────────────────────────────
-┌─ [Parser] ◀────────────────────────────┬─●─┐
-│  ├┄┄ [Lexer] ────────────────────────● │ │ │
-│  └┄┄ [Builder] ↻ ◀───────────────────┘ │ │ │
-│                                        │ │ │
-│  [Crawler] ⋯ ──────────────────────────● │ │
-│  [Doc.walk] ⋯ ◀──────────────────────────┘ │
-├─ ↺ loop @each page of {Site}.pages         │
-└─ [Indexer] ⋯ ──────────────────────────────●
+   ── L1 · crawl ──────────────────────────────────────────────────────────────────
+┌─ [Parser] ─────────────────────────────◀ [Crawler] ⋯ → [Doc.walk] ⋯ ◀ [Indexer] ⋯
+│  ├┄┄ [Lexer] ────────────────────────●
+│  └┄┄ [Builder] ↻ ◀───────────────────┘
+└─ ↺ loop @each page of {Site}.pages
 
 tree   ─ contains  ┄ := internals  & has  * spawns  ? when  $ from data  @ attached  ! alerts
        = gathers  _ one of  (N) weight

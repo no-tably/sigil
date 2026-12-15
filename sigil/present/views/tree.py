@@ -445,9 +445,8 @@ class _TreeSetup(NamedTuple):
 
 
 def _is_stub(n) -> bool:
-    """A slice's boundary stub (kit.is_stub where the kit has it)."""
-    test = getattr(kit, "is_stub", None)
-    return bool(test(n)) if test is not None else bool(n.attrs.get(STUB_ATTR))
+    """A slice's boundary stub (kit.is_stub)."""
+    return kit.is_stub(n)
 
 
 def _stubs(scn) -> frozenset:
@@ -465,7 +464,9 @@ def _unstubbed(rows, wires, stubs: frozenset) -> list:
     out = []
     for k, r in enumerate(rows):
         leaf = k + 1 >= len(rows) or rows[k + 1].depth <= r.depth
-        if r.node.id in stubs and r.node.id not in linked and leaf:
+        # the row's own node: a member drawn inside an expansion can share a
+        # stub's id (`[Data]` in [Core] beside the stub `[Data] ⋯`)
+        if _is_stub(r.node) and r.node.id not in linked and leaf:
             continue
         out.append(r)
     return out
@@ -791,7 +792,7 @@ def _tree_banners(rows, g):
                 continue
             ys = [first[(id(G), m)] for m in members]
             intro = [first[(id(G), m)] for m in members if est.get(m, 0) >= b.lines[0]]
-            at, prio = (min(intro), 2) if intro else (max(ys) + 1, 0)
+            at, prio = (min(intro), 2) if intro else (_subtree_end(rows, max(ys)), 0)
             span = b.lines[1] - b.lines[0]
             pending.append((at, (prio, -span), Banner("block", kit.block_title_runs(b),
                                                               kit.block_note_key(b)), ys))
@@ -810,6 +811,16 @@ def _tree_banners(rows, g):
             new_at[i] = len(out)
             out.append(rows[i])
     return out, [_Bracket(h, [new_at[y] for y in ys]) for h, ys in brackets]
+
+
+def _subtree_end(rows, y: int) -> int:
+    """The index after row y's subtree: the rows below it that are deeper (a
+    block header said after its last member row goes after that member's
+    parts, not between the member and them)."""
+    d, j = rows[y].depth, y + 1
+    while j < len(rows) and isinstance(rows[j], TreeRow) and rows[j].depth > d:
+        j += 1
+    return j
 
 
 BRACKET_GAP = 2                                 # columns between block brackets
@@ -1235,7 +1246,10 @@ def _collect_lanes(cv: kit.Canvas, wires, out: _Outline, homes: dict,
         ys = out.by_id.get(nid, [])
         if path:
             ys = [y for y in ys if out.chain_at[y][-len(path):] == tuple(path)]
-        return [y for y in ys if out.graph_at[y] is home] or ys
+        own = [y for y in ys if out.graph_at[y] is home]
+        # a stub's rows elsewhere are another node of its name (a member of an
+        # expansion), not the stub: the stub's row is left out (_unstubbed)
+        return own if own or nid in stubs else ys
 
     def cv_nodes(nid):
         for graph in homes.values():
