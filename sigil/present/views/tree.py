@@ -32,7 +32,6 @@ from sigil.model import scene
 LANE_GAP = 2
 WIRES = ("auto", "bundle", "quiet", "off", "all")   # --wires, in the order key b cycles them
 TRUNK_AUTO_COLS = 10     # wires auto: bundle into trunks past this many gutter columns
-STUB_ATTR = "slice_stub"  # a slice's boundary node (model.slice.STUB; kit.is_stub)
 INTERNAL_MARK = "┄"      # an expansion's member: its branch and rail drawn dotted (┆ ├┄)
 ONE_OF_BRACE = ("⎫", "⎪", "⎭")  # top / middle / bottom of the brace joining `_` siblings
 
@@ -254,7 +253,7 @@ def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
     <Paid>`); off — no gutter, each row's lane counts after its label (`→3
     ◀2`), its chips still on the right; auto (the default) — all, or bundle
     when the gutter takes more than TRUNK_AUTO_COLS columns or the drawing
-    does not fit `width`. A lane whose far end is a slice's stub (STUB_ATTR)
+    does not fit `width`. A lane whose far end is a slice's stub (kit.is_stub)
     draws no vertical: its live row ends in a plug naming the stub
     (`→ [SagaRunner] ⋯`, `◀ [SagaRunner] ⋯`), and a stub row no lane is left
     on is not drawn.
@@ -444,15 +443,10 @@ class _TreeSetup(NamedTuple):
     stubs: frozenset = frozenset()   # a slice's stub node ids (_stubs)
 
 
-def _is_stub(n) -> bool:
-    """A slice's boundary stub (kit.is_stub)."""
-    return kit.is_stub(n)
-
-
 def _stubs(scn) -> frozenset:
     """The ids of the scene's nodes that are a slice's stubs."""
     return frozenset(nid for nid, sn in scn.nodes.items()
-                     if sn.node is not None and _is_stub(sn.node))
+                     if sn.node is not None and kit.is_stub(sn.node))
 
 
 def _unstubbed(rows, wires, stubs: frozenset) -> list:
@@ -466,7 +460,7 @@ def _unstubbed(rows, wires, stubs: frozenset) -> list:
         leaf = k + 1 >= len(rows) or rows[k + 1].depth <= r.depth
         # the row's own node: a member drawn inside an expansion can share a
         # stub's id (`[Data]` in [Core] beside the stub `[Data] ⋯`)
-        if _is_stub(r.node) and r.node.id not in linked and leaf:
+        if kit.is_stub(r.node) and r.node.id not in linked and leaf:
             continue
         out.append(r)
     return out
@@ -1266,8 +1260,7 @@ def _collect_lanes(cv: kit.Canvas, wires, out: _Outline, homes: dict,
         if (not sy or not dy) and (sy or dy) and (w.src in stubs or w.dst in stubs):
             far = w.dst if sy else w.src
             n = cv_nodes(far)
-            label = kit.node_label(n) if n is not None else far
-            label += "" if label.endswith("⋯") else " ⋯"
+            label = kit.node_label(n) if n is not None else f"{far} {kit.STUB_MARK}"
             ys = sy or dy
             lanes.append(_Lane(min(ys), max(ys), w, sy, dy, idents,
                                bound=("→ " if sy else "◀ ") + label))

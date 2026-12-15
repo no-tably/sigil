@@ -27,7 +27,7 @@ _DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_DIR))
 
 from sigil.core import parse  # noqa: E402
-from sigil.model import scene, sim  # noqa: E402
+from sigil.model import scene, sim, slice as mslice  # noqa: E402
 from sigil.present import kit  # noqa: E402
 from sigil.present.views import tree as vtree  # noqa: E402
 
@@ -203,7 +203,7 @@ class StubPlugs(unittest.TestCase):
         g = parse.parse_document(doc)
         for n in g.nodes.values():
             if n.name in names:
-                n.attrs = {**n.attrs, vtree.STUB_ATTR: True}
+                n.attrs = {**n.attrs, mslice.STUB: True}
         return g
 
     def test_a_lane_into_a_stub_is_a_plug(self):
