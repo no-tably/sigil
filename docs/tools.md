@@ -16,6 +16,7 @@ sigil lint FILE|- [--deep] [--dialect D]
 sigil check [FILE|-] [--mode M] [--k N] [--budget N] [--limit NAME=N] [--overlaps …] [--json] [--export] [--all-rules] [--rules]
 sigil view FILE [--once] [--graph|--tree|--flow|--run] [--sim S] …
 sigil view FILE --structure [--json]
+sigil view FILE --slices [--json]
 sigil export SPEC --out DIR [--name NAME] [--limit NAME=N] [--json] [--dry-run]
 sigil export FILE --mermaid [--depth N|all] [--composition subgraphs|edges|none]
 sigil export FILE --mermaid --spine [--name NAME]
@@ -572,6 +573,12 @@ Options:
   (20 frames of an episode, from t0)`).
 - `--structure` prints no drawing: the design read as units (see
   [below](#sigil-view-file---structure)). `--json` prints the same as data.
+- `--focus SPEC` draws one slice of the design (see [Slices](#slices)), in any
+  view and with `--sim`, `--checks` and `--run`; repeat it or join specs with
+  commas for their union. A spec that names nothing exits 2 and lists the slices.
+- `--slices` prints no drawing: the slices `--focus` can name, one a row (kind,
+  name, `:line`, size, `= [X]` when a section is one unit, `in [Owner]` for a
+  nested one); `--json` the same as data. Any mode, exit 0.
 - `--checks` marks composition-check findings on the drawing, with a checks legend.
   Each finding's question follows the lint summary.
 - `--compact` starts without the blank row between top-level units.
@@ -725,6 +732,7 @@ Live keys:
 | `p` `m` `a` | payloads · modifiers · access |
 | `d` `s` `l` | depth · spacing · lint |
 | `o` | layout: auto → wrap → pan (the status bar says what is shown) |
+| `/` `{` `}` `F` | slices: `/` opens a picker (type to filter; a digit or enter picks, esc closes), `{` `}` the previous / next slice in document order, `F` the whole design again |
 | `f` | flip between wrap and pan (sets `o`'s layout) |
 | arrows, `h` `j` `k` `L` | pan; mouse drag pans, the wheel scrolls (shift+wheel across) |
 | `z` `g` | centre · home |
@@ -735,6 +743,36 @@ The live view repaints only the cells that changed. It draws in the colours the
 terminal says it shows: 24-bit when `COLORTERM` (or `TERM`) says so, else the
 nearest of 256 or 16 colours, and none when `NO_COLOR` is set and not empty.
 `--once`, `frames` and `highlight` don't change with the terminal.
+
+### Slices
+
+A slice is one piece of a large design, drawn alone: `--focus SPEC`, the live
+view's `/` picker, the viewer tool's `focus`. SPEC is a comma list of terms:
+
+- a glyph (`[Narrator]`, `{Quest}`, `|Ledger|`, `(Operator)`, `<Paid>`). One that
+  owns an expansion, a state machine or a `\-` subtree is a unit: the glyph, its
+  expansion kept whole (`--depth` still applies inside it), its subtree and its
+  machine. Any other glyph is itself and its neighbours; `+N` widens to N hops (1
+  by default). A glyph written only inside an expansion re-roots the slice there
+  (the summary says `inside [Core]`);
+- bare text, a `--- section ---`, by the first rule that hits (case folded): the
+  exact title (`L2: Campaign` or `Campaign`); a level (`L2`: every L2 section); a
+  unique title prefix; a unique substring; else a unique glyph name (`Narrator`);
+- `#A-B`: source lines A to B.
+
+A section's members are the nodes that live in it: where they are defined (`X :=
+{ … }`, `state X { … }`), else where they are first written; plus the tree entries,
+access principals and stores written in it. The slice keeps every flow that
+touches a member and every flow written in it; the far end of a kept flow that is
+no member is a stub, drawn in its kind's muted colour, unfilled, its label `⋯`.
+The run is always the whole design's (the slice's views show it on what they draw;
+the run view folds the lanes of other nodes into one dim `⋯ outside the slice (n)`
+lane, and the status bar says `outside the slice` when the run acts only there).
+Lint and the checks stay whole-document: the summary says `lint: 3 warnings (1 in
+slice)` and `--once` lists the slice's diagnostics first, the rest prefixed
+`(outside) `. In the live view a save re-resolves the spec; one that no longer
+matches draws the whole document and says `focus 'Act' no longer matches: F
+clears, / picks`.
 
 ### `sigil view FILE --structure`
 
@@ -847,12 +885,18 @@ The tool's input:
   of frames at a time.
 - `play` — `true` plays the run, `false` pauses it.
 - `payloads` — show flow payloads.
+- `focus` — one slice of the design (see [Slices](#slices)): a section title or
+  level, a unit or glyph, several joined by commas; `""` shows the whole design.
+  Like `scenario`, it is kept only while the file is the same. In a split it
+  becomes `--focus`.
 
 A field you leave out keeps its last value. The reply says where the document is
 shown, then gives the summary line, lint, the run's step at that frame, its
 narration line (`now: …`, in the viewer's words) and path (`path: …`, the hop now
 marked `▸`), the run's
-outcome, and the scenario names. It never returns the drawing:
+outcome, and the scenario names; with a focus, `slice: L2: Campaign — 14 of 50
+nodes (6 stubs)` after the summary, and always `slices: …` (the first 12 names
+`focus` can give). It never returns the drawing:
 `sigil view --once` prints that.
 
 `/sigil-pane` takes the same fields as words, in any order: `FILE`, a view name,
@@ -1052,9 +1096,11 @@ What the Claude Code pane and the pi widget run; not meant to be typed.
 
 - `sigil frames draw FILE [--view graph|tree|flow|run] [--depth N|all] [--width N]
   [--height N] [--layout auto|wrap|pan] [--scenario NAME [--from N|last] [--count N]]
-  [--payloads] [--theme NAME] [--dialect D] [--limit NAME=N]` prints the drawing as one JSON
+  [--payloads] [--focus SPEC] [--theme NAME] [--dialect D] [--limit NAME=N]` prints the drawing as one JSON
   object of packed rows (text and a style id per run, a style table with hex
-  colours), with the legend, summary, lint and scenarios, and for a run its frames
+  colours), with the legend, summary, lint, scenarios and `slices` (the names
+  `--focus` can give; with `--focus`, `slice`: its name, spec, nodes of how many,
+  edges and stubs, and the drawing is the slice's), and for a run its frames
   a window at a time. Widths are grapheme clusters (cure's rule): a wide cluster
   is its first code point and then a `\u0000` cell, which draws nothing, and a
   cluster longer than one code point (a letter and its marks, an emoji ZWJ
@@ -1069,7 +1115,9 @@ What the Claude Code pane and the pi widget run; not meant to be typed.
   least 1 (a smaller one is refused, exit 2).
 - `sigil frames follow CONTROL` runs `sigil view` live with the flags in the
   control file, restarting it each time the file is rewritten (the `multiplex`
-  split). The control file names a `sigil view` command line, which can load a
+  split). Beside `"argv"`, the control file may hold `"focus"`: a slice spec or a
+  list of them, added as `--focus` (joined by commas) unless argv has one; another
+  type is ignored. The control file names a `sigil view` command line, which can load a
   dialect's code (`--dialect`), so follow refuses one, or one in a directory, that
   another user could write or that is not yours (it says why on screen, runs
   nothing and exits 2 when the split closes); see [the viewer plugin

@@ -61,12 +61,14 @@ library only. Write the document to a file (e.g. `/tmp/doc.sigil`) first; `sigil
 | Call graph, left to right | `python3 scripts/bin/sigil view FILE --once [--payloads]` (the default view; `--flow` names it) | bare glyph labels in columns by call depth, a node's first callee on its row (`[API] ─┬─▶ [Payments]`, `├─✖ <Failed>`); one row per callee, so it reads like a call tree and is usually the shortest drawing; `--sim` / `--checks` work here too |
 | One run as a timeline | `python3 scripts/bin/sigil view FILE --once --run [--sim SCENARIO] [--depth N] [--unroll N\|all] [--json]` | what did happen in one run (the happy one without `--sim`; every level unless `--depth` folds deeper lanes into their node's): a lane per participant, instance (`{Transform·2}`), recursion level (`↻2`) and activations at once (`∥2`), time left to right; `↺2` over the ruler a loop's next iteration; `█` working, `░` waiting, a call `╰──▶` at its send tick, retries `╰───✖╰───✖`, a reply `───↩`, `✕` failed, `◌` a spawn in flight, `{…×k more}` folded instances; a note per lane in plain words ("4 attempts, each fails"). `--json`: the timeline as data (lanes, spans with their waits, moves, marks) |
 | Hierarchy + wiring | `python3 scripts/bin/sigil view FILE --once --tree [--compact]` | composition tree as an outline, each flow as a lane (`●` source, `◀` targets) + legend; `--compact` drops the blank row between top-level units |
-| Live view for a human | `python3 scripts/bin/sigil view FILE` | full-screen view that redraws on every save (tell the user to run it in their own terminal); keys: `1` `2` `3` `4` graph / tree / flow / run, `t` the next view, `x` sim mode (in it: space play / pause, `,` `.` a frame, `<` `>` an event, `[` `]` scenario, `-` `+` speed, `w` follow), `n` notes (in the run view: run notes / the design's / none), `u` the run view's folding, `e` triggers, `v` events (where they land / as nodes), `s` spacing, `o` layout (auto / wrap: fit the width, grow down / pan: natural, pan across; `f` flips wrap and pan; `--layout` to start in one), `c` checks overlay, `d` depth, `p` payloads, `m` modifiers, `a` access, `l` lint, arrows / `h j k L` or mouse drag / wheel pan, `z` centre, `g` home, `r` reload, `q` quit |
+| Live view for a human | `python3 scripts/bin/sigil view FILE` | full-screen view that redraws on every save (tell the user to run it in their own terminal); keys: `1` `2` `3` `4` graph / tree / flow / run, `t` the next view, `x` sim mode (in it: space play / pause, `,` `.` a frame, `<` `>` an event, `[` `]` scenario, `-` `+` speed, `w` follow), `n` notes (in the run view: run notes / the design's / none), `u` the run view's folding, `e` triggers, `v` events (where they land / as nodes), `s` spacing, `o` layout (auto / wrap: fit the width, grow down / pan: natural, pan across; `f` flips wrap and pan; `--layout` to start in one), `c` checks overlay, `d` depth, `p` payloads, `m` modifiers, `a` access, `/` pick a slice (type to filter, a digit or enter picks), `{` `}` the previous / next slice, `F` the whole design, `l` lint, arrows / `h j k L` or mouse drag / wheel pan, `z` centre, `g` home, `r` reload, `q` quit |
 | Run every pathway | `python3 scripts/bin/sigil view FILE --sim all [--json]` | no drawing: per scenario `NAME outcome N frames label`, then indented facts — `states:` each machine's end state, `failed:` what failed (`↩ fallback`, `critical`), `routes:` failure routes taken, `ignored:` events a state had no transition for, `waiting:` nodes left blocked, `open:` joins left open, `bounds:` a base case, visit limit, spawn cap, loop at the cap or cut — then `N scenarios: a ok, b failed, c cut`; always exit 0. `--sim list`: the scenario names and labels |
 | Walk one pathway | `python3 scripts/bin/sigil view FILE --once --tree --sim SCENARIO` | the run's last frame over the drawing (`✕` failed, `◉` a machine's state, wires taken vs never taken), then `sim NAME (label): ok\|failed\|cut · N frames` and the run in plain words, one `tNNN …` line per step (`[API] calls [Payments] with charge(total) — attempt 2 of 4`, `[API] routes the failure to <PaymentFailed>`); exit 2 for an unknown scenario, listing the known ones. `--sim SCENARIO --json` (no drawing): the run's facts, `steps` [{frame, tick, text}] and the raw `log` |
+| Draw one slice | `python3 scripts/bin/sigil view FILE --once --focus NAME[,NAME]` (any view, with `--sim`, `--checks`, `--run`) | draw one slice: a section title or level (`L2`), a unit (`[Narrator]`, `{Quest}`), a glyph `+N` (it and its neighbours N hops out), `#A-B` lines; stubs `⋯` mark its boundary (a kept flow's far end); the summary says `slice "L2: Campaign" — 14 of 50 nodes, …`; the run is the whole design's; lint stays whole-document (`(1 in slice)`, the rest `(outside)`); a name that matches nothing exits 2 listing the slices |
+| List the slices | `python3 scripts/bin/sigil view FILE --slices [--json]` | no drawing: each section, `:=` unit, state machine and composition tree with its line and size; `= [X]` when a section is one unit; `in [Owner]` for a nested unit |
 | Read the structure | `python3 scripts/bin/sigil view FILE --structure [--json]` | no drawing: per unit its members (actors apart), flows, the units it calls and holds; then cycles between sibling units with their flows, *up* links, the edge (parts that call an actor), each part's reach out and in, pass-throughs, units over 9 members, parts with no home, writers per store; any mode, exit 0. See **refine** |
 | Mark the findings | `python3 scripts/bin/sigil view FILE --once --checks [--tree]` | the check findings marked on the drawing, a checks legend, then each finding's question after lint |
-| Show it to the user | the plugin's viewer tool — Claude Code: `view` (`mcp__sigil__view`); pi: `sigil_view` — with `file`, `view` graph\|tree\|flow\|run, `depth`, `scenario`, `frame` N\|last, `play` | a live viewer the user watches (a pane or widget, or a herdr / tmux / zellij split) that redraws on every save; the reply gives the summary, lint and the run's step at that frame (`now:` the narration line, `path:` the hops so far, by branch), never the drawing. See **Showing the user** |
+| Show it to the user | the plugin's viewer tool — Claude Code: `view` (`mcp__sigil__view`); pi: `sigil_view` — with `file`, `view` graph\|tree\|flow\|run, `depth`, `scenario`, `frame` N\|last, `play`, `focus` (a slice; `""` the whole design) | a live viewer the user watches (a pane or widget, or a herdr / tmux / zellij split) that redraws on every save; the reply gives the summary, lint and the run's step at that frame (`now:` the narration line, `path:` the hops so far, by branch), never the drawing. See **Showing the user** |
 | Export a ready spec | `python3 scripts/bin/sigil export FILE --out DIR [--name NAME] [--dry-run] [--json]` | a `#!spec` document that lints and checks clean (with `--export`) written as a build skeleton: a folder per system, a `.md` per component, `manifest.json` (per system: interface and body hash, components, each component's two hashes, depends_on; the dialect, when one is loaded); `--name` names the top system (default: the file's stem); every export writes `delta.json`, and a re-export prints the delta (`added` / `removed` / `rebuild` / `recheck` / `unchanged`); not ready → the blocking lines, exit 2, nothing written. See **export** |
 | Mermaid diagram | `python3 scripts/bin/sigil export FILE --mermaid [--depth N\|all] [--composition subgraphs\|edges\|none] [--spine]` | `flowchart TD` source, in any mode (no gate; for docs or review); present it in a fenced `mermaid` block. Composition trees draw as subgraphs by default; `--spine` draws a subgraph per system the export would make |
 | Colour the source | `python3 scripts/bin/sigil highlight FILE [--json]` | the source in the theme's colours, for a person's terminal (a split, or `less -R`); `--json` each line's `[text, role, colour]` runs for a host to paint; `--stream` serves an editor (protocol in `--help`). Not for your replies: read the plain file |
@@ -96,7 +98,8 @@ ways to show it. Pick by where you are running:
   `/sigil-pane display mod|multiplex|auto` (with no value it says the current
   setting). The pane's keys work once the user gives it the keyboard (ctrl+x
   then Tab); it docks as a sidebar in Claude Code's fullscreen layout. If it
-  says there is no UI, or the tool fails, use `--once`.
+  says there is no UI, or the tool fails, use `--once`. On a large design, pass
+  `focus` to show one slice (see **Large documents**).
 - **A multiplexer split**, everywhere else (Codex, OpenCode), or when the user
   prefers it. Ask the user to run `python3 scripts/bin/sigil view FILE` in a split or a
   second terminal. If you can open the split yourself, do: `tmux split-window -h
@@ -132,6 +135,16 @@ many times* or *which instance* (retries, spawns, recursion, waiting); use flow
 design. On a large design, `--depth 0` first, then open one expansion at a time;
 keep `--depth all` for small documents.
 
+**Large documents.** Past ~300 lines or ~60 nodes: run `view --structure` and
+`view --slices`. Discuss one slice at a time: call the viewer with `focus` (or
+`--focus` in a split), tell the user which slice is open and what you changed in
+it ("Showing slice L2: Campaign — I moved [Dispatcher] under it"), and clear it
+(`focus: ""`) for the big picture. A slice homes a node where it is *defined*
+(`X := { … }`, `state X { … }`), else where it is first written; its stubs `⋯`
+are the far ends of the flows that leave it. The tree view reads ownership only
+from `:=` and `\-`; on a flat design it is a section list with a lane per flow,
+so use flow, or slice first.
+
 ## Operations
 
 ### compress — prose → Sigil
@@ -148,6 +161,11 @@ keep `--depth all` for small documents.
    `state {Order}`, `state [Checkout]`); name each trigger after the event that
    causes it (`-<Paid>->` with a `<Paid>` event) and the tools wire them together.
 5. Layer it: a scannable top level, then `[X] := { … }` expansions below.
+   A `--- Section ---` header is a label, not a unit. Tree, `--structure` and
+   check read only `X := { … }` and `\-` trees (slices read both). If a section
+   owns parts (a shell, a stage, a panel group), write them inside `[Section] :=
+   { … }` or as `\->` children of the owner, and keep the top level to the owners
+   and actors. `[X] := free text` is not a definition; write `# [X]: …`.
    When something is *made of* parts (entities and components, UI trees, region →
    cluster → service), write a composition tree — the parent glyph, then indented
    `\-<rel>` branches (`\->` contains, `\-&` has, `\-*->` spawns, `\-{cond}-?` when,
@@ -163,7 +181,11 @@ keep `--depth all` for small documents.
    only in a data expansion (lint SGL191 elsewhere). `{a, b}` is a set, a value
    (`∈ {open, closed}`), never a glyph: a flow to two glyphs is two flows (SGL190).
 7. Mark genuine unknowns as holes (sketch/craft only).
-8. Emit in Sigil Normal Form, then run `python3 scripts/bin/sigil lint` and fix what it reports.
+8. Keep the prose budget: comments explain the wiring; normative specs (limits,
+   layout rules, rendering policies) go in a linked doc, `# see: path#anchor`. Aim
+   for under a third of the lines as comments, and turn a checkable rule into
+   `@inv`, `@timeout`, `^N`, a state block or a `?>` guard first.
+9. Emit in Sigil Normal Form, then run `python3 scripts/bin/sigil lint` and fix what it reports.
 
 Output one code block; first line is the bare mode line. No prose unless asked.
 
@@ -228,7 +250,8 @@ any domain or language.
 1. **Fix the limits first.** Run `--sim all` and raise `--limit frames=N` (and
    `activations=N`) until no row is `cut`, then write them on the `#%` line
    (`#% frames=N activations=N`, beside any kind words) so every command and every
-   round runs at the same limits with no flag. A cut run measures nothing, and in
+   round runs at the same limits with no flag (these `#%` keys, `frames=`,
+   `scenarios=` …, are the simulator's caps, not promises about the system). A cut run measures nothing, and in
    spec mode it is a warning that blocks export.
 2. **Read the design from each angle below.** Note what each reading shows.
 3. **Propose each change** to the user: the change, the pass that found it, and what
@@ -264,7 +287,7 @@ lists:
 | names | one concern per name, the simplest true name, the right kind? | `--tree`; a name used twice is **one** entity (it merges silently); `--structure` parts with no home |
 | dependencies | acyclic, and pointing toward the stable and pure? | `--structure` cycles and *up* links; `check` *unit-cycle*, *expansion-escape* |
 | blast radius | if a part failed or were hostile, how far could it reach, and who can drive it? | `--structure` reach, edge and writers per store; each failure row's `failed:` line in `--sim all`; every outside sender drawn as an actor |
-| complexity | the least structure that does the job? | `--structure` units over 9 and pass-throughs (`check` *large-unit*); modes split from their thing |
+| complexity | the least structure that does the job? | `--structure` units over 9 and pass-throughs (`check` *large-unit*); modes split from their thing; a section that owns parts but is only a `---` label (see **compress** step 5) |
 | composability | can each unit be used and tested alone? | `--structure` calls per unit; a call that only fetches configuration |
 | efficiency | does the work per run fit the goal? | the happy run's frames, compared between versions only; `--run` waits; retries |
 | behaviour | does it still do what the user said? | `--sim all` against the expected outcomes; `check --mode spec` (worth reading even on a sketch: it finds unhandled failures) |
@@ -371,7 +394,8 @@ are errors); in sketch they are hidden (`--all` shows them).
      block (a `#& name {` declaration's too, trailing or above it); or before the
      first statement, separated from it by a blank line, to cover the document.
      The reason is required; the finding is then listed as `accepted:` and no
-     longer counts. An acknowledgement of `unit-cycle` or `large-unit` on a unit's
+     longer counts. The reason must be about the design: a finding caused by the
+     tool misreading the document is a sigil bug — report it, do not `# accepts:` it. An acknowledgement of `unit-cycle` or `large-unit` on a unit's
      header is the unit's in an export, not each member's.
 4. **Never reshape the design to make a finding go away** — do not remove a call,
    a writer, a retry or a branch, merge components or reroute flows unless the user
@@ -517,6 +541,8 @@ saying which and why. When the user wants a diagram for docs, run
 - Wrong glyph kind: `{Order}` is the record, `[OrderSvc]` the component,
   `<OrderPlaced>` the event.
 - `->` calls, `=>` produces; `~>` is async; `!>` is only for failure paths.
+  Route `!>` to an event `<Failed>` or to the component that handles it; never
+  name an outcome as a component (`!> [Rejected]`).
   A call's route can go on its own line or after its payload or return on the call
   line (`[A] -> [B] : run({X}) => {Y} !> <Fail>`): both are the call's route. With
   no payload or return before it, `[A] -> [B] !> <E>` is `[B]`'s route instead.
@@ -528,6 +554,9 @@ saying which and why. When the user wants a diagram for docs, run
   invented keywords or modifiers.
 - One name is one entity everywhere in a document: a component named the same in
   two expansions is a single component, wired into both.
+- `[X] := free text` is not a definition (it draws nothing); write `# [X]: …`.
+- Multi-file systems: declare shared stores and shapes once; until an include
+  exists, mark the copies `# shared: other.sigil` and diff them in CI.
 - Wire a caller to the part it uses from an outer level, but call a sibling unit,
   not its part: the simulator runs everything behind a coarse edge, and a part
   named in two sibling units has no home.

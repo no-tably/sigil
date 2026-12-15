@@ -275,6 +275,7 @@ from sigil.present.views import flow as vflow
 from sigil.present.views import run as vrun
 from sigil.model import scene
 from sigil.model import sim as simulator
+from sigil.model import slice as slicer
 
 # cure (vendored; Present's __init__ puts it on the path): only its pure core and
 # draw packages here, as the playground has them. The terminal side (cure.edge,
@@ -405,7 +406,8 @@ def _rstrip_row(row):
 KEY_LEGEND = (("views", "view"), ("t", "next"), ("x", "sim"), ("c", "checks"),
               ("n", "notes"), ("u", "unroll"), ("e", "triggers"), ("v", "events"), ("s", "spacing"), ("o", "layout"),
               ("d", "depth"), ("p", "payloads"), ("m", "mods"), ("a", "access"),
-              ("l", "lint"), ("z", "centre"), ("g", "home"), ("r", "reload"), ("q", "quit"))
+              ("/", "slice"), ("l", "lint"), ("z", "centre"), ("g", "home"), ("r", "reload"),
+              ("q", "quit"))
 
 
 def drawn_call_marks(graph, depth: int, payloads: bool) -> frozenset:
@@ -469,6 +471,9 @@ def keys_legend(state):
         elif key == "o":
             word = f"layout:{state.layout}"
             bright = state.layout != LAYOUTS[0]
+        elif key == "/":                       # / picks a slice, { } step, F clears
+            key, word = "/ { } F", f"slice:{state.slice.name if state.slice else 'all'}"
+            bright = state.slice is not None
         row += [(key, kit.KEY_STYLE),
                 (f" {word}  ", (kit.GREY["light"], None, bright) if bright else mid)]
     return row
@@ -808,13 +813,23 @@ class SimPlayer:
 
     # -- what is shown -------------------------------------------------------
 
-    def shown(self, options):
+    def shown(self, options, graph=None):
         """The run (a Trace) named as a view drawn with `options`
-        (scene.SceneOptions) draws it."""
-        if options not in self._shown:
-            view = scene.build_scene(self.graph, **options._asdict())
-            self._shown[options] = simulator.project(self.trace, view)
-        return self._shown[options]
+        (scene.SceneOptions) draws it — a view of `graph` (a slice of the
+        document's, sigil.model.slice.sliced; None: the whole document's). The
+        run is always the whole design's: a slice only names less of it."""
+        key = (options, None if graph is None else id(graph))
+        if key not in self._shown:
+            view = scene.build_scene(self.graph if graph is None else graph,
+                                     **options._asdict())
+            self._shown[key] = (graph, simulator.project(self.trace, view))
+        return self._shown[key][1]
+
+    def outside(self, shown) -> bool:
+        """Whether the shown frame acts only outside a slice's drawing: the
+        whole run has tokens moving there, `shown` (the frame as the slice
+        names it) none."""
+        return bool(self.trace.frames[self.at].tokens) and not shown.frames[self.at].tokens
 
     def choice(self) -> str:
         """`scenario <k>/<n> · <label>` — the chosen scenario among them all."""
@@ -1506,14 +1521,18 @@ class ChecksOverlay:
         self._canon = None
         self._marks = {}
 
-    def marks(self, options):
-        """kit.CheckMarks for a view drawn with `options` (scene.SceneOptions)."""
-        if options not in self._marks:
+    def marks(self, options, view_graph=None):
+        """kit.CheckMarks for a view drawn with `options` (scene.SceneOptions)
+        of `view_graph` (a slice's graph; None: the document's): a finding on a
+        node or wire the slice does not draw marks nothing (the panel lists it)."""
+        key = (options, None if view_graph is None else id(view_graph))
+        if key not in self._marks:
             if self._canon is None:
                 self._canon = simulator.canonical(self.graph)
-            view = scene.build_scene(self.graph, **options._asdict())
-            self._marks[options] = check_marks(self.entries, self._canon, view)
-        return self._marks[options]
+            view = scene.build_scene(self.graph if view_graph is None else view_graph,
+                                     **options._asdict())
+            self._marks[key] = (view_graph, check_marks(self.entries, self._canon, view))
+        return self._marks[key][1]
 
     def run_marks(self):
         """kit.CheckMarks named as the canonical scene names things — what the
@@ -1521,11 +1540,19 @@ class ChecksOverlay:
         if "run" not in self._marks:
             if self._canon is None:
                 self._canon = simulator.canonical(self.graph)
-            self._marks["run"] = check_marks(self.entries, self._canon, self._canon)
-        return self._marks["run"]
+            self._marks["run"] = (None, check_marks(self.entries, self._canon, self._canon))
+        return self._marks["run"][1]
 
-    def panel(self, cols: int, limit: int | None = None) -> list:
-        return checks_panel(self.summary, self.entries, cols, limit)
+    def panel(self, cols: int, limit: int | None = None, sl=None) -> list:
+        """The findings panel; with a slice `sl` (sigil.model.slice.Slice) the
+        summary says how many are in it (Slice.covers their line) and those
+        come first."""
+        if sl is None:
+            return checks_panel(self.summary, self.entries, cols, limit)
+        inside = [e for e in self.entries if sl.covers(e.finding.line)]
+        rest = [e for e in self.entries if not sl.covers(e.finding.line)]
+        return checks_panel(f"{self.summary} ({len(inside)} in slice)", inside + rest,
+                            cols, limit)
 
 
 # ---------------------------------------------------------------------------
@@ -1541,7 +1568,7 @@ def run_notes_of(notes: str) -> str:
 def compose_view(g, view, *, depth: int, payloads: bool, notes: str, triggers: bool,
                  spaced: bool, width: int | None, access: bool, mods: bool, events: str,
                  trace=None, tick: int = 0, checks=None, limits=None, unroll=None,
-                 run_notes: str | None = None, memo=None):
+                 run_notes: str | None = None, memo=None, keep=None):
     """(rows, width): the drawing of `g` in a view — a name in VIEWS, or a bool
     as the old tree flag (view_name) — see compose / compose_flow /
     compose_tree / compose_run. `trace`, `tick`: a simulation run drawn over it at
@@ -1554,12 +1581,14 @@ def compose_view(g, view, *, depth: int, payloads: bool, notes: str, triggers: b
     (a RUN_NOTES mode; None: run_notes_of(notes)), `unroll` the instances it
     shows before folding (None: sim.RUN_SHOW, 0: all). `memo` (kit.FrameMemo):
     kept by a caller that draws a run frame after frame, so each frame repaints
-    only what changed (the drawing is the same); None: from scratch."""
+    only what changed (the drawing is the same); None: from scratch. `keep`:
+    the run view of a slice — the node ids it draws (the rest fold into one
+    `⋯ outside the slice` lane); the other views are given the slice's graph."""
     view = view_name(view)
     if view == "run":
         return vrun.compose_run(g, trace, tick if trace is not None else None, width,
                                 run_notes or run_notes_of(notes), checks, unroll, limits,
-                                trace is not None, depth=depth)
+                                trace is not None, depth=depth, keep=keep)
     if view == "tree":
         return vtree.compose_tree(g, depth, triggers, spaced, notes, payloads, width, access,
                                   mods, events, trace=trace, tick=tick, checks=checks,
@@ -1574,7 +1603,7 @@ def compose_view(g, view, *, depth: int, payloads: bool, notes: str, triggers: b
 def sim_focus(g, view, *, depth: int, payloads: bool, notes: str, triggers: bool,
               spaced: bool, width: int | None, access: bool, mods: bool, events: str,
               trace, tick: int, limits=None, unroll=None, run_notes: str | None = None,
-              memo=None):
+              memo=None, keep=None):
     """(x, y, w, h): the cells of compose_view's rows (same arguments) where frame
     `tick` of `trace` acts — its tokens and the nodes it has active — in any
     view; None when the frame has nothing drawn in motion. Draws the frame once
@@ -1585,7 +1614,8 @@ def sim_focus(g, view, *, depth: int, payloads: bool, notes: str, triggers: bool
                                 events, trace=trace, tick=tick, memo=memo)
     if view == "run":
         rows, _w = vrun.compose_run(g, trace, tick, width, run_notes or run_notes_of(notes),
-                                    show=unroll, limits=limits, probe=True, depth=depth)
+                                    show=unroll, limits=limits, probe=True, depth=depth,
+                                    keep=keep)
     elif view == "tree":
         rows, _w = vtree.compose_tree(g, depth, triggers, spaced, notes, payloads, width,
                                       access, mods, events, trace=trace, tick=tick, probe=True,
@@ -1596,13 +1626,47 @@ def sim_focus(g, view, *, depth: int, payloads: bool, notes: str, triggers: bool
     return kit.probed_box(rows)
 
 
+def focus_slice(g, focus: str | None):
+    """(Slice, the graph a view draws) for a --focus spec — the slice and
+    sigil.model.slice.sliced of it — or (None, g) without one. Raises
+    slicer.SliceError for a spec that names no slice."""
+    if not focus:
+        return None, g
+    s = slicer.resolve(g, focus)
+    return s, slicer.sliced(g, s)
+
+
+def slice_keep(view_graph) -> frozenset:
+    """The node ids a slice's graph holds, its kept expansions' too: the run
+    view's lanes it keeps (the rest fold into one)."""
+    return frozenset(nid for cur, _o, _l in parse.walk_depth(view_graph) for nid in cur.nodes)
+
+
+def lint_count(diags) -> str:
+    """`1 error, 2 warnings`: the diagnostics by severity."""
+    words = []
+    for sev, word in (("error", "error"), ("warn", "warning"), ("info", "info")):
+        n = sum(1 for d in diags if d.severity == sev)
+        if n:
+            words.append(f"{n} {word}" + ("s" if n > 1 and word != "info" else ""))
+    return ", ".join(words) or f"{len(diags)} diagnostics"
+
+
+def split_diags(diags, sl) -> tuple:
+    """(in the slice, outside it): lint is always the whole document's; a
+    slice (Slice.covers) shows its own first."""
+    inside = [d for d in diags if sl.covers(d.line)]
+    return inside, [d for d in diags if not sl.covers(d.line)]
+
+
 def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
          dialect=None, colour: bool = False, tree: bool = False,
          triggers: bool = True, spaced: bool = True, notes: str = "off",
          width: int | None = None, access: bool = False, mods: bool = False,
          events: str | None = None, sim: str | None = None, checks: bool = False,
          limits=None, view: str | None = None, unroll: int | None = None,
-         layout: str = LAYOUTS[0], frame: int | None = None) -> int:
+         layout: str = LAYOUTS[0], frame: int | None = None,
+         focus: str | None = None) -> int:
     """Print the drawing once, in `view` (a name in VIEWS; None: start_view —
     the tree view when `tree`, else DEFAULT_VIEW). The run view draws `sim`'s run as a
     timeline, or the happy run when no scenario is given (`unroll`: the
@@ -1620,10 +1684,15 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
     its place; the exit status stays lint's).
     `depth` (--depth; None: not given): the view is drawn to drawn_depth, the
     run told (narration, path) at `depth` — every node when not given.
-    The summary line ends with the document's `#!mode`, when it has one."""
+    The summary line ends with the document's `#!mode`, when it has one.
+    `focus`: a slice spec (sigil.model.slice) — the drawing is that slice of
+    the design (a stub ` ⋯` where a kept edge leaves it), the run still the
+    whole design's, lint the whole document's with the slice's diagnostics
+    first; raises slicer.SliceError for a spec that names no slice."""
     kit.use_dialect(dialect)
     text = read_source(path)
     g = kit._call(parse.parse_document, text, dialect)
+    sl, vg = focus_slice(g, focus)
     limits = doc_limits(g, limits)
     view = start_view(view, tree)
     tree = view == "tree"
@@ -1634,7 +1703,7 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
     if sim is not None:
         player = SimPlayer(g, sim, limits, told)
         player.at = frame_index(frame, player.last, default=player.last)
-        shown = player.shown(options)
+        shown = player.shown(options, vg if sl is not None else None)
     overlay = check_failed = None
     if checks:
         try:
@@ -1645,17 +1714,21 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
     run = view == "run"
     marks = None
     if overlay is not None:
-        marks = overlay.run_marks() if run else overlay.marks(options)
-    rows, _w = compose_view(g, view, depth=depth, payloads=payloads, notes=notes,
-                            triggers=triggers, spaced=spaced,
+        marks = overlay.run_marks() if run else overlay.marks(
+            options, vg if sl is not None else None)
+    if run and player is not None:          # the run view draws the run's own trace
+        shown = player.shown(options)
+    rows, _w = compose_view(g if run else vg, view, depth=depth, payloads=payloads,
+                            notes=notes, triggers=triggers, spaced=spaced,
                             width=None if layout == "pan" else width, access=access,
                             mods=mods, events=events, trace=shown,
                             tick=player.at if player else 0, checks=marks, limits=limits,
-                            unroll=unroll)
+                            unroll=unroll,
+                            keep=slice_keep(vg) if run and sl is not None else None)
     out = [kit.ansi(r, colour) for r in rows]
     if tree:
         legend = vtree.tree_legend(triggers, payloads, access, mods, events,
-                                   calls=drawn_call_marks(g, depth, payloads))
+                                   calls=drawn_call_marks(vg, depth, payloads))
     elif run:
         legend = [vrun.run_legend()]
     else:
@@ -1668,18 +1741,26 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
         out += [""] + [kit.ansi(ln, colour) for r in legend for ln in wrap_legend(r, legend_w)]
     out.append("")
     mode = kit.doc_mode(text)
-    out += info_lines(f"{path.name}: {len(g.nodes)} nodes, {len(g.edges)} edges, "
-                      f"{len(g.expansions)} expansions" + (f" · {mode}" if mode else ""), legend_w)
+    head = (slicer.summary(path.name, sl, vg) if sl is not None else
+            f"{path.name}: {len(g.nodes)} nodes, {len(g.edges)} edges, "
+            f"{len(g.expansions)} expansions")
+    out += info_lines(head + (f" · {mode}" if mode else ""), legend_w)
     status = 0
     if do_lint:
         diags = kit.run_lint(text, dialect)
-        if diags:
+        if diags and sl is not None:
+            inside, outside = split_diags(diags, sl)
+            out.append(f"lint: {lint_count(diags)} ({len(inside)} in slice)")
+            out.extend(ln for d in inside for ln in info_lines(d.format(), legend_w))
+            out.extend(ln for d in outside
+                       for ln in info_lines("(outside) " + d.format(), legend_w))
+        elif diags:
             out.extend(ln for d in diags for ln in info_lines(d.format(), legend_w))
         else:
             out.append("lint: OK")
         status = 1 if any(d.severity == "error" for d in diags) else 0
     if overlay is not None:
-        out += [""] + [kit.ansi(r, colour) for r in overlay.panel(legend_w)]
+        out += [""] + [kit.ansi(r, colour) for r in overlay.panel(legend_w, sl=sl)]
     elif check_failed:
         out += [""] + info_lines(check_failed, legend_w)
     if player is not None:
@@ -1764,7 +1845,8 @@ class ViewState:
                  triggers: bool = True, spaced: bool = True, notes: str = "off",
                  access: bool = False, mods: bool = False, events: str | None = None,
                  sim: str | None = None, checks: bool = False, limits=None,
-                 view: str | None = None, unroll: int | None = None, layout: str = LAYOUTS[0]):
+                 view: str | None = None, unroll: int | None = None, layout: str = LAYOUTS[0],
+                 focus: str | None = None):
         """`layout`: how a drawing wider than the window is shown, a name in
         LAYOUTS (key o; f flips between wrap and pan). `view`: the view to start
         in (a name in VIEWS; None: start_view — the tree view when `tree`, else
@@ -1774,7 +1856,10 @@ class ViewState:
         own (key v). `sim`: a
         scenario to start in sim mode on (None: sim mode off until x).
         `checks`: start with the checks overlay on (key c). `depth` (--depth;
-        None: not given, see drawn_depth) the expansion depth (key d gives one)."""
+        None: not given, see drawn_depth) the expansion depth (key d gives one).
+        `focus`: a slice spec (sigil.model.slice; --focus) — the views draw
+        that slice of the design (view_graph); / picks another, { } step
+        through them, F clears it. The run and lint stay the whole design's."""
         self.path = path
         self.limits = limits                   # --limit's pairs, over the document's own (doc_limits)
         self.show_access = access
@@ -1821,6 +1906,11 @@ class ViewState:
         self.check_error = None        # why the checker could not run (a footer row)
         self.memo = kit.FrameMemo()    # what a run's frames keep (compose_view's memo)
         self._calls = None             # (graph, depth, payloads, drawn_call_marks of them)
+        self.focus = focus or None     # the slice spec (--focus, / or { })
+        self.slice = None              # its sigil.model.slice.Slice (None: the whole design)
+        self.focus_error = None        # the spec matches nothing in this version (a footer row)
+        self.picking = None            # / typed so far: the slice picker is open
+        self._sliced = None            # (graph, spec, sliced graph)
 
     @property
     def fit(self) -> bool:
@@ -1845,6 +1935,47 @@ class ViewState:
     def events_mode(self) -> str:
         """The active view's events mode."""
         return self.events[self.view]
+
+    @property
+    def view_graph(self):
+        """The graph the views draw: the slice's (sigil.model.slice.sliced,
+        cached per graph and spec), else the document's."""
+        if self.slice is None or self.graph is None:
+            return self.graph
+        if (self._sliced is None or self._sliced[0] is not self.graph
+                or self._sliced[1] != self.slice):
+            self._sliced = (self.graph, self.slice, slicer.sliced(self.graph, self.slice))
+        return self._sliced[2]
+
+    def _resolve_focus(self) -> None:
+        """Resolve the focus spec on the current graph: its Slice, or — it
+        matching nothing now (a section renamed) — the whole document and a
+        footer row saying so."""
+        self.slice, self.focus_error = None, None
+        if not self.focus or self.graph is None:
+            return
+        try:
+            self.slice = slicer.resolve(self.graph, self.focus)
+        except slicer.SliceError:
+            self.focus_error = f"focus '{self.focus}' no longer matches: F clears, / picks"
+
+    def set_focus(self, spec: str | None) -> None:
+        """Show the slice `spec` names (None: the whole design) and home the
+        view."""
+        self.focus = spec or None
+        self._resolve_focus()
+        self._place = "home"
+        self._recompose()
+
+    def candidates(self) -> list:
+        """The slices of the current graph (sigil.model.slice.candidates)."""
+        return slicer.candidates(self.graph) if self.graph is not None else []
+
+    def picks(self) -> list:
+        """The candidates the picker's text matches (case folded), at most 9."""
+        text = (self.picking or "").lower()
+        return [c for c in self.candidates()
+                if text in c.name.lower() or any(text in a.lower() for a in c.aliases)][:9]
 
     # -- model ---------------------------------------------------------------
 
@@ -1875,6 +2006,8 @@ class ViewState:
         except Exception as exc:       # keep the last good graph on screen
             self.error = f"parse failed: {type(exc).__name__}: {exc}"
         self.diags = kit.run_lint(text, self.dialect)
+        if self.error is None:
+            self._resolve_focus()
         self.checks = None             # re-checked when next shown
         self.updated = time.strftime("%H:%M:%S")
         if self.error is None and self.player is not None:
@@ -1931,7 +2064,8 @@ class ViewState:
             return None
         if self.view == "run":
             return self.checks.run_marks()
-        return self.checks.marks(self._scene_options())
+        return self.checks.marks(self._scene_options(),
+                                 self.view_graph if self.slice is not None else None)
 
     @property
     def depth(self) -> int | None:
@@ -1964,7 +2098,9 @@ class ViewState:
         has no run); the frame shown is self.player.at."""
         if not self.sim_on or self.player is None:
             return None
-        return self.player.shown(self._scene_options())
+        if self.view == "run" or self.slice is None:
+            return self.player.shown(self._scene_options())
+        return self.player.shown(self._scene_options(), self.view_graph)
 
     def _recompose(self, frame: bool = False):
         """Something drawn changed: drop the composed drawings (frame() composes
@@ -2007,7 +2143,9 @@ class ViewState:
     def _compose(self, width: int | None):
         if self.graph is None:
             return [], 0
-        return compose_view(self.graph, self.view, depth=self.drawn_depth,
+        run = self.view == "run"
+        return compose_view(self.graph if run else self.view_graph, self.view,
+                            depth=self.drawn_depth, keep=self._keep() if run else None,
                             payloads=self.payloads,
                             notes=self.notes, run_notes=self.run_notes,
                             triggers=self.show_triggers, spaced=self.spaced,
@@ -2016,6 +2154,10 @@ class ViewState:
                             tick=self.player.at if self.player else 0,
                             checks=self.check_marks(), limits=self.limits, unroll=self.unroll,
                             memo=self.memo)
+
+    def _keep(self):
+        """The run view's lanes kept for a slice (slice_keep), None: all."""
+        return slice_keep(self.view_graph) if self.slice is not None else None
 
     def fitted(self, cols: int):
         """(rows, width): the drawing rearranged to fit `cols` columns when it can
@@ -2031,6 +2173,8 @@ class ViewState:
         `page` rows (default: the last frame's viewport height). `now`: the
         monotonic clock, for play (sim mode's keys take precedence)."""
         page = self._vh if page is None else page
+        if self.picking is not None:
+            return self._pick_key(k)
         if self.sim_on and self.player is not None and k in SIM_KEY_NAMES:
             return self._sim_key(k, now)
         if k == "x":                   # off pauses the run: it resumes paused where it was
@@ -2084,6 +2228,24 @@ class ViewState:
         elif k == "m":
             self.show_mods = not self.show_mods
             self._recompose()
+        elif k == "/":                 # the slice picker
+            self.picking = ""
+        elif k == "F":
+            if self.focus is None:
+                return False
+            self.set_focus(None)
+        elif k in ("{", "}"):          # the previous / next slice, in document order
+            cands = self.candidates()
+            if not cands:
+                return False
+            names = [c.name for c in cands]
+            now_at = names.index(self.slice.name) if (
+                self.slice is not None and self.slice.name in names) else None
+            if now_at is None:
+                to = 0 if k == "}" else len(names) - 1
+            else:
+                to = (now_at + (1 if k == "}" else -1)) % len(names)
+            self.set_focus(names[to])
         elif k == "l":
             self.show_lint = not self.show_lint
         elif k == "r":
@@ -2112,6 +2274,46 @@ class ViewState:
         else:
             return False
         return True
+
+    def _pick_key(self, k: str) -> bool:
+        """A key while the slice picker is open: Esc closes it, Enter picks the
+        first match, a digit (nothing typed yet) picks that one, backspace
+        takes a character back, any other character narrows the list."""
+        if k == "esc":
+            self.picking = None
+        elif k == "enter":
+            picks = self.picks()
+            self.picking = None
+            if picks:
+                self.set_focus(picks[0].name)
+        elif k == "backspace":
+            self.picking = self.picking[:-1]
+        elif k.isdigit() and not self.picking and k != "0":
+            picks = self.picks()
+            if int(k) <= len(picks):
+                self.picking = None
+                self.set_focus(picks[int(k) - 1].name)
+        elif len(k) == 1:
+            self.picking += k
+        else:
+            return False
+        return True
+
+    def picker_rows(self, cols: int) -> list:
+        """The picker's footer rows: what is typed, then the matching
+        candidates numbered 1–9 (kind, name, line, size)."""
+        mid, dim = (kit.GREY["mid"], None, False), (kit.GREY["dim"], None, False)
+        rows = [[("slice ", kit.KEY_STYLE), (f"/{self.picking}▏", (kit.GREY["light"], None, True)),
+                 ("   enter picks · 1–9 · esc", dim)]]
+        for n, c in enumerate(self.picks(), 1):
+            alias = f" = {', '.join(c.aliases)}" if c.aliases else ""
+            where = f" in {' › '.join(c.path)}" if c.path else ""
+            rows.append([(f" {n} ", kit.KEY_STYLE),
+                         (f"{c.kind:<8}{c.name}{alias}{where}", mid),
+                         (f"  :{c.line} · {c.size}", dim)])
+        if len(rows) == 1:
+            rows.append([("  no slice matches", dim)])
+        return rows
 
     def _sim_key(self, k: str, now: float) -> bool:
         """Apply a sim-mode key (SIM_KEY_NAMES); the status bar always changes."""
@@ -2181,11 +2383,19 @@ class ViewState:
             rows += [[(ln, failed)] for ln in info_lines(self.error, cols)]
         if self.sim_on and self.sim_error:
             rows += [[(ln, failed)] for ln in info_lines(self.sim_error, cols)]
+        if self.focus_error:
+            rows += [[(ln, (kit.SEVERITY_COLOR["warn"], None, True))]
+                     for ln in info_lines(self.focus_error, cols)]
+        if self.picking is not None:
+            rows += self.picker_rows(cols)
         if self.show_lint:
+            diags, outside = self.diags, []
+            if self.slice is not None:
+                diags, outside = split_diags(self.diags, self.slice)
             if not self.diags:
                 rows.append([("lint: OK", (kit.OK_COLOR, None, False))])
             shown = 0
-            for d in self.diags:
+            for d in diags:
                 lines = info_lines(visible(f"{d.severity}:{d.line} {d.rule}: {d.message}"), cols)
                 if len(rows) + len(lines) > LINT_ROWS - (shown + 1 < len(self.diags)):
                     break
@@ -2194,14 +2404,17 @@ class ViewState:
                 rows.append([(lines[0][:head], (colour, None, True)), (lines[0][head:], None)])
                 rows += [[(ln, None)] for ln in lines[1:]]
                 shown += 1
-            if shown < len(self.diags):
-                rows.append([(f"… {len(self.diags) - shown} more (sigil view --once)",
+            if shown < len(diags):
+                rows.append([(f"… {len(diags) - shown} more (sigil view --once)",
+                              (kit.GREY["mid"], None, False))])
+            if outside:
+                rows.append([(f"… {len(outside)} outside the slice",
                               (kit.GREY["mid"], None, False))])
         if self.show_checks and self.check_error:
             rows += [[(ln, failed)] for ln in info_lines(self.check_error, cols)]
         elif self.show_checks and self.checks is not None:
-            rows += self.checks.panel(cols, CHECK_ROWS)
-        if self.tree:
+            rows += self.checks.panel(cols, CHECK_ROWS, sl=self.slice)
+        if self.view == "tree":
             legend = vtree.tree_legend(self.show_triggers, self.payloads, self.show_access,
                                        self.show_mods, self.events_mode,
                                        calls=self._call_marks())
@@ -2228,10 +2441,11 @@ class ViewState:
     def _call_marks(self) -> frozenset:
         """drawn_call_marks of the drawing, worked out once per graph, depth and
         payloads (not once per frame of a run)."""
-        if (self._calls is None or self._calls[0] is not self.graph
+        vg = self.view_graph
+        if (self._calls is None or self._calls[0] is not vg
                 or self._calls[1:3] != (self.drawn_depth, self.payloads)):
-            self._calls = (self.graph, self.drawn_depth, self.payloads,
-                           drawn_call_marks(self.graph, self.drawn_depth, self.payloads))
+            self._calls = (vg, self.drawn_depth, self.payloads,
+                           drawn_call_marks(vg, self.drawn_depth, self.payloads))
         return self._calls[3]
 
     def _legend_rule(self, cols: int):
@@ -2250,6 +2464,9 @@ class ViewState:
         d = "all" if self.drawn_depth >= kit.ALL_DEPTH else str(self.drawn_depth)
         g = self.graph
         summary = f"{len(g.nodes)} nodes · {len(g.edges)} edges" if g is not None else "no graph"
+        if g is not None and self.slice is not None:
+            s = self.slice
+            summary = f"slice {s.name} · {len(s.members)}/{s.nodes_total} nodes"
         n_err = sum(1 for x in self.diags if x.severity == "error")
         n_warn = sum(1 for x in self.diags if x.severity == "warn")
         left = [(f" {self.path.name} ", kit.BAR_NAME_STYLE)]
@@ -2258,7 +2475,13 @@ class ViewState:
         placing = self.placing if self.layout != "auto" else f"auto→{self.placing}"
         left.append((f"· {self.view} · {placing} ·", kit.BAR_STYLE))   # before the title
         if self.sim_on and self.player is not None:   # before the title: never clipped off
-            left.append((f" {self.player.status()} ·", kit.BAR_NAME_STYLE))
+            out = ""
+            if self.slice is not None and self.view != "run":
+                try:
+                    out = " · outside the slice" if self.player.outside(self.sim_trace()) else ""
+                except Exception:      # a nicety: never break the bar
+                    out = ""
+            left.append((f" {self.player.status()}{out} ·", kit.BAR_NAME_STYLE))
         if self.title:
             left.append((f" {self.title} ·", kit.BAR_NAME_STYLE))
         left.append((f" {summary} · depth {d} · {self.updated} ", kit.BAR_STYLE))
@@ -2276,12 +2499,14 @@ class ViewState:
         if not (self.sim_on and self.follow and self.player is not None):
             return None
         key = (self.player.index, self.player.at, self.view, self.placing, cols, vh,
-               self.drawn_depth, self.unroll)
+               self.drawn_depth, self.unroll, self.slice)
         if key == self._followed:
             return None
         self._followed = key
         try:
-            box = sim_focus(self.graph, self.view, depth=self.drawn_depth,
+            run = self.view == "run"
+            box = sim_focus(self.graph if run else self.view_graph, self.view,
+                            depth=self.drawn_depth, keep=self._keep() if run else None,
                             payloads=self.payloads,
                             notes=self.notes, triggers=self.show_triggers, spaced=self.spaced,
                             width=cols if self.placing == "wrap" else None,
@@ -2375,7 +2600,8 @@ _BUTTON_CODE = {"left": 0, "middle": 1, "right": 2, None: 3,
                 "wheel_up": 64, "wheel_down": 65, "wheel_left": 66, "wheel_right": 67}
 _MOD_CODE = {"shift": 4, "alt": 8, "meta": 8, "ctrl": 16}
 _KEY_NAME = {"up": "up", "down": "down", "left": "left", "right": "right",
-             "page_up": "pgup", "page_down": "pgdn", "home": "home", "space": " "}
+             "page_up": "pgup", "page_down": "pgdn", "home": "home", "space": " ",
+             "enter": "enter", "escape": "esc", "backspace": "backspace"}   # the last: / picker
 
 
 def mouse_report(ev) -> Mouse:
@@ -2388,8 +2614,9 @@ def mouse_report(ev) -> Mouse:
 def key_names(events):
     """Yield what ViewState reads from cure's Input events: a key name ("up",
     "pgdn", " ", …; "quit" for q), a character, or a Mouse report. A named key
-    held with a modifier, a control key (tab, enter, Ctrl+…), a lone Esc and
-    anything that is no key or mouse report give nothing; Alt+a character is the
+    held with a modifier, a control key (tab, Ctrl+…) and anything that is no
+    key or mouse report give nothing (enter, Esc and backspace are named: the
+    slice picker reads them); Alt+a character is the
     character (as an Esc before it always read). sigil asks for no bracketed
     paste, so a paste a terminal sends anyway is read as the keys it holds."""
     from cure.interact.input import Key, Mouse as CureMouse, Paste, decode
@@ -2503,7 +2730,9 @@ def tui(state: ViewState, term=None) -> None:
                     return
                 dirty |= bool(term.events)         # a resize or resume: a full repaint
                 for k in key_names(decoder.feed(data, time.monotonic())):
-                    if k == "quit":
+                    if k == "quit" and state.picking is not None:
+                        k = "q"                    # typed into the slice picker
+                    elif k == "quit":
                         return
                     dirty |= (state.mouse(k) if isinstance(k, Mouse)
                               else state.key(k, now=time.monotonic()))
@@ -2522,6 +2751,53 @@ class Output(NamedTuple):
     width: int                  # the --once drawing's columns
 
 
+class FocusError(ValueError):
+    """--focus names no slice: the message (sigil.model.slice.error_text)."""
+
+
+def check_focus(path: Path, focus: str, dialect=None) -> None:
+    """Raise FocusError when `focus` names no slice of the document (a
+    document that does not parse is left to the drawing to report)."""
+    kit.use_dialect(dialect)
+    try:
+        g = kit._call(parse.parse_document, read_source(path), dialect)
+    except Exception:
+        return
+    try:
+        slicer.resolve(g, focus)
+    except slicer.SliceError as exc:
+        raise FocusError("focus: " + slicer.error_text(exc)) from None
+
+
+def slices_text(cands: list) -> list[str]:
+    """--slices: one candidate a row — kind, name, `:line`, size, `= alias`,
+    `in [Owner]` for a nested unit."""
+    if not cands:
+        return ["no slices: the document has no sections, units or trees"]
+    w = max(len(c.name) for c in cands)
+    out = []
+    for c in cands:
+        alias = f"  = {', '.join(c.aliases)}" if c.aliases else ""
+        where = f"  in {' › '.join(c.path)}" if c.path else ""
+        out.append(f"{c.kind:<8} {visible(c.name):<{w}}  :{c.line:<5} {c.size:>4} nodes"
+                   f"{alias}{where}".rstrip())
+    return out
+
+
+def slices_reading(path: Path, dialect=None, as_json: bool = False) -> int:
+    """`sigil view FILE --slices [--json]`: what --focus can name. Exit 0."""
+    kit.use_dialect(dialect)
+    g = kit._call(parse.parse_document, read_source(path), dialect)
+    cands = slicer.candidates(g)
+    if as_json:
+        print(json.dumps([{"kind": c.kind, "name": c.name, "line": c.line, "size": c.size,
+                           "aliases": list(c.aliases), "inside": list(c.path)}
+                          for c in cands], indent=2, ensure_ascii=False))
+    else:
+        print("\n".join(slices_text(cands)))
+    return 0
+
+
 def run(args, dialect, limits, output: Output) -> int:
     """Draw `args.file` (the parsed `sigil view` flags): the --sim list/all table,
     one run's JSON, a --once drawing, or the live view. Its exit status; raises
@@ -2531,6 +2807,11 @@ def run(args, dialect, limits, output: Output) -> int:
     view = next((v for v in VIEWS if getattr(a, v)), DEFAULT_VIEW)   # --graph/--tree/…
     if getattr(a, "structure", False):    # never drawn: the same live or --once
         return structure_reading(a.file, dialect, a.json)
+    if getattr(a, "slices", False):       # never drawn: the same live or --once
+        return slices_reading(a.file, dialect, a.json)
+    focus = ",".join(getattr(a, "focus", None) or ()) or None
+    if focus:                             # checked before anything is drawn
+        check_focus(a.file, focus, dialect)
     if a.sim in SIM_BATCH:                 # never drawn: the same live or --once
         return sim_batch(a.file, a.sim, dialect, a.json, limits)
     if a.json:                             # one run, no drawing: the same live or --once
@@ -2541,10 +2822,10 @@ def run(args, dialect, limits, output: Output) -> int:
         return once(a.file, a.depth, a.payloads, not a.no_lint, dialect, output.colour,
                     a.tree, not a.no_triggers, not a.compact, a.notes, output.width,
                     a.access, a.mods, a.events, a.sim, a.checks, limits, view, a.unroll,
-                    a.layout, a.frame)
+                    a.layout, a.frame, focus=focus)
     state = ViewState(a.file, a.depth, a.payloads, not a.no_lint, dialect, a.tree,
                       not a.no_triggers, not a.compact, a.notes, a.access, a.mods, a.events,
-                      a.sim, a.checks, limits, view, a.unroll, a.layout)
+                      a.sim, a.checks, limits, view, a.unroll, a.layout, focus=focus)
     if a.frame is not None or a.play:
         state.sim_start = (a.frame, a.play)
     tui(state)

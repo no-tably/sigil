@@ -4,6 +4,7 @@
     sigil check [FILE|-] [--mode M] [--k N] [--budget N] [--limit NAME=N] [--overlaps …] [--json] [--export] [--all-rules] [--rules]
     sigil view FILE [--once] [--graph|--tree|--flow|--run] [--sim S] …
     sigil view FILE --structure [--json]
+    sigil view FILE --slices [--json]
     sigil export SPEC --out DIR [--name NAME] [--limit NAME=N] [--json] [--dry-run]
     sigil export FILE --mermaid [--depth N|all] [--composition subgraphs|edges|none]
     sigil export FILE --mermaid --spine [--name NAME]
@@ -403,6 +404,17 @@ def _view_parser(dialect, app) -> argparse.ArgumentParser:
                          "an actor, each part's reach, pass-throughs, units over 9 "
                          "members, a name declared in two units, writers per store "
                          "(with --json: as data); any mode, exit status 0")
+    ap.add_argument("--focus", action="append", default=[], metavar="SPEC",
+                    help="draw one slice of the design: a --- section --- title or level "
+                         "(L2), a unit or glyph ([Narrator], {Quest}, a glyph +N for its "
+                         "neighbours), #A-B for source lines; several joined by commas or "
+                         "repeated. Stubs ⋯ mark where a kept flow leaves the slice; the "
+                         "run and lint stay the whole design's (live: / picks a slice, "
+                         "{ } step, F clears)")
+    ap.add_argument("--slices", action="store_true",
+                    help="no drawing: the slices --focus can name — each section, unit, "
+                         "state machine and composition tree with its line and size "
+                         "(with --json: as data); exit status 0")
     ap.add_argument("--checks", action="store_true",
                     help="mark the composition checks' findings (sigil check) on the drawing "
                          "and list them with their questions (live: key c toggles it)")
@@ -419,8 +431,11 @@ def _flag_problem(a, sim_batch: tuple) -> str | None:
     """Why the parsed view flags can't go together (None: they can)."""
     if a.structure and (a.sim is not None or a.run or a.frame is not None or a.play):
         return "--structure is a reading of its own: no --sim, --run, --frame or --play"
-    if a.json and a.sim is None and not a.run and not a.structure:
-        return "--json needs --sim (list, all or a scenario), --run or --structure"
+    if a.slices and (a.structure or a.sim is not None or a.run or a.frame is not None
+                     or a.play or a.focus):
+        return "--slices is a reading of its own: no --structure, --sim, --run, --frame, --play or --focus"
+    if a.json and a.sim is None and not a.run and not a.structure and not a.slices:
+        return "--json needs --sim (list, all or a scenario), --run, --structure or --slices"
     if (a.frame is not None or a.play) and (a.sim is None or a.sim in sim_batch):
         return "--frame and --play need --sim SCENARIO"
     return None
@@ -457,8 +472,8 @@ def _view(argv: list, dialect) -> int:
         once=a.once or not tty_out or not sys.stdin.isatty(),
         colour=a.color == "always" or (a.color == "auto" and tty_out),
         width=a.width or (shutil.get_terminal_size().columns if tty_out else app.ONCE_WIDTH))
-    if (output.once or a.json or a.structure or a.sim in app.SIM_BATCH) \
-            and not _readable(a.file):
+    if (output.once or a.json or a.structure or a.slices or a.focus
+            or a.sim in app.SIM_BATCH) and not _readable(a.file):
         return 2
     try:
         return app.run(a, loaded, limits, output)
@@ -467,6 +482,9 @@ def _view(argv: list, dialect) -> int:
         return 2
     except app.UnknownScenario as exc:     # the message lists the known ones
         say("view", f"--sim: {exc}")
+        return 2
+    except app.FocusError as exc:          # the message lists the slices there are
+        say("view", str(exc))
         return 2
 
 
@@ -658,16 +676,25 @@ def _refuse(control: Path, problem: str) -> None:
 
 def read_control(data: bytes | None) -> list[str] | None:
     """The argv CONTROL's bytes ask for (None: none, too large, not UTF-8 JSON,
-    or not a list of strings)."""
+    or not a list of strings). An optional "focus" — a slice spec, or a list of
+    them — adds `--focus <them joined by commas>` unless argv has a --focus
+    already; a focus of another type is ignored."""
     if data is None or len(data) > CONTROL_MAX_BYTES:
         return None
     try:
-        argv = json.loads(data.decode("utf-8")).get("argv")
+        doc = json.loads(data.decode("utf-8"))
+        argv = doc.get("argv")
     except (ValueError, AttributeError, RecursionError):
         return None
-    if isinstance(argv, list) and argv and all(isinstance(a, str) for a in argv):
-        return argv
-    return None
+    if not (isinstance(argv, list) and argv and all(isinstance(a, str) for a in argv)):
+        return None
+    focus = doc.get("focus")
+    if isinstance(focus, list) and focus and all(isinstance(f, str) for f in focus):
+        focus = ",".join(f for f in focus if f.strip())
+    if isinstance(focus, str) and focus.strip() and not any(
+            a == "--focus" or a.startswith("--focus=") for a in argv):
+        argv = argv + ["--focus", focus]
+    return argv
 
 
 def _touch_alive(alive: Path) -> None:
@@ -794,6 +821,9 @@ def _frames(argv: list, dialect) -> int:
     d.add_argument("--from", dest="start", type=_start, default=0)
     d.add_argument("--count", type=int, default=frames.WINDOW)
     d.add_argument("--payloads", action="store_true")
+    d.add_argument("--focus", action="append", default=[], metavar="SPEC",
+                   help="draw one slice (as `sigil view --focus`): a section, a unit or "
+                        "glyph; several joined by commas or repeated")
     d.add_argument("--theme", default=None,
                    help="colour theme: a name or a .yaml path (default: $SIGIL_THEME, "
                         "else the dialect's THEME, else sigil)")
@@ -813,7 +843,8 @@ def _frames(argv: list, dialect) -> int:
         say("frames", str(exc))
         return 2
     out = frames.draw(a.file, a.view, a.depth, a.width, a.scenario, a.payloads, a.theme,
-                      a.layout, a.height, a.start, a.count, limits, dialect=loaded)
+                      a.layout, a.height, a.start, a.count, limits, dialect=loaded,
+                      focus=",".join(a.focus) or None)
     sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
     return 0
 

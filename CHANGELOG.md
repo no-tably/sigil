@@ -2,6 +2,43 @@
 
 Each release's notes, newest first. The same text is the GitHub release's description.
 
+## Unreleased
+
+### Added
+
+- **Slices: draw one piece of a large design.** `sigil view FILE --focus SPEC`
+  draws one slice in any view, with `--sim`, `--checks` and `--run`: a
+  `--- section ---` by title, level (`L2`), prefix or substring; a unit
+  (`[Narrator]`, `{Quest}`, a `\-` tree root) with its expansion, subtree and
+  machine; a glyph and its neighbours (`[Worker]+2`); `#A-B` lines; several joined
+  by commas. A node lives in the section where it is *defined* (`X := …`,
+  `state X { … }`), not where it is first written, so a node an earlier section
+  only calls is a stub there. Stubs, the far ends of the flows that leave the
+  slice, are drawn muted and unfilled with ` ⋯`. The run is the whole design's
+  (the run view folds the other lanes into `⋯ outside the slice (n)`); lint and
+  the checks stay whole-document and say how many are in the slice. A spec that
+  names nothing exits 2 and lists the slices. `sigil view FILE --slices [--json]`
+  lists them (sections, units, state machines, trees; `= [X]` when a section is
+  one unit). Live: `/` picks a slice, `{` `}` step through them, `F` clears; a
+  save re-resolves it, and a renamed section falls back to the whole document
+  with a footer line. `sigil frames draw --focus`, the follow control's
+  `"focus"`, and the viewer tool's `focus` field (Claude Code and pi; its reply
+  lists the slice names) do the same.
+- **`Graph.defs`**: where each node is defined (its `:=` or `state` header line),
+  for slices now and for section banners later.
+
+### Changed
+
+- **The skill** says how to work on a large document (`--structure`, `--slices`,
+  one slice at a time with `focus`, say which slice is open), that a `---`
+  section is a label and parts a section owns go in `[Section] := { … }` or
+  `\->` children (the tree view reads ownership only from those), a prose
+  budget for comments, `!>` to an event or handler (never an outcome named as a
+  component), `[X] := free text` is no definition, an acknowledgement's reason is
+  about the design (a tool misreading is a bug to report), `#%` keys are
+  simulator caps, and shared stores across files.
+- The live view names Enter, Esc and Backspace keys (the slice picker reads them).
+
 ## 0.7.1 — 2026-11-05
 
 A patch for the cure pin. cure's public history was rewritten after 0.7.0 (its

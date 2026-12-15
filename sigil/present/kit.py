@@ -66,6 +66,7 @@ from sigil.core.vocab import Diagnostic
 from sigil.analyse.lint import lint as _lint_document
 from sigil.model import scene
 from sigil.model.scene import EDGE_ROLE
+from sigil.model.slice import STUB as _STUB
 from sigil.present import themes
 
 # cure (vendored, sigil.vendor; Present's __init__ puts it on the path): the
@@ -355,8 +356,21 @@ DECISION = "decision"
 SYNTHETIC = (CHIP, JOIN, DECISION)
 
 
+STUB_MARK = "⋯"         # after a slice stub's label: the slice's boundary
+
+
+def is_stub(n) -> bool:
+    """Whether a node is a slice's stub (sigil.model.slice): a node outside the
+    slice that a kept edge reaches, drawn muted, unfilled, its label ` ⋯`."""
+    return bool(getattr(n, "attrs", None) and n.attrs.get(_STUB))
+
+
 def node_styles(n):
-    """(border style, label style) for a node box, colour-coded by kind."""
+    """(border style, label style) for a node box, colour-coded by kind (a
+    slice stub: the kind's muted colour, no fill)."""
+    if is_stub(n):
+        colour = muted(HOLE_COLOR if n.is_hole else kind_color(n.kind))
+        return (colour, None, False), (colour, None, False)
     if n.kind == CHIP:
         return (GREY["dim"], None, False), (PAYLOAD_STYLE[0], None, False)
     if n.kind in (JOIN, DECISION):
@@ -374,6 +388,8 @@ def node_label(n) -> str:
         return visible(n.name)
     if n.kind == DECISION:
         return f"◇ {visible(n.name)}"
+    if is_stub(n):
+        return f"{_graph.node_label(n)} {STUB_MARK}"
     return _graph.node_label(n)
 
 
@@ -1302,6 +1318,8 @@ def label_runs(n, bold: bool = True, bg=None) -> list:
     A dialect's custom label or a pseudo-state stays one run in the kind colour."""
     spec = KINDS.get(n.kind, {})
     label = node_label(n)
+    if is_stub(n):                              # a slice's boundary: muted, unbold
+        return [(label, (muted(HOLE_COLOR if n.is_hole else kind_color(n.kind)), bg, False))]
     colour = (HOLE_COLOR if n.is_hole else kind_color(n.kind), bg, bold)
     if n.kind == DECISION:                      # ◇ {Request}.kind: the header as code
         return [("◇ ", (SYNTAX["keyword"][0], bg, True))] + payload_runs(visible(n.name))

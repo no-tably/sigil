@@ -786,6 +786,8 @@ class _Builder:
                 graph.nodes[target_id] = Node(id=target_id, name=name,
                                               kind=kind or "alias", layer=layer)
             node = home.nodes[target_id]
+            if line and (target_id not in home.defs or line < home.defs[target_id]):
+                home.defs[target_id] = line      # where X is defined (Graph.defs)
             for pair in mods:
                 _add_mod(node.mods, pair)
             if provisional != target_id:     # notes and heads recorded before resolution
@@ -800,8 +802,10 @@ class _Builder:
                 if i in self.pending_shapes:  # a data expansion: its shape too
                     home.shapes[target_id] = self.pending_shapes[i]
 
-        for owner, machine in self.pending_states:
+        for owner, machine, head in self.pending_states:
             node = graph.nodes.setdefault(owner.id, owner)
+            if head and (owner.id not in graph.defs or head < graph.defs[owner.id]):
+                graph.defs[owner.id] = head
             for pair in machine.mods:
                 _add_mod(node.mods, pair)
             home = graph.expansions.get(owner.id)
@@ -961,7 +965,7 @@ class _Builder:
         machine = self._adopt(parse_state_block(it.lines, owner.name))
         # Modifiers after the `}` (`} @inv ordered(id)`): the machine's, and the owner's.
         machine.mods = scan_mods(it.tail)
-        self.pending_states.append((owner, machine))
+        self.pending_states.append((owner, machine, self.ln(it.head)))
 
     # -- control blocks -----------------------------------------------------------
 

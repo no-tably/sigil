@@ -1,0 +1,34 @@
+── L1 · crawl ─────────────────────────    ── L2 · [Parser] := { … } ──
+
+            ┌─────────────┐                        ┌─────────┐
+            │ [Crawler] ⋯ │                        │ [Lexer] │
+            └─────────────┘                        └─────────┘
+                   │                                    │
+                   ▼                                    ▼
+            ┌────────────┐                       ┌─────────────┐
+            │ [Parser] ▾ │                       │ [Builder] ↻ │
+            └────────────┘                       └─────────────┘
+                   │
+                   ▼
+           ┌──────────────┐
+           │ [Doc.walk] ⋯ │
+           └──────────────┘
+
+╭╌ ↺ loop @each page of {Site}.pages ╌╮
+╎           ┌─────────────┐           ╎
+╎           │ [Indexer] ⋯ │           ╎
+╎           └─────────────┘           ╎
+╎                  │                  ╎
+╎                  ▼                  ╎
+╎           ┌────────────┐            ╎
+╎           │ [Parser] ▾ │            ╎
+╎           └────────────┘            ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+
+executions.sigil: slice "L2: [Parser]" — 1 of 16 nodes, 3 of 18 edges, 3 stubs · #!spec
+lint: 2 info (1 in slice)
+info:47:SGL070: glyph [Builder] appears twice on one flow line. If it plays two roles, consider
+  role-qualified names (e.g. [Builder.read] / [Builder.write]) or expand at L2 with `:= { ... }`.
+(outside) info:28:SGL070: glyph [Doc.walk] appears twice on one flow line. If it plays two roles,
+  consider role-qualified names (e.g. [Doc.walk.read] / [Doc.walk.write]) or expand at L2 with `:= {
+  ... }`.

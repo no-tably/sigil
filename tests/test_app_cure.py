@@ -47,7 +47,10 @@ class TestKeyNames(unittest.TestCase):
                          ["up", "down", "right", "left", "pgup", "pgdn", "home", "home", " "])
 
     def test_modified_named_keys_and_controls_give_nothing(self):
-        self.assertEqual(keys(b"\x1b[1;5A\x1b[1;2B\t\r\x7f\x01\x1b[F\x1b[3~"), [])
+        self.assertEqual(keys(b"\x1b[1;5A\x1b[1;2B\t\x01\x1b[F\x1b[3~"), [])
+
+    def test_enter_escape_and_backspace_are_named_for_the_picker(self):
+        self.assertEqual(keys(b"\r\x7f"), ["enter", "backspace"])
 
     def test_characters(self):
         self.assertEqual(keys(b"jLQq=+-<>[],."), ["j", "L", "Q", "quit", "=", "+", "-",
@@ -56,8 +59,8 @@ class TestKeyNames(unittest.TestCase):
     def test_alt_character_is_the_character(self):
         self.assertEqual(keys(b"\x1bx\x1bL"), ["x", "L"])
 
-    def test_lone_escape_gives_nothing(self):
-        self.assertEqual(keys(b"j\x1b"), ["j"])
+    def test_lone_escape_is_esc(self):
+        self.assertEqual(keys(b"j\x1b"), ["j", "esc"])
 
     def test_paste_is_read_as_keys(self):
         self.assertEqual(keys(b"\x1b[200~jz\x1b[201~k"), ["j", "z", "k"])
