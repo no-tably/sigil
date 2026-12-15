@@ -1,24 +1,24 @@
-── agent-memory ────────────────────────────────────
-|PROV| ◀───────────────────────●─────────┬─›─┐
-[MCP.r] ◀──────────────────────┴─●       │ │ │
-{Payload} ◀──────────────────────┴─●     │ │ │
-[Agent] ◀──────────────────────›───┴╍○╍○╍│╍│╍│╍›╍›╍›
-[MCP.w] <Activity> ◀───────────┴─────╎─╎─● │ │ ╏ ╏ ╏
-<Unroll> ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘ ╎   │ │ ╏ ╏ ╏
-<Verify> ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘   │ │ ╏ ╏ ╏
-[Renderer] <ΔHash> ◀───────────◆───────────┘ │ ╏ ╏ ╏
-{Summary} ◀━━━━━━━━━━━━━━━━━━━━┻─────────────● ╏ ╏ ╏
-                                               ╏ ╏ ╏
-── {Entity} state machine ──────────────────────────
-{Entity}                                       ╏ ╏ ╏
-├─· ● ─────────────────────────●               ╏ ╏ ╏
-├─· live <assert> <resolve> ◀──┴─●─┬─●───●     ╏ ╏ ╏
-├─· disputed <dispute> ◀─────────┴─●╍│╍╍╍│╍╍╍╍╍┘ ╏ ╏
-├─· superseded <supersede> ◀─────────┴─●╍│╍╍╍╍╍╍╍┘ ╏
-├─· retracted <retract> ◀──────●───────│─┴╍╍╍╍╍╍╍╍╍┘
-└─· ◉ <archive> ◀──────────────┴───────┘
+── agent-memory ──────────────────────────────
+|PROV| ◀───────────────────────●───────┬─›─┐
+[MCP.r] ◀──────────────────────┴─●     │ │ │
+{Payload} ◀──────────────────────┴─●   │ │ │
+[Agent] ◀──────────────────────›───┴╍○╍│╍│╍│╍›
+[MCP.w] <Activity> ◀───────────┴─────╎─● │ │ ╏
+<Unroll> ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┤   │ │ ╏
+<Verify> ◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘   │ │ ╏
+[Renderer] <ΔHash> ◀───────────◆─────────┘ │ ╏
+{Summary} ◀━━━━━━━━━━━━━━━━━━━━┻───────────● ╏
+                                             ╏
+── {Entity} state machine ────────────────────
+{Entity}                                     ╏
+├─· ● ─────────────────────────●             ╏
+├─· live <assert> <resolve> ◀──┼───●         ╏
+├─· disputed <dispute> ◀───────●───┼╍╍╍╍╍╍╍╍╍┤
+├─· superseded <supersede> ◀─────●─┼╍╍╍╍╍╍╍╍╍┤
+├─· retracted <retract> ◀────────●─┴╍╍╍╍╍╍╍╍╍┘
+└─· ◉ <archive> ◀────────────────┘
 
-── agent-memory ────────────────────────────────────
+── agent-memory ──────────────────────────────
 {Fact}
 {Concept}
 
@@ -28,6 +28,7 @@ wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  �
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour
 blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
+wires  ┬● ●┤ ◀ a trunk: every flow of one kind into one target (or out of one source) on one lane
 
 examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 expansions · #!spec
 lint: OK

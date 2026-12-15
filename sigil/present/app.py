@@ -43,7 +43,23 @@ Options:
                      right; --sim's run, else the happy one (the title says so).
     --unroll N|all   The run view: instances of one node shown before the rest fold
                      into `…×k more` (default 3; all: none fold).
-    --compact        Tree view without the blank row between top-level units.
+    --compact        The view's compact form: the tree without the blank row
+                     between top-level units, the graph with one-row boxes
+                     (--boxes compact); the flow and run views are compact
+                     already (said on stderr).
+    --boxes MODE     auto | compact | full: the graph view's boxes. compact: one
+                     row each — the label, its brackets carrying the shape a
+                     border would (a state ⟨Paid⟩, a stream ≋); auto (the
+                     default) compacts a drawing too wide for the width (before
+                     wrapping it) or too tall for the window; full never does.
+    --wires MODE     auto | bundle | quiet | off | all: the tree view's lanes.
+                     all: a lane per flow; bundle: every flow of one kind into
+                     one target (or out of one source) on one trunk lane; quiet:
+                     bundled, the lanes into data and events written after the
+                     source's label (→ {Plan} › <Paid>); off: no gutter, lane
+                     counts after each label (→3 ◀2); auto (the default):
+                     bundle when the gutter passes 10 columns or the drawing
+                     does not fit, else all.
     --no-triggers    Start without event → state triggers (lanes / wires).
     --notes MODE     off | markers (#N tags + a notes list) | callouts (tree view:
                      boxes in a left margin tied to their rows).
@@ -107,6 +123,8 @@ Keys (live view):
        flow → run → …)
     e  triggers (event ⇢ the state it drives)
     s  spacing between units      v  events: where they land / as nodes (per view)
+    b  graph: boxes auto → compact → full (the status bar says auto→compact /
+       auto→full); tree: wires auto → bundle → quiet → off → all
     n  notes: off → #N markers + list → margin callouts (tree view); in the run
        view its own: run notes → the design's notes on each lane's node → off
     u  the run view: instances shown before folding, 3 → 8 → all
@@ -403,7 +421,8 @@ def _rstrip_row(row):
 
 
 KEY_LEGEND = (("views", "view"), ("t", "next"), ("x", "sim"), ("c", "checks"),
-              ("n", "notes"), ("u", "unroll"), ("e", "triggers"), ("v", "events"), ("s", "spacing"), ("o", "layout"),
+              ("n", "notes"), ("u", "unroll"), ("e", "triggers"), ("v", "events"), ("s", "spacing"),
+              ("b", "boxes"), ("o", "layout"),
               ("d", "depth"), ("p", "payloads"), ("m", "mods"), ("a", "access"),
               ("l", "lint"), ("z", "centre"), ("g", "home"), ("r", "reload"), ("q", "quit"))
 
@@ -450,6 +469,12 @@ def keys_legend(state):
         bright = on.get(key)
         if (key == "u" and not run) or (key in ("v", "d", "p", "m", "a", "e", "s") and run):
             continue                           # u: the run view's own; the rest: not its
+        if key == "b" and state.view not in ("graph", "tree"):
+            continue                           # b: the graph's boxes, the tree's wires
+        if key == "b":
+            mode = state.boxes if state.view == "graph" else state.wires
+            word = f"{'boxes' if state.view == 'graph' else 'wires'}:{mode}"
+            bright = mode != "auto"
         if key == "views":                     # 1 2 3 …: one key per view
             key, word = view_keys(), f"view:{state.view}"
             bright = state.view != DEFAULT_VIEW
@@ -1541,7 +1566,8 @@ def run_notes_of(notes: str) -> str:
 def compose_view(g, view, *, depth: int, payloads: bool, notes: str, triggers: bool,
                  spaced: bool, width: int | None, access: bool, mods: bool, events: str,
                  trace=None, tick: int = 0, checks=None, limits=None, unroll=None,
-                 run_notes: str | None = None, memo=None):
+                 run_notes: str | None = None, memo=None, boxes: str = "auto",
+                 wires: str = "auto", rows: int | None = None):
     """(rows, width): the drawing of `g` in a view — a name in VIEWS, or a bool
     as the old tree flag (view_name) — see compose / compose_flow /
     compose_tree / compose_run. `trace`, `tick`: a simulation run drawn over it at
@@ -1554,7 +1580,10 @@ def compose_view(g, view, *, depth: int, payloads: bool, notes: str, triggers: b
     (a RUN_NOTES mode; None: run_notes_of(notes)), `unroll` the instances it
     shows before folding (None: sim.RUN_SHOW, 0: all). `memo` (kit.FrameMemo):
     kept by a caller that draws a run frame after frame, so each frame repaints
-    only what changed (the drawing is the same); None: from scratch."""
+    only what changed (the drawing is the same); None: from scratch. `boxes`
+    (vgraph.BOXES): the graph view's boxes; `rows`: the pane's height, which
+    a graph drawn with boxes auto compacts to fit (None: any height);
+    `wires` (vtree.WIRES): the tree view's lanes."""
     view = view_name(view)
     if view == "run":
         return vrun.compose_run(g, trace, tick if trace is not None else None, width,
@@ -1563,18 +1592,19 @@ def compose_view(g, view, *, depth: int, payloads: bool, notes: str, triggers: b
     if view == "tree":
         return vtree.compose_tree(g, depth, triggers, spaced, notes, payloads, width, access,
                                   mods, events, trace=trace, tick=tick, checks=checks,
-                                  memo=memo)
+                                  memo=memo, wires=wires)
     if view == "flow":
         return vflow.compose_flow(g, depth, payloads, notes, triggers, width, access, mods,
                                   events, trace=trace, tick=tick, checks=checks, memo=memo)
     return vgraph.compose(g, depth, payloads, notes, triggers, width, access, mods, events,
-                          trace=trace, tick=tick, checks=checks, memo=memo)
+                          trace=trace, tick=tick, checks=checks, memo=memo, boxes=boxes,
+                          rows=rows)
 
 
 def sim_focus(g, view, *, depth: int, payloads: bool, notes: str, triggers: bool,
               spaced: bool, width: int | None, access: bool, mods: bool, events: str,
               trace, tick: int, limits=None, unroll=None, run_notes: str | None = None,
-              memo=None):
+              memo=None, boxes: str = "auto", wires: str = "auto", rows: int | None = None):
     """(x, y, w, h): the cells of compose_view's rows (same arguments) where frame
     `tick` of `trace` acts — its tokens and the nodes it has active — in any
     view; None when the frame has nothing drawn in motion. Draws the frame once
@@ -1582,14 +1612,15 @@ def sim_focus(g, view, *, depth: int, payloads: bool, notes: str, triggers: bool
     view = view_name(view)
     if view == "graph":
         return vgraph.sim_focus(g, depth, payloads, notes, triggers, width, access, mods,
-                                events, trace=trace, tick=tick, memo=memo)
+                                events, trace=trace, tick=tick, memo=memo, boxes=boxes,
+                                rows=rows)
     if view == "run":
         rows, _w = vrun.compose_run(g, trace, tick, width, run_notes or run_notes_of(notes),
                                     show=unroll, limits=limits, probe=True, depth=depth)
     elif view == "tree":
         rows, _w = vtree.compose_tree(g, depth, triggers, spaced, notes, payloads, width,
                                       access, mods, events, trace=trace, tick=tick, probe=True,
-                                      memo=memo)
+                                      memo=memo, wires=wires)
     else:
         rows, _w = vflow.compose_flow(g, depth, payloads, notes, triggers, width, access, mods,
                                       events, trace=trace, tick=tick, probe=True, memo=memo)
@@ -1602,7 +1633,8 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
          width: int | None = None, access: bool = False, mods: bool = False,
          events: str | None = None, sim: str | None = None, checks: bool = False,
          limits=None, view: str | None = None, unroll: int | None = None,
-         layout: str = LAYOUTS[0], frame: int | None = None) -> int:
+         layout: str = LAYOUTS[0], frame: int | None = None, boxes: str = "auto",
+         wires: str = "auto") -> int:
     """Print the drawing once, in `view` (a name in VIEWS; None: start_view —
     the tree view when `tree`, else DEFAULT_VIEW). The run view draws `sim`'s run as a
     timeline, or the happy run when no scenario is given (`unroll`: the
@@ -1620,7 +1652,10 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
     its place; the exit status stays lint's).
     `depth` (--depth; None: not given): the view is drawn to drawn_depth, the
     run told (narration, path) at `depth` — every node when not given.
-    The summary line ends with the document's `#!mode`, when it has one."""
+    The summary line ends with the document's `#!mode`, when it has one.
+    `boxes` (vgraph.BOXES): the graph view's boxes — compact ones drawn add
+    their legend row under the drawing; `wires` (vtree.WIRES): the tree
+    view's lanes."""
     kit.use_dialect(dialect)
     text = read_source(path)
     g = kit._call(parse.parse_document, text, dialect)
@@ -1651,15 +1686,16 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
                             width=None if layout == "pan" else width, access=access,
                             mods=mods, events=events, trace=shown,
                             tick=player.at if player else 0, checks=marks, limits=limits,
-                            unroll=unroll)
+                            unroll=unroll, boxes=boxes, wires=wires)
     out = [kit.ansi(r, colour) for r in rows]
     if tree:
         legend = vtree.tree_legend(triggers, payloads, access, mods, events,
-                                   calls=drawn_call_marks(g, depth, payloads))
+                                   calls=drawn_call_marks(g, depth, payloads),
+                                   wires_mode=vtree.wires_drawn(rows))
     elif run:
         legend = [vrun.run_legend()]
     else:
-        legend = []
+        legend = [vgraph.compact_legend()] if vgraph.compact_drawn(rows) else []
     if player is not None:
         legend += [path_legend()] if run else [sim_legend(tree), path_legend()]
     legend += [checks_legend()] if overlay is not None else []
@@ -1764,8 +1800,10 @@ class ViewState:
                  triggers: bool = True, spaced: bool = True, notes: str = "off",
                  access: bool = False, mods: bool = False, events: str | None = None,
                  sim: str | None = None, checks: bool = False, limits=None,
-                 view: str | None = None, unroll: int | None = None, layout: str = LAYOUTS[0]):
-        """`layout`: how a drawing wider than the window is shown, a name in
+                 view: str | None = None, unroll: int | None = None, layout: str = LAYOUTS[0],
+                 boxes: str = "auto", wires: str = "auto"):
+        """`boxes`: the graph view's boxes (vgraph.BOXES; key b there), `wires`
+        the tree view's lanes (vtree.WIRES; key b there). `layout`: how a drawing wider than the window is shown, a name in
         LAYOUTS (key o; f flips between wrap and pan). `view`: the view to start
         in (a name in VIEWS; None: start_view — the tree view when `tree`, else
         DEFAULT_VIEW). `unroll`: the run view's instances shown
@@ -1787,6 +1825,8 @@ class ViewState:
         self.unroll = RUN_UNROLL[0] if unroll is None else unroll
         self.show_triggers = triggers
         self.spaced = spaced
+        self.boxes = boxes                     # b in the graph view: vgraph.BOXES
+        self.wires = wires                     # b in the tree view: vtree.WIRES
         self._depth = depth                    # --depth or d (None: not given, drawn_depth)
         self.payloads = payloads
         self.show_lint = do_lint
@@ -1807,8 +1847,9 @@ class ViewState:
         self._place = "home"           # a pending "home" / "centre", resolved by frame()
         self._drag = None              # (x, y, sx, sy) where a mouse drag started
         self._vh = 1                   # viewport height of the last frame (a page)
-        self._natural = None           # (rows, width): the drawing at its natural width
-        self._fit = None               # (cols, rows, width): the drawing fitted to cols
+        self._natural = None           # (pane rows, rows, width): the drawing at its natural width
+        self._fit = None               # ((cols, pane rows), rows, width): fitted to cols
+        self._pane = None              # the last frame's viewport height (None: no frame yet)
         self.sim_on = sim is not None  # x: the run drawn over the view
         self.player = None             # SimPlayer, made on the first sim mode with a graph
         self.sim_error = None          # why the simulator could not run (a footer row)
@@ -1991,10 +2032,17 @@ class ViewState:
 
     def natural(self):
         """(rows, width): the drawing at its natural width; cached until the view
-        changes."""
-        if self._natural is None:
-            self._natural = self._compose(None)
-        return self._natural
+        (or, for a graph whose boxes auto fits to the pane, its height) changes."""
+        if self._natural is None or self._natural[0] != self._pane_rows():
+            self._natural = (self._pane_rows(), *self._compose(None))
+        return self._natural[1:]
+
+    def _pane_rows(self) -> int | None:
+        """The pane's height a graph drawing compacts its boxes to fit (boxes
+        auto, wrap or auto layout): the last frame's viewport; else None."""
+        if self.view == "graph" and self.boxes == "auto" and self.layout != "pan":
+            return self._pane
+        return None
 
     @property
     def _rows(self):
@@ -2015,13 +2063,15 @@ class ViewState:
                             events=self.events_mode, trace=self.sim_trace(),
                             tick=self.player.at if self.player else 0,
                             checks=self.check_marks(), limits=self.limits, unroll=self.unroll,
-                            memo=self.memo)
+                            memo=self.memo, boxes=self.boxes, wires=self.wires,
+                            rows=self._pane_rows())
 
     def fitted(self, cols: int):
         """(rows, width): the drawing rearranged to fit `cols` columns when it can
         be (see compose / compose_tree); cached until the view or the size changes."""
-        if self._fit is None or self._fit[0] != cols:
-            self._fit = (cols, *self._compose(cols))
+        size = (cols, self._pane_rows())
+        if self._fit is None or self._fit[0] != size:
+            self._fit = (size, *self._compose(cols))
         return self._fit[1], self._fit[2]
 
     # -- keys ----------------------------------------------------------------
@@ -2075,6 +2125,14 @@ class ViewState:
         elif k == "s":
             self.spaced = not self.spaced
             self._recompose()
+        elif k == "b" and self.view == "graph":     # boxes: auto → compact → full
+            self.boxes = vgraph.BOXES[(vgraph.BOXES.index(self.boxes) + 1) % len(vgraph.BOXES)]
+            self._recompose()
+        elif k == "b" and self.view == "tree":      # wires: auto → bundle → quiet → off → all
+            self.wires = vtree.WIRES[(vtree.WIRES.index(self.wires) + 1) % len(vtree.WIRES)]
+            self._recompose()
+        elif k == "b":
+            return False
         elif k == "p":
             self.payloads = not self.payloads
             self._recompose()
@@ -2204,7 +2262,9 @@ class ViewState:
         if self.tree:
             legend = vtree.tree_legend(self.show_triggers, self.payloads, self.show_access,
                                        self.show_mods, self.events_mode,
-                                       calls=self._call_marks())
+                                       calls=self._call_marks(),
+                                       wires_mode=(self.wires if self.wires != "auto"
+                                                   else vtree.wires_drawn(self._shown())))
         elif self.view == "flow":
             legend = [vflow.flow_legend(self.show_triggers, self.payloads, self.show_access,
                                         self.show_mods, self.events_mode)]
@@ -2212,7 +2272,10 @@ class ViewState:
             legend = [vrun.run_legend()]
         else:
             legend = [vgraph.graph_legend(self.show_triggers, self.payloads, self.show_access,
-                                          self.show_mods, self.events_mode)]
+                                          self.show_mods, self.events_mode,
+                                          compact=self.boxes == "compact" or (
+                                              self.boxes == "auto"
+                                              and vgraph.compact_drawn(self._shown())))]
         if self.sim_on:
             legend += ([path_legend()] if self.view == "run"
                        else [sim_legend(self.tree), path_legend()])
@@ -2257,6 +2320,9 @@ class ViewState:
             left.append((f"{self.mode} ", kit.MODE_STYLE))
         placing = self.placing if self.layout != "auto" else f"auto→{self.placing}"
         left.append((f"· {self.view} · {placing} ·", kit.BAR_STYLE))   # before the title
+        drawn = self._drawn_mode()
+        if drawn:
+            left.append((f" {drawn} ·", kit.BAR_STYLE))
         if self.sim_on and self.player is not None:   # before the title: never clipped off
             left.append((f" {self.player.status()} ·", kit.BAR_NAME_STYLE))
         if self.title:
@@ -2266,6 +2332,28 @@ class ViewState:
             left.append((f"{n_err}E {n_warn}W ", (kit.SEVERITY_COLOR["error" if n_err else "warn"],
                                                   kit.BAR_STYLE[1], True)))
         return kit.clip(left + [(" " * max(cols - kit.row_len(left), 0), kit.BAR_STYLE)], 0, cols)
+
+    def _shown(self):
+        """The rows of the drawing the last frame showed (fitted or natural;
+        [] before any)."""
+        if self.placing == "wrap" and self._fit is not None:
+            return self._fit[1]
+        if self._natural is not None:
+            return self._natural[1]
+        return []
+
+    def _drawn_mode(self) -> str:
+        """The status bar's word for key b: the graph's `boxes compact`, the
+        tree's `wires bundle` — `auto→compact` / `auto→full` (`auto→bundle`
+        / `auto→all`) for auto's pick; "" in the other views."""
+        if self.graph is None or self.view not in ("graph", "tree"):
+            return ""
+        if self.view == "graph":
+            mode, drawn = self.boxes, ("compact" if vgraph.compact_drawn(self._shown())
+                                       else "full")
+            return f"boxes {mode if mode != 'auto' else 'auto→' + drawn}"
+        mode, drawn = self.wires, vtree.wires_drawn(self._shown())
+        return f"wires {mode if mode != 'auto' else 'auto→' + drawn}"
 
     def _focus(self, cols: int, vh: int):
         """Following a run (sim mode, w on): when the shown frame (or the view,
@@ -2289,7 +2377,8 @@ class ViewState:
                             mods=self.show_mods, events=self.events_mode,
                             trace=self.sim_trace(), tick=self.player.at,
                             limits=self.limits, unroll=self.unroll, run_notes=self.run_notes,
-                            memo=self.memo)
+                            memo=self.memo, boxes=self.boxes, wires=self.wires,
+                            rows=self._pane_rows())
         except Exception:              # following is a nicety: never break the frame
             return None
         return None if box is None else Rect(*box)
@@ -2302,7 +2391,7 @@ class ViewState:
         panned freely (see pan_bounds). Resolves a pending home / centre and
         clamps the origin."""
         footer = self._footer_rows(cols)
-        vh = self._vh = max(rows - 1 - len(footer), 1)
+        vh = self._vh = self._pane = max(rows - 1 - len(footer), 1)
         fit = (self.placing_for(cols, vh) == "wrap") if self.graph is not None else True
         self.placing = "wrap" if fit else "pan"
         body, W = self.fitted(cols) if fit else self.natural()
@@ -2529,6 +2618,12 @@ def run(args, dialect, limits, output: Output) -> int:
     shows it and plays `happy`)."""
     a = args
     view = next((v for v in VIEWS if getattr(a, v)), DEFAULT_VIEW)   # --graph/--tree/…
+    compact = getattr(a, "compact", False)
+    boxes = getattr(a, "boxes", None) or ("compact" if compact else "auto")
+    wires = getattr(a, "wires", None) or "auto"
+    if compact and view in ("flow", "run"):
+        print(f"sigil view: --compact has no effect in the {view} view (already compact)",
+              file=sys.stderr)
     if getattr(a, "structure", False):    # never drawn: the same live or --once
         return structure_reading(a.file, dialect, a.json)
     if a.sim in SIM_BATCH:                 # never drawn: the same live or --once
@@ -2541,10 +2636,10 @@ def run(args, dialect, limits, output: Output) -> int:
         return once(a.file, a.depth, a.payloads, not a.no_lint, dialect, output.colour,
                     a.tree, not a.no_triggers, not a.compact, a.notes, output.width,
                     a.access, a.mods, a.events, a.sim, a.checks, limits, view, a.unroll,
-                    a.layout, a.frame)
+                    a.layout, a.frame, boxes, wires)
     state = ViewState(a.file, a.depth, a.payloads, not a.no_lint, dialect, a.tree,
                       not a.no_triggers, not a.compact, a.notes, a.access, a.mods, a.events,
-                      a.sim, a.checks, limits, view, a.unroll, a.layout)
+                      a.sim, a.checks, limits, view, a.unroll, a.layout, boxes, wires)
     if a.frame is not None or a.play:
         state.sim_start = (a.frame, a.play)
     tui(state)

@@ -1,0 +1,21 @@
+── walk ───────────────────
+
+         [Fetcher]
+             │
+             ▼
+          [Web] ⇱
+
+╭╌ ↺ loop @while node ╌╌╌╌╮
+╎        [Walker]         ╎
+╎            │            ╎
+╎            ▼            ╎
+╎        [Planner]        ╎
+╎            ┃            ╎
+╎     ┏━━━━━━┻━━━━━━┓     ╎
+╎     ▼             ▼     ╎
+╎  ~|node|     *|visited| ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+examples-15-walk.sigil: 6 nodes, 4 edges, 0 expansions · #!spec

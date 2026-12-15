@@ -1,0 +1,21 @@
+── shop ────────────────────────    ── [Shop] := { … } ────────────    ── [Fulfilment] := { … } ──
+
+    (Shopper)                                   [Cart]                          [Picker]
+        │                                          │                                │
+        ▼                                          ▼                                ▼
+     [Edge]                                   [Checkout]                        [Packer]
+        │                                          │                                │
+        ▼                                  ┌───────┴╌╌╌╌╌╌╌╌┐                       ▼
+       [Shop] ▾                            ▼                ▼                   (Courier)
+           │                         [Payments] ▸     <OrderPlaced>
+     ┌─────┴╌╌╌╌╌╌╌╌╌┐
+     ▼               ▼
+ |Catalog|     <OrderPlaced>
+                     ║
+            ╔════════╩══════╗
+            ▼               ▼
+     [Fulfilment] ▾     |Ledger|
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+02-shop.sigil: 7 nodes, 6 edges, 2 expansions · #!sketch

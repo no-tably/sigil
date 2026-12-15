@@ -574,7 +574,36 @@ Options:
   [below](#sigil-view-file---structure)). `--json` prints the same as data.
 - `--checks` marks composition-check findings on the drawing, with a checks legend.
   Each finding's question follows the lint summary.
-- `--compact` starts without the blank row between top-level units.
+- `--compact` draws the view's compact form: the tree without the blank row
+  between top-level units, the graph with one-row boxes (`--boxes compact`). The
+  flow and run views are compact already; with `--flow` or `--run` it says so on
+  stderr (`sigil view: --compact has no effect in the flow view (already
+  compact)`) and draws.
+- `--boxes auto|compact|full` (graph view) picks its boxes. A compact box is one
+  row, its label alone: the brackets carry the shape a border would (`~|S|` heavy,
+  `*|L|` a stream, `[W‹N›]` a role, a state `⟨Paid⟩`, a chip between `┆ ┆`), an
+  edge leaves from the row under it, a self-call's stub hangs from under its label
+  and a join bar is one row. `auto`, the default, compacts a drawing wider than
+  its width (before wrapping its layers) or, live and in a pane with a height,
+  taller than the window; a drawing that fits stays full. `full` never compacts.
+  Compact boxes add a legend row under a `--once` drawing (`compact boxes: ~
+  mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed ▾ shown`). Live, `b`
+  cycles auto → compact → full and the status bar says what is drawn (`boxes
+  auto→compact`).
+- `--wires auto|bundle|quiet|off|all` (tree view) picks how its lanes are drawn.
+  `all` draws a lane per flow. `bundle` draws every flow of one arrow kind and
+  colour into one target (or out of one source) on one trunk lane: a `●` on each
+  source row and one `◀`, or one `●` and a `◀` on each target row — never many to
+  many, a joined or qualified flow never; each call's chip stays on its own target
+  row. `quiet` bundles and writes the lanes into data and events (and emits) dim
+  after their source's label instead (`[Planner] → {Plan} › <Paid>`); triggers,
+  permissions and every lane into a component, store or actor stay. `off` draws no
+  gutter: each row counts its lanes after its label (`→3 ◀2`), the chips still on
+  the right. `auto`, the default, bundles when the lanes take more than 10 gutter
+  columns or the drawing does not fit its width, else draws all. Live, `b` cycles
+  auto → bundle → quiet → off → all; the status bar says what is drawn (`wires
+  auto→bundle`). A lane into a slice's boundary stub draws no vertical: its live
+  row ends in a plug naming the stub (`→ [SagaRunner] ⋯`, `◀ [SagaRunner] ⋯`).
 - `--no-triggers` starts with event ⇢ state triggers hidden.
 - `--no-lint` skips lint.
 - `--theme NAME` picks a colour theme (see [Themes](#themes)); `--color
@@ -629,13 +658,15 @@ view reads narrow panes best; the view never switches by itself. A run plays
 without reflowing, its tokens crossing the plugs.
 
 The graph and tree views fit a width the same way, never squashing a box or a
-label. In the graph view a chip becomes a marker letter first; then every layer
+label. In the graph view a chip becomes a marker letter first; then (boxes auto)
+every box becomes one row; then every layer
 too wide for the width wraps onto the layers below it (a node only moves down, the
 edges passing a layer take its room too, and a fan-out's edges pass the wrapped rows
 as one trunk), and each row of boxes, each row of
 control-block frames and the grid of unconnected nodes keeps inside the width. In
 the tree view the margins give way first (callouts narrow, then move to panels);
-then the lanes past the gutter columns that fit fold into the same numbered plugs:
+then (wires auto) the lanes are bundled into trunks; then the lanes past the
+gutter columns that fit fold into the same numbered plugs:
 a folded lane draws no vertical, its source row ends `●①` and each target row
 `◀───①`, a row's plugs in a run after the lanes it keeps. A drawing that still
 can't fit (a box wider than the width, a row with more plugs than room) leaves a
@@ -724,6 +755,7 @@ Live keys:
 | `u` | the run view: instances shown before folding, 3 → 8 → all |
 | `p` `m` `a` | payloads · modifiers · access |
 | `d` `s` `l` | depth · spacing · lint |
+| `b` | the graph's boxes: auto → compact → full; the tree's wires: auto → bundle → quiet → off → all (the status bar says what is drawn) |
 | `o` | layout: auto → wrap → pan (the status bar says what is shown) |
 | `f` | flip between wrap and pan (sets `o`'s layout) |
 | arrows, `h` `j` `k` `L` | pan; mouse drag pans, the wheel scrolls (shift+wheel across) |
@@ -1052,7 +1084,8 @@ What the Claude Code pane and the pi widget run; not meant to be typed.
 
 - `sigil frames draw FILE [--view graph|tree|flow|run] [--depth N|all] [--width N]
   [--height N] [--layout auto|wrap|pan] [--scenario NAME [--from N|last] [--count N]]
-  [--payloads] [--theme NAME] [--dialect D] [--limit NAME=N]` prints the drawing as one JSON
+  [--payloads] [--boxes auto|compact|full] [--wires auto|bundle|quiet|off|all]
+  [--theme NAME] [--dialect D] [--limit NAME=N]` prints the drawing as one JSON
   object of packed rows (text and a style id per run, a style table with hex
   colours), with the legend, summary, lint and scenarios, and for a run its frames
   a window at a time. Widths are grapheme clusters (cure's rule): a wide cluster

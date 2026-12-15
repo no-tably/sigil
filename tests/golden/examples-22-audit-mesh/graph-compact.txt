@@ -1,0 +1,11 @@
+── audit-mesh ──────────────────────────
+
+ [ServiceA]     [ServiceB]     (Auditor)
+      │              │             │
+      └─────────┐    │    ┌────────┘
+                ▼    ▼    ▼
+                *|EventLog|
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+examples-22-audit-mesh.sigil: 4 nodes, 3 edges, 0 expansions · #!spec

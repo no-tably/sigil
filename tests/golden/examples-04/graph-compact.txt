@@ -1,0 +1,24 @@
+            [Ingest]
+                ┃
+                ▼
+             *<Raw>
+                │
+                ▼
+             [Parse]
+                 ┃
+                 ▼
+             *<Parsed>
+                   │
+                   ▼
+               [Enrich]
+                     ┃
+                     ▼
+                *<Enriched>
+                     ║
+      ╔══════════════╬───────────────┐
+      ▼              ▼               ✖
+ |Warehouse|     |RealtimeIdx|     |DLQ|
+
+compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+
+examples-04.sigil: 9 nodes, 8 edges, 0 expansions · #!spec

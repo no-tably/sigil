@@ -22,7 +22,10 @@ Each input gets a directory `tests/golden/<input>/` with one file per variant:
   (--notes callouts), depth-all (--depth all), access (--access), mods (--mods),
   width-60 (--width 60), color (--color always); and for the flow view alone
   width-80 / width-50 (--width 80 / 50 --payloads --mods --notes markers: the
-  wrap ladder's hung chips and bands);
+  wrap ladder's hung chips and bands); `graph-compact` (--graph --boxes
+  compact: one-row boxes), `tree-wires-bundle` / `tree-wires-quiet` (--tree
+  --wires bundle / quiet: trunk lanes, the lanes into data and events written
+  after their source's label);
 - `run-<v>.txt` — the run view (`--run`), for the site examples and the
   executions fixture only: run-default (the happy run, no scenario chosen,
   --width 140, lint on), run-sim (the first deviation after `happy`, its final
@@ -123,6 +126,8 @@ class Variant:
     sim: str | None = None      # a scenario (NEXT_SCENARIO: the first deviation after happy)
     json: bool = False          # `--run --json` (the timeline as JSON), not a drawing
     inputs: tuple[str, ...] | None = None   # only these inputs (None: as the view says)
+    boxes: str = "auto"         # the graph view's boxes (--boxes)
+    wires: str = "auto"         # the tree view's lanes (--wires)
 
 
 def _variants() -> tuple[Variant, ...]:
@@ -139,13 +144,17 @@ def _variants() -> tuple[Variant, ...]:
     )
     wraps = tuple(Variant(f"flow-width-{w}", view="flow", width=w, payloads=True, mods=True,
                           notes="markers") for w in FLOW_WRAPS)
+    compact = (Variant("graph-compact", view="graph", boxes="compact"),
+               Variant("tree-wires-bundle", view="tree", wires="bundle"),
+               Variant("tree-wires-quiet", view="tree", wires="quiet"))
     runs = (Variant("run-default", view="run", width=RUN_WIDE, lint=True),
             Variant("run-sim", view="run", width=RUN_WIDE, sim=NEXT_SCENARIO),
             Variant("run-width-80", view="run", width=RUN_NARROW))
     run_json = tuple(Variant(f"run-json-depth-{d}", view="run", depth=d, json=True,
                              inputs=RUN_JSON_INPUTS) for d in RUN_JSON_DEPTHS)
     return tuple(replace(v, name=f"{view}-{v.name}", view=view)
-                 for view in ("graph", "tree", "flow") for v in flavours) + wraps + runs + run_json
+                 for view in ("graph", "tree", "flow") for v in flavours) + wraps + compact + runs \
+        + run_json
 
 
 VARIANTS = _variants()
@@ -242,7 +251,7 @@ def draw(path: Path, v: Variant) -> str:
             return buf.getvalue()
         app.once(path, depth, v.payloads, v.lint, dialect=None, colour=v.colour,
                   notes=v.notes, width=v.width, access=v.access, mods=v.mods,
-                  view=v.view, sim=sim)
+                  view=v.view, sim=sim, boxes=v.boxes, wires=v.wires)
     out = buf.getvalue()
     if sim is not None:                 # the run in words: tNNN … lines, left out
         out = "".join(ln for ln in out.splitlines(True) if not _BEAT.match(ln))
