@@ -98,9 +98,8 @@ parallel @all {
   [API] -> [Payment]   : charge  ×3 @after(exp-backoff, cap=1min)
   [API] -> [Fraud]     : score   @timeout(500ms)
 }
-       !> <CheckoutFailed>
-<CheckoutFailed> -> [Inventory] : release({Hold})
-<CheckoutFailed> -> (User)
+       !> [Inventory] : release({Hold})
+       !> (User)      : <CheckoutFailed>
 
 [API] ~> <OrderPlaced> *> [Shipping] & [Email] & |Ledger|
 [API] -> (User) : {Confirmation}
@@ -109,7 +108,7 @@ parallel @all {
 **Key decisions:**
 - `parallel @all` is the right choice because all three must succeed — the prose says "failing if any fails."
 - `×3 @after(exp-backoff, cap=1min)` attaches to the payment arrow specifically.
-- The `!>` path is attached to the parallel block as a continuation line — it runs only if the block fails. It routes to the event `<CheckoutFailed>`, and the compensation and the notice hang off that event: a `!>` into `[Inventory]` would name an outcome as a component (lint SGL198).
+- The `!>` paths are attached to the parallel block as continuation lines — they run only if the block fails. `!> [Inventory] : release({Hold})` is a compensation: it calls `[Inventory]`. A bare `!> [Rejected]`, with no call, would name an outcome as a component (lint SGL198); route an outcome to an event instead.
 - `*>` with `&` chain handles the fan-out to multiple recipients (broadcast with strict join).
 
 ---

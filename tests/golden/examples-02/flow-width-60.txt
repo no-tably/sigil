@@ -1,17 +1,15 @@
-<CheckoutFailed> ─┬───▶ [Inventory]
-                  ╰─┬─▶ (User) ───────▶ [API] ─┬╌╌▶①
-                    ╰──────────────────────────╯
+╭─▶ (User) ──▶ [API] ─┬╌▶ <OrderPlaced> ═╦═▶ [Shipping]
+│                     │                  ╠═▶ [Email]
+│                     │                  ╚═▶ |Ledger|
+╰─────────────────────╯
 
-①╌╌╌▶ <OrderPlaced> ═╦═▶ [Shipping]
-                     ╠═▶ [Email]
-                     ╚═▶ |Ledger|
-
-╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╮
-╎ [API] ─┬─▶ [Inventory]      ╎
-╎        ├─▶ [Payment]        ╎
-╎        ├─▶ [Fraud]          ╎
-╎        ╰─✖ <CheckoutFailed> ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ ∥ parallel @all ╌╌╌╌╌╌╮
+╎ [API] ─┬─▶┐[Inventory] ╎
+╎        ├─✖┘            ╎
+╎        ├─▶ [Payment]   ╎
+╎        ├─▶ [Fraud]     ╎
+╎        ╰─✖ (User)      ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error
        ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
@@ -23,4 +21,4 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error
        ↻ recursion  ⇱ host op  ↶ to itself
        ▾ ▸ expansion below / not
 
-examples-02.sigil: 10 nodes, 12 edges, 0 units · #!spec
+examples-02.sigil: 9 nodes, 11 edges, 0 units · #!spec

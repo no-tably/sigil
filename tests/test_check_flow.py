@@ -352,6 +352,21 @@ class Corpus(unittest.TestCase):
                                              mode="spec", registry=registry()),
                                     "SGC111"), ["warn"])     # 16 reaches a `<->`
 
+    def test_a_compensation_hung_off_a_failure_event(self):
+        """`!> <Failed>` then `<Failed> -> [Inventory] : release(…)` compensates
+        like `!> [Inventory] : release(…)`: SGC121 is satisfied, and SGC122 asks
+        about the release, on its own line."""
+        text = ("[Checkout] -> [Inventory] : hold({Order}) => {Hold}\n"
+                "[Checkout] -> [Payments] : charge({Order}) => <Charged>\n"
+                "  !> <CheckoutFailed>\n"
+                "<CheckoutFailed> -> [Inventory] : release({Hold})\n")
+        rep = run(text, mode="spec")
+        self.assertEqual(on(rep, "SGC121"), [])
+        self.assertEqual(on(rep, "SGC122"), [4])
+        rep = run(text.replace("release({Hold})", "release({Hold}) ×3 @inv idempotent(hold)"),
+                  mode="spec")
+        self.assertEqual(on(rep, "SGC122"), [])
+
     def test_coverage_satisfied_lines(self):
         rep = ck.check(corpus("tests/fixtures/coverage.sigil"), mode="spec",
                        registry=registry())
@@ -375,7 +390,7 @@ class Corpus(unittest.TestCase):
 
     def test_language_examples_give_no_binding_finding(self):
         """Examples B and D (the catalog §12 calibration rows this module owns)."""
-        for name, expected in (("B", {"SGC111", "SGC121", "SGC163", "SGC165"}),
+        for name, expected in (("B", {"SGC111", "SGC121", "SGC122", "SGC163", "SGC165"}),
                                ("D", {"SGC161", "SGC165"})):
             with self.subTest(example=name):
                 rep = ck.check(example_block(ROOT / "examples.md", name), mode="spec",

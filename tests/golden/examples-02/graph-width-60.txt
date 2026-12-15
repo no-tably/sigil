@@ -1,30 +1,23 @@
-        <CheckoutFailed>
-                │
-         ┌──────┴─────┐
-         ▼            ▼
-      (User)     [Inventory]
-         ▲
-         └──────┐
-                ▼
-              [API]
-                ╎
-                ▼
-                <OrderPlaced>
-                      ║
-           ╔══════════╬══════════════╗
-           ▼          ▼              ▼
-      [Shipping]     [Email]     |Ledger|
+                       (User)
+                            ▲
+                            ▼
+                        [API]
+                           ╎
+                           ▼
+                     <OrderPlaced>
+                           ║
+              ╔════════════╬════════════╗
+              ▼            ▼            ▼
+         [Shipping]     [Email]     |Ledger|
 
-╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
-╎                    [API]                   ╎
-╎                      │                     ╎
-╎       ┌─────────┬────┼────────────────┐    ╎
-╎       ▼         │    ▼                ▼    ╎
-╎  [Inventory]    │    [Payment]     [Fraud] ╎
-╎                 │                          ╎
-╎                 ✖                          ╎
-╎         <CheckoutFailed>                   ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
+╎                      [API]                        ╎
+╎                        │ │                        ╎
+╎     ┌─────────────────┬┴─┼──────┬────────────┐    ╎
+╎     │               ┌─┼──┘      │            │    ╎
+╎     ✖               ✖ ▼         ▼            ▼    ╎
+╎  (User)     [Inventory]     [Payment]     [Fraud] ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error
        ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
@@ -35,4 +28,4 @@ arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error
         · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻
         recursion  ⇱ host op  ↶ to itself
 
-examples-02.sigil: 10 nodes, 12 edges, 0 units · #!spec
+examples-02.sigil: 9 nodes, 11 edges, 0 units · #!spec

@@ -67,7 +67,7 @@ Arrows compose left-to-right. A **continuation line** (starting with an arrow) i
 
 A call's error route may also be written on the call's own line, after its payload or its return: `[A] -> [B] : run({X}) => {Y} !> <Fail>` and `[Worker] -> run({Job}) => <ok> !> <fail>` mean exactly what the same `!>` written on the line under the call means — the call's failure route, not part of its payload or a route from the returned glyph. Modifiers written after the route belong to the route, as they would on the line under. A `!>` inside a string or a bracket stays payload text, and with no payload and no return before it, `!>` routes the failure of the glyph before it: `[A] -> [B] !> <E>` is `[B]`'s route.
 
-A `!>` into a component `[X]` that has no outgoing flow, no expansion, no `\-` subtree and no state machine is an outcome written as a component: lint SGL198 `error-route-dead-end`, warn in `#!spec`, info in sketch and craft. Route it to an event (`!> <Rejected>`) or a state. (Implied edges, such as a `=> <E>` return emit, do not count as a flow out.)
+A bare `!>` (no call) into a component `[X]` that has no outgoing flow, no expansion, no `\-` subtree and no state machine is an outcome written as a component: lint SGL198 `error-route-dead-end`, warn in `#!spec`, info in sketch and craft. Route it to an event (`!> <Rejected>`) or a state. A `!>` that calls the component (`!> [Inventory] : release({Hold})`) is a compensation, not an outcome. (Implied edges, such as a `=> <E>` return emit, do not count as a flow out.)
 
 Flows are written in source-to-sink order. There is no reverse arrow.
 
@@ -457,7 +457,7 @@ lowering, not part of this surface.
 | `#!spec`, `#!sketch`, `#!craft` | mode declaration (top of doc) |
 | `#& name …`        | dialect declaration (line-leading; see "Dialects") |
 
-`[X] := plain words` (two or more bare words, nothing else) is not a definition: it names `[X]` and draws nothing. Lint SGL197 `prose-definition` (warn); write `# [X]: …` above its first line instead. A modifier-only (`retry := @after(…)`), glyph (`[Cache] := {Summary} store`) or one-word right-hand side is fine.
+`[X] := plain words` (two or more bare words, nothing else but an aside in parentheses at the end) is not a definition: it names `[X]` and draws nothing. The same holds whatever the head: `{X}`, a bare word, or a store or event, which `:=` never defines (`|PROV| := immutable JSON-LD store`). Lint SGL197 `prose-definition` (warn); write `# [X]: …` above its first line instead. A modifier-only (`retry := @after(…)`), glyph (`[Cache] := {Summary} store`) or one-word right-hand side is fine.
 
 `&` is strict-join-by-default — bare `A & B` means "both A and B, wait for both, fail if either fails." For racing, use `&?`. For fire-and-forget parallelism, use `~>` multiple times or a `parallel @none` block.
 
@@ -1561,10 +1561,10 @@ reports a design that grows out of that shape:
   line, `#%` and `#&` lines and block-string bodies are not prose. Its fix: move
   normative detail to a linked doc (`# see: path#anchor`) or turn it into notation
   (`@inv`, `@timeout`, `^N`, a data shape).
-- **SGL197 `prose-definition`** (warn): `[X] := plain words` names `[X]` and draws
-  nothing (see "Structure").
+- **SGL197 `prose-definition`** (warn): `X := plain words` (any head, `|S|` and `<E>`
+  included) names X and draws nothing (see "Structure").
 - **SGL198 `error-route-dead-end`** (warn in `#!spec`, info in sketch and craft): a
-  `!>` into a component with no flow out (see "Arrows").
+  bare `!>` (no call) into a component with no flow out (see "Arrows").
 - **SGL199 `see-link`** (warn): `# see: PATH[#anchor]` (own line or trailing) whose
   PATH, read relative to the document's folder, does not exist. URLs (`://`) are
   not checked. It runs only when lint has a file path (not `sigil lint -`);

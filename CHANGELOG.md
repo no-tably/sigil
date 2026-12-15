@@ -12,7 +12,7 @@ Each release's notes, newest first. The same text is the GitHub release's descri
 - Python API: `check.default_budget()` and `rules.trace.BUDGET` are removed; use
   `sim.Limits().budget`.
 - New lint warnings may appear on old documents: SGL197 (a definition in plain
-  words), SGL198 (in `#!spec`, a `!>` into a dead-end component) and SGL199 (a
+  words), SGL198 (in `#!spec`, a bare `!>` into a dead-end component) and SGL199 (a
   `# see:` path that does not exist).
 
 ### Added
@@ -34,9 +34,9 @@ Each release's notes, newest first. The same text is the GitHub release's descri
   copies", `#!spec` "binding") are replaced.
 - **Design lint.** SGL196 `prose-heavy` (info, every mode, never blocks): comments
   past a third of the lines, a comment run over 12 lines, a section that draws no
-  node. SGL197 `prose-definition` (warn): `[X] := plain words` draws nothing.
-  SGL198 `error-route-dead-end` (warn in `#!spec`, info otherwise): a `!>` into a
-  component with no flow out, expansion, subtree or machine. SGL199 `see-link`
+  node. SGL197 `prose-definition` (warn): `X := plain words` draws nothing, whatever
+  the head (`|S|` and `<E>` too). SGL198 `error-route-dead-end` (warn in `#!spec`,
+  info otherwise): a bare `!>` (no call) into a component with no flow out, expansion, subtree or machine. SGL199 `see-link`
   (warn): a `# see: PATH` that does not exist beside the file. SGL097 (info): a
   `#%` limit written at its default. The examples.md flat examples agent-memory and
   judge-loop no longer give SGC177, and examples 02, 12 and 13 are rewritten to lint
@@ -103,6 +103,18 @@ Each release's notes, newest first. The same text is the GitHub release's descri
 
 ### Changed
 
+- **Compensations through an event.** SGC121 and SGC122 follow a `!>` into an
+  event to the calls hung off it (`!> <Failed>` then `<Failed> -> [Inventory] :
+  release(…)`): the compensation satisfies SGC121, and SGC122 asks whether it is
+  retried, as it does for `!> [Inventory] : release(…)`.
+- **SGL198** fires only on a bare `!> [X]`: a `!>` that calls the component is a
+  compensation. Its fix names an event for the outcome, or the call.
+- **SGL197** reads every `:=` head, stores and events included
+  (`|PROV| := immutable JSON-LD store`), and a trailing aside in parentheses.
+- **The skill: lift, don't copy.** Shared behaviour is one unit wired to every
+  user, lifted at its second use, in wiring only, shown as a `--focus` slice and
+  exported on approval; spikes are modeled or deleted before a task is done; a
+  new craft proposes a design-contract block for the repo's AGENTS.md once.
 - **The skill** says how to work on a large document (`--structure`, `--slices`,
   one slice at a time with `focus`, say which slice is open), that a `---`
   section is a label and parts a section owns go in `[Section] := { … }` or

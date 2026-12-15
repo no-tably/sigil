@@ -245,6 +245,23 @@ def is_route(w) -> bool:
     return w.kind == "!>"
 
 
+def compensations(facts: Facts, r) -> list:
+    """The wires a route runs: r itself, or, when r routes to an event, the
+    calls hung off that event (`!> <Failed>` then `<Failed> -> [Inventory] :
+    release(…)`), through any chain of events."""
+    out, todo, seen = [], [r], set()
+    while todo:
+        w = todo.pop(0)
+        if facts.kind(w.dst) != "event":
+            out.append(w)
+            continue
+        if w.dst in seen:
+            continue
+        seen.add(w.dst)
+        todo += [x for x in facts.flows if x.src == w.dst and not is_route(x)]
+    return out
+
+
 def has_payload(w) -> bool:
     return bool(w.payload or (w.edge is not None and w.edge.target_op))
 
@@ -1481,10 +1498,12 @@ def write_guess(facts: Facts, effects: list) -> str:
 
 
 def compensated(facts: Facts, key: tuple, targets: set) -> bool:
-    """A live route of the activation names one of the effects' targets (a route
-    no failure reaches compensates nothing: SGC202 would report it)."""
+    """A live route of the activation reaches one of the effects' targets, itself
+    or through the event it names (a route no failure reaches compensates
+    nothing: SGC202 would report it)."""
     fl = failures_of(facts)
-    return any(r.dst in targets and route_live(facts, fl, key, r, g)
+    return any(route_live(facts, fl, key, r, g)
+               and any(c.dst in targets for c in compensations(facts, r))
                for r, g in facts.prog.routes.get(key, ()))
 
 
@@ -1648,10 +1667,14 @@ def forward_recovery(facts: Facts, key: tuple, w) -> bool:
     return retry_arg(facts, w) is not None and declared_on(facts, "idempotent", w, w.dst)
 
 
+def guard_targets(facts: Facts, key: tuple, w) -> set:
+    """The targets the routes guarding w's failure reach (compensations)."""
+    return {c.dst for r in guarding_routes(facts, key, w) for c in compensations(facts, r)}
+
+
 def is_pivot(facts: Facts, key: tuple, w) -> bool:
     """An external op call no route compensates: nothing after it can be undone."""
-    return is_op_call(w) and not any(
-        r.dst == w.dst for r in guarding_routes(facts, key, w))
+    return is_op_call(w) and w.dst not in guard_targets(facts, key, w)
 
 
 class SagaStep(NamedTuple):
@@ -1698,7 +1721,7 @@ def saga_gap(facts: Facts, key: tuple, w, earlier: list):
     pivot = any(is_pivot(facts, key, s.wire) for s in earlier)
     if pivot:
         return (w, earlier, True)
-    named = {r.dst for r in guarding_routes(facts, key, w)}
+    named = guard_targets(facts, key, w)
     left = [s for s in earlier if s.wire.dst not in named]
     return (w, left, False) if left else None
 
@@ -1741,20 +1764,28 @@ def saga_uncompensated_rule(ck):
 # ---------------------------------------------------------------------------
 
 def fragile_routes(facts: Facts) -> list:
-    """Route wires that call an effectful target with no retry, no idempotency
+    """Compensating calls (a route's own call, or one hung off the event a route
+    names: compensations) to an effectful target with no retry, no idempotency
     and no durable destination."""
-    out = []
-    for w in facts.flows:
-        if not is_route(w) or facts.kind(w.dst) in ("event", "actor", "data"):
+    out, seen = [], set()
+    for r in facts.flows:
+        if not is_route(r):
             continue
-        eff = effect_of(facts, w) if has_payload(w) else None
-        if eff is None:
-            continue
-        if (retry_arg(facts, w) is not None or durable(facts, w.dst)
-                or declared_on(facts, "idempotent", w, *effect_owners(w, eff))):
-            continue
-        out.append(w)
-    return out
+        for w in compensations(facts, r):
+            if id(w) not in seen:
+                seen.add(id(w))
+                out.append(w)
+    return [w for w in out if fragile(facts, w)]
+
+
+def fragile(facts: Facts, w) -> bool:
+    if facts.kind(w.dst) in ("event", "actor", "data"):
+        return False
+    eff = effect_of(facts, w) if has_payload(w) else None
+    if eff is None:
+        return False
+    return not (retry_arg(facts, w) is not None or durable(facts, w.dst)
+                or declared_on(facts, "idempotent", w, *effect_owners(w, eff)))
 
 
 def match_fragile_compensation(ck, doc):

@@ -676,7 +676,9 @@ The table is registry data, so a declarative front end can carry it.
   `wj` that can fail (failure_flow) is **handled** when any of these holds:
   - backward: every earlier effectful target `t(wi)` is named by a route that guards
     `wj` (a continuation `!>` on `wj`'s line, a `} !> …` on an enclosing block, or a
-    node-level route);
+    node-level route), or by a call hung off the event such a route names
+    (`!> <Failed>` then `<Failed> -> [Inventory] : release(…)`, through any chain of
+    events);
   - forward: `wj` carries a `@fallback`, or a durable retry route `!> *|…|`;
   - `@inv atomic(…)` on the node or block (one transaction).
 
@@ -723,8 +725,9 @@ The table is registry data, so a declarative front end can carry it.
 - **Risk.** A compensation that fails is never retried, and the saga ends half-undone.
 - **Principle.** Compensations must eventually succeed: retryable and idempotent.
   Sources: Garcia-Molina and Salem; Helland 2007.
-- **Query.** Report a route wire (a `!>` target in `prog.routes`) that is a call to an
-  effectful target, when none of these holds: retry(route), `@inv idempotent` on the
+- **Query.** Report a compensating call, either a route wire (a `!>` target in
+  `prog.routes`) or a call hung off the event a route names (`!> <Failed>` then
+  `<Failed> -> [Inventory] : release(…)`), to an effectful target, when none of these holds: retry(route), `@inv idempotent` on the
   route or its target, a durable route `!> *|…|` (a route into a stream or
   accumulator store passes).
 - **Declare.** Any one of `×N`, `@inv idempotent(key)`, or a durable `!> *|Retry|`.

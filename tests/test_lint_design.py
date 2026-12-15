@@ -108,6 +108,17 @@ class ProseDefinition(unittest.TestCase):
                 "[A] -> [Cache] : get() ×3 retry\n")
         self.assertEqual(found(text, "SGL197"), [])
 
+    def test_store_and_event_heads_and_an_aside_are_prose_too(self):
+        text = ("#!spec\n[A] -> |PROV| : put({X})\n"
+                "|PROV| := immutable time-indexed JSON-LD store\n"
+                "<Ev> := some words here\n"
+                "[MCP.r] := read-path semantic interface (hydration)\n")
+        self.assertEqual(found(text, "SGL197"), [("warn", 3), ("warn", 4), ("warn", 5)])
+
+    def test_a_call_or_one_word_with_an_aside_stays_clean(self):
+        text = "#!spec\n[X] := foo (bar)\n[Z] := run() now\n[A] -> [X]\n"
+        self.assertEqual(found(text, "SGL197"), [])
+
 
 class DeadEndRoutes(unittest.TestCase):
     """E4: SGL198."""
@@ -134,6 +145,18 @@ class DeadEndRoutes(unittest.TestCase):
         self.assertTrue(any(e.src == "H_service" and e.implied
                             for e in parse_document(text).edges))
         self.assertEqual(found(text, "SGL198"), [("warn", 2)])
+
+
+    def test_a_route_that_calls_the_component_is_a_compensation(self):
+        text = ("#!spec\n[A] -> [Inventory] : hold({Order}) => {Hold}\n"
+                "[A] -> [Pay] : charge({Order})\n  !> [Inventory] : release({Hold})\n")
+        self.assertEqual(found(text, "SGL198"), [])
+
+    def test_the_fix_offers_an_outcome_event_or_the_call(self):
+        res = lint.lint("#!spec\n[A] -> [B] !> [Rejected]\n")
+        msg = next(d.message for d in res.diagnostics if d.rule == "SGL198")
+        self.assertIn("`!> <Rejected>` if [Rejected] is one", msg)
+        self.assertIn("`!> [Rejected] : op(…)`", msg)
 
 
 class SeeLinks(unittest.TestCase):

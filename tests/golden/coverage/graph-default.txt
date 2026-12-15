@@ -224,6 +224,3 @@ info:63:SGL187: trailing `×4` on a flow with no payload reads as cardinality; w
   say so, or put it after a call payload (`: op() ×3`) for retries.
 info:64:SGL187: trailing `x2` on a flow with no payload reads as cardinality; write `[Replica]x2` to
   say so, or put it after a call payload (`: op() ×3`) for retries.
-info:141:SGL198: error-route-dead-end: `!> [Inventory]` routes the failure into [Inventory], which
-  has no flow out, no expansion and no state machine: an outcome written as a component. Route it to
-  an event (`!> <Inventory>`) or a state, or give [Inventory] the flows that handle it.

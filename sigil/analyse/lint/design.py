@@ -8,11 +8,12 @@ link to nothing. None of them is a parse problem: the parser reads all of it.
                                  the non-blank lines (once per document), a
                                  run of more than RUN comment-only lines, a
                                  `--- section ---` that draws no node
-    SGL197 prose-definition      warn: `[X] := two or more plain words` names
-                                 [X] and draws nothing
-    SGL198 error-route-dead-end  info (warn in #!spec): `!> [X]` into a
-                                 component with no flow out, no expansion, no
-                                 `\\-` subtree and no state machine
+    SGL197 prose-definition      warn: `X := two or more plain words` (any
+                                 head: `[X]`, `{X}`, a word, `|S|`, `<E>`)
+                                 names X and draws nothing
+    SGL198 error-route-dead-end  info (warn in #!spec): a bare `!> [X]` (no
+                                 call) into a component with no flow out, no
+                                 expansion, no `\\-` subtree and no state machine
     SGL199 see-link              warn: `# see: PATH[#anchor]` whose PATH, read
                                  relative to the document, does not exist (run
                                  only when lint knows the document's folder)
@@ -81,33 +82,51 @@ def _prose_heavy(walk: Walk, graph, result: LintResult):
 
 
 def _prose_definitions(walk: Walk, result: LintResult):
-    """SGL197: a one-line definition whose right-hand side is two or more
-    plain words (`[Baseline] := WK-00 reproduce the baseline`): it names the
-    node and draws nothing. A modifier (`retry := @after(…)`), a glyph
-    (`[Cache] := {Summary} store`) or one word keeps it a definition; a
+    """SGL197: a one-line `name := …` whose right-hand side is two or more plain
+    words (`[Baseline] := WK-00 reproduce the baseline`): it names the node and
+    draws nothing. That holds for every head a writer gives it: `[X]`, `{X}`, a
+    bare word, or a store or event (`|PROV| := immutable JSON-LD store`, which
+    the language does not define at all). A modifier (`retry := @after(…)`), a
+    glyph (`[Cache] := {Summary} store`) or one word keeps it a definition; a
     dialect glyph's definition is the dialect's to read."""
     for doc in documents(walk.doc):
         for it in doc.items:
-            if not isinstance(it, Definition) or it.form != "inline" or it.glyph is not None \
-                    or it.body is None:
+            if isinstance(it, Definition):
+                if it.form != "inline" or it.glyph is not None or it.body is None:
+                    continue
+                toks = [t for st in level_statements(it.body) for t in st.toks]
+                name = walk.codes[it.line].raw.split(":=", 1)[0].strip()
+                rhs = it.rhs
+            else:
+                toks = list(getattr(getattr(it, "statement", None), "toks", ()) or ())
+                if len(toks) < 3 or toks[0].kind != "glyph" or toks[1].kind != "alias":
+                    continue
+                name, rhs = toks[0].text, " ".join(t.text for t in toks[2:])
+                toks = toks[2:]
+            if not _prose(toks):
                 continue
-            toks = [t for st in level_statements(it.body) for t in st.toks]
-            words = [t for t in toks if t.kind == "word"]
-            if len(words) < 2 or any(t.kind not in ("word", "mark") for t in toks):
-                continue
-            name = walk.codes[it.line].raw.split(":=", 1)[0].strip()
             result.add("warn", it.line + 1, "SGL197",
-                       f"prose-definition: `{name} := {it.rhs}` names {name} but draws "
+                       f"prose-definition: `{name} := {rhs}` names {name} but draws "
                        f"nothing: its right-hand side is plain words. Describe it in a "
                        f"comment above its first line (`# {name}: …`); a task plan is no "
                        f"design (keep it in the campaign's markdown).")
 
 
+def _prose(toks) -> bool:
+    """Two or more plain words and nothing else but marks and, last, one
+    parenthetical aside (`read-path semantic interface (hydration)`)."""
+    if toks and toks[-1].kind == "glyph" and toks[-1].text.startswith("("):
+        toks = toks[:-1]
+    words = [t for t in toks if t.kind == "word"]
+    return len(words) >= 2 and all(t.kind in ("word", "mark") for t in toks)
+
+
 def _dead_end_routes(graph, mode: Optional[str], result: LintResult):
-    """SGL198: each component a `!>` routes to that does nothing — no flow out
-    of it at any level, no expansion (a unit or a state machine) and no `\\-`
-    subtree: an outcome written as a component. Once per component, at its
-    first `!>` line. Info, a warning in `#!spec`."""
+    """SGL198: each component a bare `!>` routes to that does nothing — no flow
+    out of it at any level, no expansion (a unit or a state machine) and no `\\-`
+    subtree: an outcome written as a component. A route that calls the component
+    (`!> [Inventory] : release({Hold})`) is a compensation, not an outcome. Once
+    per component, at its first `!>` line. Info, a warning in `#!spec`."""
     levels = list(walk_depth(graph))
     acts = {e.src for g, _o, _l in levels for e in g.edges if not e.implied}
     acts |= {nid for g, _o, _l in levels for nid in g.expansions}
@@ -117,8 +136,8 @@ def _dead_end_routes(graph, mode: Optional[str], result: LintResult):
     for g, _o, _l in levels:
         for e in g.edges:
             node = g.nodes.get(e.dst)
-            if e.kind == "!>" and node is not None and node.kind == "service" \
-                    and not node.is_hole and e.dst not in acts:
+            if e.kind == "!>" and not (e.payload or e.target_op) and node is not None \
+                    and node.kind == "service" and not node.is_hole and e.dst not in acts:
                 if e.dst not in first or e.line < first[e.dst][0]:
                     first[e.dst] = (e.line, node)
     severity = "warn" if mode == "#!spec" else "info"
@@ -127,8 +146,10 @@ def _dead_end_routes(graph, mode: Optional[str], result: LintResult):
         result.add(severity, line, "SGL198",
                    f"error-route-dead-end: `!> {glyph}` routes the failure into {glyph}, "
                    f"which has no flow out, no expansion and no state machine: an outcome "
-                   f"written as a component. Route it to an event (`!> <{node.name}>`) or a "
-                   f"state, or give {glyph} the flows that handle it.")
+                   f"written as a component. Route it to an event that names the outcome "
+                   f"(`!> <{node.name}>` if {glyph} is one) or a state; if {glyph} handles "
+                   f"the failure, write the call (`!> {glyph} : op(…)`) or give {glyph} "
+                   f"its flows.")
 
 
 def _see_links(walk: Walk, base: Path, result: LintResult):

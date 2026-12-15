@@ -1,15 +1,16 @@
-<CheckoutFailed> ─┬───┆b┆────▶ [Inventory]
-                  ╰────────┬─▶ (User) ─────────┆a┆───▶ [API] ─┬╌▶ <OrderPlaced> ═╦═▶ [Shipping]
-                           │                                  │                  ╠═▶ [Email]
-                           │                                  │                  ╚═▶ |Ledger|
-                           ╰─┆c┆──────────────────────────────╯
+╭─▶ (User) ────┆{Cart}┆───▶ [API] ─┬╌▶ <OrderPlaced> ═╦═▶ [Shipping]
+│                                  │                  ╠═▶ [Email]
+│                                  │                  ╚═▶ |Ledger|
+╰─┆{Confirmation}┆─────────────────╯
 
-╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮                                        ┆a┆ {Cart}
-╎ [API] ─┬───┆d┆───▶ [Inventory]      ╎                                        ┆b┆ release({Hold})
-╎        ├───┆e┆───▶ [Payment]        ╎                                        ┆c┆ {Confirmation}
-╎        ├───┆f┆───▶ [Fraud]          ╎                                        ┆d┆ reserve => {Hold}
-╎        ╰─────────✖ <CheckoutFailed> ╎                                        ┆e┆ charge
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯                                        ┆f┆ score
+╭╌ ∥ parallel @all ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
+╎ [API] ─┬───┆reserve => {Hold}┆────▶┐[Inventory] ╎
+╎        │                        ╭─✖┘            ╎
+╎        ├───┆charge┆─────────────│─▶ [Payment]   ╎
+╎        ├───┆score┆──────────────│─▶ [Fraud]     ╎
+╎        ├───┆release({Hold})┆────╯               ╎
+╎        ╰───┆<CheckoutFailed>┆─────✖ (User)      ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
        ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
@@ -17,4 +18,4 @@ flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄
        &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
        ▾ ▸ expansion below / not  ─┆{…}┆─ payload  ↩ returns
 
-examples-02.sigil: 10 nodes, 12 edges, 0 units · #!spec
+examples-02.sigil: 9 nodes, 11 edges, 0 units · #!spec
