@@ -529,6 +529,22 @@ class Facts(unittest.TestCase):
         self.assertEqual(cf.Durations(facts).node(0, "A_service"), 2.0)
         self.assertEqual(cf.unguarded_calls(facts), [])
 
+    def test_a_placed_field_branch_takes_its_slowest_arm(self):
+        """A `branch on {X}.f` written between two flows of [A] decides in A's
+        body (a Decide item); under a `@deadline` it once crashed SGC103."""
+        text = """
+            (U) -> [A] : go() @deadline(2s)
+            [A] -> [B] : b() @timeout(1s)
+            branch on {Job}.kind {
+              slow => [A] -> [C] : c() @timeout(5s)
+              fast => [A] -> [D] : d() @timeout(1s)
+            }
+            [A] -> [E] : e() @timeout(1s)
+            """
+        facts = facts_of(text)
+        self.assertEqual(cf.Durations(facts).node(0, "A_service"), 7.0)
+        self.assertIn((1, "SGC103"), found(run(text)))
+
     def test_a_policy_reads_the_same_in_either_place(self):
         """MG3: a `!` and its `@timeout` on either side of the arrow halt alike."""
         trailing = "(U) -> [A] : go()\n[A] -> [B] : pay() @timeout(1s) !\n"
