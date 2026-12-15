@@ -5,7 +5,7 @@
     "display": {
       "type": "string",
       "title": "Viewer display",
-      "description": "Where the agent's sigil viewer draws: mod (a pane inside Claude Code) or multiplex (a herdr / tmux / zellij split running sigil view live). auto: multiplex inside a multiplexer, else mod.",
+      "description": "Where the agent's sigil viewer draws: mod (a pane inside Claude Code) or multiplex (a herdr / tmux / zellij split, or in Herdr Core a background hc terminal, running sigil view live). auto: multiplex inside a multiplexer (hc, herdr, tmux, zellij), else mod.",
       "options": [
         "auto",
         "mod",
@@ -27,7 +27,7 @@
     "placement": {
       "type": "string",
       "title": "Viewer placement",
-      "description": "Where the multiplex display opens sigil view: split (a pane beside this session, to the right) or tab (a tab of its own: herdr tab, tmux window, zellij tab).",
+      "description": "Where the multiplex display opens sigil view: split (a pane beside this session, to the right) or tab (a tab of its own: herdr tab, tmux window, zellij tab). In Herdr Core both are one background hc terminal.",
       "options": [
         "split",
         "tab"

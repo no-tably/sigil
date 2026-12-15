@@ -55,7 +55,7 @@ export type Playback = { at: number; isPlaying: boolean }
  * drives, by the control file it writes. */
 export type Split = { mux: Mux; control: string; pane?: string; placement?: 'split' | 'tab' }
 
-export type Mux = 'herdr' | 'tmux' | 'zellij'
+export type Mux = 'hc' | 'herdr' | 'tmux' | 'zellij'
 
 declare module 'claude-code' {
   interface PluginState {

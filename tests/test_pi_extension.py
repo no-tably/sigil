@@ -29,6 +29,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -184,6 +185,25 @@ class HelpersTest(unittest.TestCase):
         self.assertEqual(got[1], "[N281]")
 
 
+# A stand-in for Herdr Core's `hc`: each call's argv to $FAKE_HC_LOG, a line
+# `@@` after it; `run --bg` keeps the terminal it starts in $FAKE_HC_STATE and
+# prints what hc prints, `get` prints that terminal (exit 3: none).
+FAKE_HC = r"""#!/bin/sh
+{ printf '%s\n' "$@"; echo '@@'; } >> "$FAKE_HC_LOG"
+case "$1" in
+get)
+  if [ -f "$FAKE_HC_STATE" ]; then cat "$FAKE_HC_STATE"; exit 0; fi
+  echo '{"error":{"kind":"not_found"}}'; exit 3 ;;
+run)
+  shift; name=
+  while [ "$1" != "--" ]; do [ "$1" = "--name" ] && name=$2; shift; done; shift
+  python3 -c 'import json, sys; print(json.dumps({"address": "t5q", "name": sys.argv[1], "state": "live", "argv": sys.argv[2:]}))' \
+    "$name" "$@" > "$FAKE_HC_STATE"
+  echo "{\"address\":\"t5q\",\"name\":\"$name\",\"parent\":\"t5b\",\"state\":\"live\"}" ;;
+esac
+"""
+
+
 class DriveMixin:
     pi_dir: Path | None = None
 
@@ -197,14 +217,24 @@ class DriveMixin:
         fake.mkdir()
         (fake / "tmux").write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$FAKE_TMUX_LOG"\necho "%9"\n')
         (fake / "tmux").chmod(0o755)
+        (fake / "hc").write_text(FAKE_HC)
+        (fake / "hc").chmod(0o755)
         cls.tmux_log = tmp / "tmux.log"
         cls.settings = tmp / "xdg" / "sigil" / "viewer.json"
+        # Herdr Core's socket: a real one, as the extension looks (HC_TERMINAL_SOCKET)
+        sock = socket.socket(socket.AF_UNIX)
+        sock.bind(str(tmp / "hc.sock"))
         env = dict(os.environ, PATH=f"{fake}{os.pathsep}{os.environ['PATH']}",
-                   FAKE_TMUX_LOG=str(cls.tmux_log), TMPDIR=str(tmp), XDG_CONFIG_HOME=str(tmp / "xdg"))
+                   FAKE_TMUX_LOG=str(cls.tmux_log), TMPDIR=str(tmp), XDG_CONFIG_HOME=str(tmp / "xdg"),
+                   FAKE_HC_LOG=str(tmp / "hc.log"), FAKE_HC_STATE=str(tmp / "hc.json"),
+                   FAKE_HC_SOCKET=str(tmp / "hc.sock"))
         argv = [NODE, str(DRIVE), str(index), str(SHOP.relative_to(ROOT))]
         if cls.pi_dir is not None:
             argv.append(str(cls.pi_dir))
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=300, cwd=ROOT, env=env)
+        try:
+            r = subprocess.run(argv, capture_output=True, text=True, timeout=300, cwd=ROOT, env=env)
+        finally:
+            sock.close()
         assert r.returncode == 0, r.stderr
         cls.out = json.loads(r.stdout)
         cls.steps = {s["name"]: s for s in cls.out["steps"]}
@@ -348,6 +378,35 @@ class DriveMixin:
         self.assertIn("But --sigil-display (mod) wins in this session", text)
         self.assertEqual(self.note("display bad"),
                          ["error", 'sigil: display must be one of mod, multiplex, auto (got "side")'])
+
+    def hc_calls(self, name: str) -> list[list[str]]:
+        log = self.steps[name]["hc"] or ""
+        return [c.strip("\n").split("\n") for c in log.split("@@\n") if c.strip()]
+
+    def test_herdr_core_is_found_first_and_runs_one_named_background_terminal(self):
+        self.assertEqual(self.note("hc display"),
+                         ["info", "display: auto → multiplex (hc detected) · from --sigil-display"])
+        s = self.steps["hc opens"]
+        self.assertIn("Opened an hc terminal sigil-t5b (t5q) running sigil view live", s["reply"])
+        self.assertIn("`hc attach sigil-t5b`", s["reply"])
+        self.assertIn("lint: OK", s["reply"])
+        got, ran = self.hc_calls("hc opens")
+        self.assertEqual(got, ["get", "sigil-t5b", "--json"])
+        self.assertEqual(ran[:11], ["run", "--bg", "--no-notify", "--rm", "--name", "sigil-t5b",
+                                    "--cwd", str(ROOT), "--label", "sigil=view", "--"])
+        self.assertEqual(ran[-3:-1], ["frames", "follow"])
+
+    def test_a_live_hc_view_by_its_name_is_reused_not_duplicated(self):
+        s = self.steps["hc reused"]
+        self.assertIn("Shown in the hc terminal sigil-t5b", s["reply"])
+        calls = self.hc_calls("hc reused")
+        self.assertEqual([c[0] for c in calls], ["get", "run", "get"])   # no second run
+        control = json.loads(Path(calls[1][-1]).read_text())
+        self.assertIn("--graph", control["argv"])
+
+    def test_a_stale_hc_socket_is_not_hc(self):
+        self.assertEqual(self.note("hc stale socket"),
+                         ["info", "display: auto → multiplex (tmux detected) · from --sigil-display"])
 
     def test_layout_is_said_saved_and_a_panned_drawing_pans(self):
         level, text = self.note("layout default")

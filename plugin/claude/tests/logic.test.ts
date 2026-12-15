@@ -2,6 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import {
   WIDE_TAIL, WINDOW, WINDOW_BACK, aheadFrom, askedFrame, cellWidth, charCells, colourOf, cropRows, cutCells, displayReport, drawArgv, drawnFrame, followArgv, frameIndex,
+  detectMux, hcBusyText, hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcWhere, noMuxText,
   herdrPaneGetArgv, herdrPaneOf, herdrReadyArgv, herdrWorkspaceOf, holds, layoutOf, layoutReport, nextView, nextSpeed, panTo, parseCommandArgs, parseDisplayArgs,
   drawnRuns, heldBy, holdsWide, sideTables, parseDrawing, parseLayoutArgs, parsePlacementArgs, parseRequest, pickDisplay, pickLayout, pickPlacement,
   placementOf, placementReport, playbackFor, playTick, rasterCells, replyText,
@@ -17,6 +18,17 @@ describe('display', () => {
     expect(resolveDisplay(undefined, { herdr: '1' })).toBe('multiplex')
     expect(resolveDisplay('auto', { tmux: '/tmp/tmux-1/default,1,0' })).toBe('multiplex')
     expect(resolveDisplay(undefined, { zellij: '0' })).toBe('multiplex')
+  })
+  test('Herdr Core first: its terminal id and its socket, whatever HERDR_ENV or a leaked TMUX says', () => {
+    const hc = { hc: 't5b', hcSocket: '/run/user/1000/herdr-core/default.sock' }
+    expect(detectMux(hc)).toBe('hc')
+    expect(detectMux({ ...hc, herdr: '1', tmux: 'x', zellij: '0' })).toBe('hc')
+    expect(resolveDisplay(undefined, hc)).toBe('multiplex')
+    expect(detectMux({ hc: 't5b' })).toBeNull()                    // no socket (the core is down): not hc
+    expect(detectMux({ hc: 't5b', tmux: 'x' })).toBe('tmux')        // ... and the next one found wins
+    expect(detectMux({ hcSocket: hc.hcSocket })).toBeNull()
+    expect(detectMux({ herdr: '1', tmux: 'x' })).toBe('herdr')      // herdr, tmux, zellij: as before
+    expect(displayReport('auto', 'the default', hc)).toBe('display: auto → multiplex (hc detected) · from the default')
   })
   test('set: the setting wins over what is detected', () => {
     expect(resolveDisplay('mod', { tmux: 'x' })).toBe('mod')
@@ -139,6 +151,29 @@ describe('commands', () => {
     expect(herdrPaneOf('nope')).toBeUndefined()
     expect(herdrReadyArgv('w6:p2')).toEqual(['herdr', 'pane', 'wait-output', 'w6:p2', '--regex', '\\S', '--source', 'visible'])
     expect(shellQuote(['python3', "/a b/it's.py"])).toBe(`python3 '/a b/it'\\''s.py'`)
+  })
+  test('hc: one named background terminal for either placement, found again by its name', () => {
+    const follow = followArgv('/s/bin/sigil', '/t/sigil-view-ab/control.json')
+    expect(hcName('t5b')).toBe('sigil-t5b')
+    expect(hcName('T 5/b')).toBe('sigil-t-5-b')
+    expect(hcName('x'.repeat(40))).toHaveLength(32)
+    expect(hcRunArgv('sigil-t5b', '/w', follow)).toEqual(['hc', 'run', '--bg', '--no-notify', '--rm', '--name', 'sigil-t5b',
+      '--cwd', '/w', '--label', 'sigil=view', '--', ...follow])
+    expect(hcGetArgv('sigil-t5b')).toEqual(['hc', 'get', 'sigil-t5b', '--json'])
+    const got = (argv: string[], state = 'live') => JSON.stringify({ address: 't1a', argv, state, name: 'sigil-t5b' })
+    expect(hcTerminalOf(got(follow))).toEqual({ address: 't1a', isLive: true, control: '/t/sigil-view-ab/control.json' })
+    expect(hcTerminalOf(got(follow, 'finished'))?.isLive).toBe(false)
+    expect(hcTerminalOf(got(['bash']))).toEqual({ address: 't1a', isLive: true })             // not a view: not reused
+    expect(hcTerminalOf(got(followArgv('/s', '/etc/control.json')))?.control).toBeUndefined()  // not a view's own directory
+    expect(hcTerminalOf('{"address":"t5q","name":"sigil-t5b","parent":"t5b","state":"live"}')).toEqual({ address: 't5q', isLive: true })
+    expect(hcTerminalOf('{"error":{"kind":"not_found"}}')).toBeUndefined()
+    expect(hcTerminalOf('nope')).toBeUndefined()
+    expect(hcWhere('sigil-t5b', ['/a.sigil', '--tree'], { address: 't5q' })).toBe(
+      'Opened an hc terminal sigil-t5b (t5q) running sigil view live (it redraws on every save; q closes it); '
+      + 'they open it with `hc attach sigil-t5b` (ctrl+\\ detaches; `hc read --lines 0 sigil-t5b` prints its screen): /a.sigil --tree.')
+    expect(hcWhere('sigil-t5b', ['/a.sigil'])).toMatch(/^Shown in the hc terminal sigil-t5b running sigil view live; they open it with `hc attach sigil-t5b`/)
+    expect(hcBusyText('sigil-t5b')).toContain('`hc kill sigil-t5b` frees the name')
+    expect(noMuxText('x')).toBe('sigil: display is multiplex, but no Herdr Core (hc), herdr, tmux or zellij session was found; x.')
   })
   test('the control file: a private directory (mktemp -d, 0700), written 0600 and whole', () => {
     expect([CONTROL_PREFIX, CONTROL_NAME]).toEqual(['sigil-view-', 'control.json'])

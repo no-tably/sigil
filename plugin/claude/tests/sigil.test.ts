@@ -43,8 +43,9 @@ function longRunOf(frames: number) {
 
 type World = { runs: string[][]; writes: { path: string; text: string }[]; opens: number; focused: boolean[]; clock: MockClock }
 
-function world(on: On, opts: { isPlaced: boolean; env?: Record<string, string>; stdout?: (argv: readonly string[]) => string;
-                               delay?: (argv: readonly string[]) => number }): World {
+function world(on: On, opts: { isPlaced: boolean; env?: Record<string, string>; stdout?: (argv: readonly string[]) => string | undefined;
+                               delay?: (argv: readonly string[]) => number; exit?: (argv: readonly string[]) => number;
+                               missing?: (path: string) => boolean }): World {
   mock.env(on, opts.env ?? {})
   const seen: World = { runs: [], writes: [], opens: 0, focused: [], clock: mock.clock(on, { now: 10_000 }) }
   on('session.start', ($, e) => ({ cwd: e.cwd }))
@@ -52,7 +53,7 @@ function world(on: On, opts: { isPlaced: boolean; env?: Record<string, string>; 
   on('tool.register', ($, e) => ({ value: { tool: `mcp__sigil__${e.name}` } }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('fs.exists', () => ({ value: true }))
-  on('fs.stat', ($, e) => ({ value: e.path.endsWith('.alive')
+  on('fs.stat', ($, e) => (opts.missing?.(e.path) ? { deny: 'ENOENT' } : { value: e.path.endsWith('.alive')
     ? { kind: 'file', size: 4, mtimeMs: 9_000, isLink: false }
     : { kind: 'file', size: 10, mtimeMs: 1, isLink: false, realPath: FILE } }))
   on('fs.write', ($, e) => {
@@ -67,7 +68,7 @@ function world(on: On, opts: { isPlaced: boolean; env?: Record<string, string>; 
     if (ms > 0) await seen.clock.sleep(ms)
     const made = e.argv[0] === 'mktemp' ? `${(e.argv[2] ?? '').replace(/X+$/, 'q1')}\n` : undefined
     const stdout = made ?? opts.stdout?.(e.argv) ?? (e.argv.includes('draw') ? drawingOf(e.argv) : e.argv[0] === 'tmux' ? '%7\n' : '')
-    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    return { value: { exitCode: opts.exit?.(e.argv) ?? 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('ui.open', ($, e) => {
     seen.opens++
@@ -376,6 +377,83 @@ describe('multiplex display in a tab', () => {
     await $.session.start(START)
     await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
     expect(seen.runs.find(argv => argv[0] === 'tmux')?.[1]).toBe('split-window')
+  })
+})
+
+describe('multiplex display in Herdr Core (hc)', () => {
+  const HC = { HC_TERMINAL_ID: 't5b', HC_TERMINAL_SOCKET: '/run/hc.sock', TMPDIR: '/t' }
+  const hc = (seen: World) => seen.runs.filter(argv => argv[0] === 'hc')
+  const live = (argv: readonly string[]) => JSON.stringify({ address: 't1a', name: 'sigil-t5b', state: 'live', argv })
+
+  test('no terminal by its name: one is started in the background, named, and the reply says how to open it', async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: HC,
+      exit: argv => (argv[0] === 'hc' && argv[1] === 'get' ? 3 : 0),
+      stdout: argv => (argv[0] === 'hc' && argv[1] === 'run' ? '{"address":"t5q","name":"sigil-t5b","parent":"t5b","state":"live"}' : undefined) })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil', view: 'tree' })
+    expect(seen.opens).toBe(0)
+    expect(hc(seen)[0]).toEqual(['hc', 'get', 'sigil-t5b', '--json'])
+    expect(hc(seen)[1]?.slice(0, 12)).toEqual(['hc', 'run', '--bg', '--no-notify', '--rm', '--name', 'sigil-t5b',
+      '--cwd', '/w', '--label', 'sigil=view', '--'])
+    expect(hc(seen)[1]?.slice(14)).toEqual(['frames', 'follow', '/t/sigil-view-q1/control.json'])
+    expect(String(result)).toContain('Opened an hc terminal sigil-t5b (t5q) running sigil view live')
+    expect(String(result)).toContain('`hc attach sigil-t5b`')
+    expect(String(result)).toContain('lint: OK')
+    const again = await $.tool.call({ tool: 'mcp__sigil__view', view: 'graph' })   // still up (.alive): rewritten only
+    expect(String(again.result)).toContain('Shown in the hc terminal sigil-t5b')
+    expect(hc(seen).length).toBe(2)
+    expect(JSON.parse(seen.writes.at(-1)?.text ?? '{}')).toEqual({ argv: [FILE, '--depth', '1', '--graph'] })
+  })
+
+  test('a tab is the same terminal: hc has no tabs', { options: { placement: 'tab' } }, async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: HC, exit: argv => (argv[1] === 'get' ? 3 : 0) })
+    await $.session.start(START)
+    await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    expect(hc(seen)[1]?.slice(0, 3)).toEqual(['hc', 'run', '--bg'])
+  })
+
+  test('a live view by that name (a reload forgot it) is reused through its own control file, never duplicated', async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: HC,
+      stdout: argv => (argv[1] === 'get' ? live(['python3', '/s/bin/sigil', 'frames', 'follow', '/t/sigil-view-zz/control.json']) : undefined) })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    expect(hc(seen).map(argv => argv[1])).toEqual(['get'])
+    expect(seen.runs.some(argv => argv[0] === 'mktemp')).toBe(false)
+    expect(seen.writes[0]?.path).toBe('/t/sigil-view-zz/control.json')
+    expect(String(result)).toContain('Shown in the hc terminal sigil-t5b')
+  })
+
+  test('a live terminal by that name running anything else is said, not taken over', async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: HC, stdout: argv => (argv[1] === 'get' ? live(['bash']) : undefined) })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    expect(String(result)).toContain('`hc kill sigil-t5b` frees the name')
+    expect(hc(seen).length).toBe(1)
+    expect(seen.writes).toEqual([])
+  })
+
+  test('display says hc is detected', { options: { display: 'auto' } }, async ($, on) => {
+    world(on, { isPlaced: true, env: HC })
+    await $.session.start(START)
+    const run = { origin: { kind: 'composer' as const }, presentation: { isFullscreen: true, columns: 90 } }
+    expect((await $.command.run({ command: 'sigil-pane', args: 'display', ...run })).text)
+      .toBe('display: auto → multiplex (hc detected) · from /config sigil.display')
+  })
+
+  test('a stale HC_TERMINAL_SOCKET (the core is down) is not hc', async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: { ...HC, TMUX: 'x' }, missing: path => path === '/run/hc.sock' })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    expect(String(result)).toContain('tmux split')
+    expect(hc(seen)).toEqual([])
+  })
+
+  test('display multiplex with none found names hc among those looked for', { options: { display: 'multiplex' } }, async ($, on) => {
+    world(on, { isPlaced: true })
+    await $.session.start(START)
+    const { result } = await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    expect(String(result)).toBe('sigil: display is multiplex, but no Herdr Core (hc), herdr, tmux or zellij session was found; '
+      + '/sigil-pane display mod draws in the pane.')
   })
 })
 

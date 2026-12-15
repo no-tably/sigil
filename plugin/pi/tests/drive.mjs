@@ -38,7 +38,10 @@ childProcess.spawn = function counted(...args) {
   return child
 }
 syncBuiltinESMExports()
-for (const k of ['HERDR_ENV', 'TMUX', 'ZELLIJ', 'SIGIL_DISPLAY', 'SIGIL_LAYOUT', 'SIGIL_PLACEMENT']) delete process.env[k]
+// the multiplexers this session itself runs in say nothing here (inside Herdr
+// Core, HC_TERMINAL_* would be found first)
+for (const k of ['HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HERDR_ENV', 'HERDR_PANE_ID', 'TMUX', 'ZELLIJ',
+  'SIGIL_DISPLAY', 'SIGIL_LAYOUT', 'SIGIL_PLACEMENT']) delete process.env[k]
 
 async function load() {
   if (piDir) {
@@ -124,6 +127,9 @@ if (out.errors.length === 0) {
   const tmuxLog = () => {
     try { return readFileSync(process.env.FAKE_TMUX_LOG ?? '', 'utf8') } catch { return null }
   }
+  const hcLog = () => {
+    try { return readFileSync(process.env.FAKE_HC_LOG ?? '', 'utf8') } catch { return null }
+  }
 
   async function step(name, run, width = 120) {
     const reply = await run()
@@ -133,7 +139,7 @@ if (out.errors.length === 0) {
       name, reply: reply ?? null, widget: factory !== null,
       lines: drawn && drawn.map(strip), coloured: drawn !== null && drawn.some(l => /\x1b\[[0-9;]*38;2;/.test(l)),
       widest: drawn ? Math.max(...drawn.map(l => [...strip(l)].length)) : 0, notes: notes.splice(0),
-      texts: texts.splice(0), tmux: tmuxLog(),
+      texts: texts.splice(0), tmux: tmuxLog(), hc: hcLog(),
     })
   }
   const call = input => tool.execute('call-1', input, undefined, undefined, ctx).then(r => r.content[0].text)
@@ -186,6 +192,20 @@ if (out.errors.length === 0) {
   await step('layout set pan', () => command.handler('layout pan', ctx), 30)
   await step('pan right', () => command.handler('right', ctx), 30)
   await step('layout bad', () => command.handler('layout side', ctx), 30)
+  // Herdr Core: a fake `hc` on PATH logs its calls to $FAKE_HC_LOG and keeps the
+  // terminal it started in $FAKE_HC_STATE (what `hc get` answers); the test
+  // made $FAKE_HC_SOCKET a socket. hc is found before the TMUX still set.
+  process.env.HC_TERMINAL_ID = 't5b'
+  process.env.HC_TERMINAL_SOCKET = process.env.FAKE_HC_SOCKET ?? ''
+  reg.setFlag('sigil-display', 'auto')
+  await step('hc display', () => command.handler('display', ctx))
+  await step('hc opens', () => call({ file, view: 'tree' }))
+  await step('hc reused', () => call({ view: 'graph' }))
+  process.env.HC_TERMINAL_SOCKET = file // not a socket: the core is down, so not hc
+  await step('hc stale socket', () => command.handler('display', ctx))
+  delete process.env.HC_TERMINAL_ID
+  delete process.env.HC_TERMINAL_SOCKET
+  reg.setFlag('sigil-display', 'mod')
   if (!piDir) {
     // the graph's draw is held until the tree's has finished: it finishes last
     let release = () => {}

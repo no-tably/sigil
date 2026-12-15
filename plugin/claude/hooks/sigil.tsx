@@ -1,7 +1,8 @@
 // The Sigil viewer inside Claude Code: a tool the agent calls and a
 // /sigil-pane command (/sigil is the skill's), drawing a document in a pane
 // (theme-coloured cells from `sigil frames`, redrawn on every save, a simulated run
-// stepped or played) or, in a multiplexer, in a split (or tab) running `sigil view` live.
+// stepped or played) or, in a multiplexer, in a split (or tab; in Herdr Core, a
+// background hc terminal) running `sigil view` live.
 // The repository's plugin/claude/README.md has the layout.
 
 import { atom, read, update } from 'claude-code'
@@ -11,6 +12,7 @@ import type { Drawing, Mux, Playback, Split, ViewRequest } from '../types'
 import {
   COMMAND, DEFAULT_WIDTH, PANE, VIEWS, RASTER_COLUMNS, START_SPEED, SUPERSEDED, TOOL, UNASKED_COLUMNS,
   aheadFrom, askedFrame, controlPath, cropRows, detectMux, drawnRuns, heldBy, holdsWide, displayReport, drawArgv, drawnFrame, followArgv, frameIndex, frameMs,
+  hcBusyText, hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcWhere, noMuxText,
   herdrPaneGetArgv, herdrPaneOf, herdrReadyArgv, herdrWorkspaceOf,
   isDisplayChoice, lastFrame, layoutOf, layoutReport, nextDepth, nextSpeed, nextView, panTo, parseCommandArgs,
   parseDisplayArgs, parseDrawing, parseLayoutArgs, parsePlacementArgs, parseRequest, placementOf, placementReport,
@@ -92,8 +94,15 @@ async function scriptPath($: $): Promise<string> {
   return (await $.fs.exists(built)) ? built : `${$.plugin.root}/../../bin/sigil`
 }
 
+/** The multiplexer's variables; HC_TERMINAL_SOCKET only while its file is there
+ * (a stale variable falls through to the next multiplexer). */
 async function muxEnv($: $) {
-  return { herdr: await $.env.get('HERDR_ENV'), tmux: await $.env.get('TMUX'), zellij: await $.env.get('ZELLIJ') }
+  const socket = await $.env.get('HC_TERMINAL_SOCKET')
+  const hcSocket = socket && (await $.fs.stat(socket).catch(() => undefined)) !== undefined ? socket : undefined
+  return {
+    hc: await $.env.get('HC_TERMINAL_ID'), hcSocket,
+    herdr: await $.env.get('HERDR_ENV'), tmux: await $.env.get('TMUX'), zellij: await $.env.get('ZELLIJ'),
+  }
 }
 
 /** The file as an absolute path, or why it cannot be shown. */
@@ -256,15 +265,31 @@ async function showInPane($: $, asked: Asked, isAsked: boolean): Promise<string>
 /** The command that opens the view's split or tab (`placement`) running
  * `follow`; a zellij tab's layout file is written first, a herdr tab opens in
  * this session's workspace (`herdr pane get`). */
-async function openArgv($: $, mux: Mux, placement: Placement, follow: readonly string[], control: string): Promise<string[]> {
+async function openArgv($: $, mux: Exclude<Mux, 'hc'>, placement: Placement, follow: readonly string[], control: string): Promise<string[]> {
   const herdrPane = mux === 'herdr' ? await $.env.get('HERDR_PANE_ID') : undefined
   if (placement === 'split') return splitArgv(mux, follow, herdrPane)
   const layoutFile = zellijLayoutPath(control)
   if (mux === 'zellij') await $.fs.write(layoutFile, zellijLayout(follow))
   const got = herdrPane ? await $.process.run(herdrPaneGetArgv(herdrPane), { timeoutMs: 10000 }).catch(() => undefined) : undefined
   const workspace = got?.exitCode === 0 ? herdrWorkspaceOf(got.stdout) : undefined
-  const cwd = await $.session.cwd().catch(async () => (await $.env.get('PWD')) ?? '.')
+  const cwd = await sessionCwd($)
   return tabArgv(mux, follow, { cwd, layout: layoutFile, ...(workspace ? { workspace } : {}) })
+}
+
+/** A control file's path in a new private directory (privateDirArgv), or the
+ * reply when none could be made; `whose` names the view in that reply. */
+async function privateControl($: $, whose: string): Promise<string | { error: string }> {
+  const tmp = (await $.env.get('TMPDIR')) ?? '/tmp'
+  const made = await $.process.run(privateDirArgv(tmp), { timeoutMs: 10000 }).catch((e: unknown) => String(e))
+  if (typeof made === 'string' || made.exitCode !== 0 || made.stdout.trim() === '') {
+    return { error: `sigil: could not make a private directory for ${whose} control file: `
+      + (typeof made === 'string' ? made : made.stderr.trim() || 'mktemp printed no path') }
+  }
+  return controlPath(made.stdout)
+}
+
+async function sessionCwd($: $): Promise<string> {
+  return $.session.cwd().catch(async () => (await $.env.get('PWD')) ?? '.')
 }
 
 /** Writes the control file (mode 0600, whole: privateWriteArgv); undefined, or
@@ -282,24 +307,21 @@ async function showInSplit($: $, asked: Asked): Promise<string> {
   const req = { ...asked.request, file: path }
   await update($, request, () => req)
   const mux = detectMux(await muxEnv($))
-  if (mux === null) {
-    return `sigil: display is multiplex, but no herdr, tmux or zellij session was found; /${COMMAND} display mod draws in the pane.`
-  }
+  if (mux === null) return noMuxText(`/${COMMAND} display mod draws in the pane`)
   const live = viewArgv(req, layout, splitStart(asked))
   const control = JSON.stringify({ argv: live })
   const held = await read($, split)
-  if (held !== null && held.mux === mux && (held.placement ?? 'split') === placement && (await isAlive($, held))) {
+  // hc has no splits or tabs: either placement is its one terminal
+  if (held !== null && held.mux === mux && (mux === 'hc' || (held.placement ?? 'split') === placement) && (await isAlive($, held))) {
     const wrote = await writeControl($, held.control, control)
     if (wrote !== undefined) return wrote
+    if (mux === 'hc') return about($, req, asked, hcWhere(held.pane ?? '', live))
     return about($, req, asked, `Shown in the ${mux} ${placement} running sigil view live: ${shellQuote(live)}.`)
   }
-  const tmp = (await $.env.get('TMPDIR')) ?? '/tmp'
-  const made = await $.process.run(privateDirArgv(tmp), { timeoutMs: 10000 }).catch((e: unknown) => String(e))
-  if (typeof made === 'string' || made.exitCode !== 0 || made.stdout.trim() === '') {
-    return `sigil: could not make a private directory for the ${placement}'s control file: `
-      + (typeof made === 'string' ? made : made.stderr.trim() || 'mktemp printed no path')
-  }
-  const opened: Split = { mux, placement, control: controlPath(made.stdout) }
+  if (mux === 'hc') return showInHc($, req, asked, live, control)
+  const made = await privateControl($, `the ${placement}'s`)
+  if (typeof made !== 'string') return made.error
+  const opened: Split = { mux, placement, control: made }
   const wrote = await writeControl($, opened.control, control)
   if (wrote !== undefined) return wrote
   const follow = followArgv(await scriptPath($), opened.control)
@@ -317,6 +339,31 @@ async function showInSplit($: $, asked: Asked): Promise<string> {
   await update($, split, () => opened)
   return about($, req, asked, `Opened a ${mux} ${placement} running sigil view live (it redraws on every save; `
     + `q closes it): ${shellQuote(live)}.`)
+}
+
+/** Herdr Core: the view runs in one named background terminal, `sigil-` and
+ * this session's terminal id. A live one by that name already following a
+ * view's control file is reused (after a reload too); else one is started. */
+async function showInHc($: $, req: ViewRequest, asked: Asked, live: string[], control: string): Promise<string> {
+  const name = hcName((await $.env.get('HC_TERMINAL_ID')) ?? '')
+  const got = await $.process.run(hcGetArgv(name), { timeoutMs: 10000 }).catch(() => undefined)
+  const found = got?.exitCode === 0 ? hcTerminalOf(got.stdout) : undefined
+  if (found?.isLive) {
+    if (found.control === undefined) return hcBusyText(name)
+    const wrote = await writeControl($, found.control, control)
+    if (wrote !== undefined) return wrote
+    await update($, split, () => ({ mux: 'hc' as const, placement, control: found.control ?? '', pane: name }))
+    return about($, req, asked, hcWhere(name, live))
+  }
+  const made = await privateControl($, "the hc terminal's")
+  if (typeof made !== 'string') return made.error
+  const opened: Split = { mux: 'hc', placement, control: made, pane: name }
+  const wrote = await writeControl($, opened.control, control)
+  if (wrote !== undefined) return wrote
+  const ran = await $.process.run(hcRunArgv(name, await sessionCwd($), followArgv(await scriptPath($), opened.control)))
+  if (ran.exitCode !== 0) return `sigil: could not open an hc terminal ${name}: ${(ran.stderr || ran.stdout).trim()}`
+  await update($, split, () => opened)
+  return about($, req, asked, hcWhere(name, live, { address: hcTerminalOf(ran.stdout)?.address }))
 }
 
 /** A split's reply: where, then the summary and the run where the split
