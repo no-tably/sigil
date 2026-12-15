@@ -381,12 +381,10 @@ def unit_acks(graph, lay: "Layout", accepts: Iterable[Accepted]) -> dict:
     block. The top's face's expansion is no unit of its own (its members are the
     top's): an acknowledgement on its header is copied onto its members."""
     heads = {}
-    for g in walk(graph):
-        for line, nid in g.heads:
-            key = lay.by_face.get(nid)
-            if nid in g.expansions and key is not None \
-                    and lay.systems[key][1] == "expansion":
-                heads[line] = key
+    for line, nid in expansion_heads(graph):
+        key = lay.by_face.get(nid)
+        if key is not None and lay.systems[key][1] == "expansion":
+            heads[line] = key
     return {a: heads[min(a.span)] for a in accepts
             if not a.document and a.names and set(a.names) <= UNIT_RULES
             and len(a.span) > 1 and min(a.span) in heads}
@@ -974,6 +972,32 @@ def in_systems(components: dict, lay: Layout) -> dict:
 # Components
 # ---------------------------------------------------------------------------
 
+def expansion_heads(graph) -> list:
+    """[(line, owner id)] of every expansion's heads: the heads of its owner in the
+    graph that holds the expansion, else — the expansion moved to the level it
+    details (a `--- L3 ---` `[X] := {` zoomed into an L2 expansion, its header
+    recorded where it was written) — the owner's last head, in any graph, at or
+    before the expansion's first line. Document walk order."""
+    graphs = list(walk(graph))
+    every: dict = {}
+    for g in graphs:
+        for line, nid in g.heads:
+            every.setdefault(nid, []).append(line)
+    out = []
+    for g in graphs:
+        for nid, sub in g.expansions.items():
+            if sub.role == "state":
+                continue
+            own = [line for line, h in g.heads if h == nid]
+            if not own:
+                first = min([ln for ln, _h in sub.heads] + [e.line for e in sub.edges],
+                            default=None)
+                before = [ln for ln in every.get(nid, ()) if first is None or ln <= first]
+                own = [max(before)] if before else []
+            out += [(line, nid) for line in own]
+    return out
+
+
 def walk(graph):
     """Every graph of the document that is no state machine, depth first."""
     for g, _owner, _level in walk_depth(graph):
@@ -1374,16 +1398,25 @@ def payload_dependencies(f: Flow, inside: dict, faces: dict, parents: dict,
     `nest`: the same nesting as a Nesting, when the caller has one (faster)."""
     out = []
     for nid in carried_data(f):
-        if nid not in inside:
+        out += payload_links(f, nid, inside, faces, parents, actors, nest)
+    return out
+
+
+def payload_links(f: Flow, nid: str, inside: dict, faces: dict, parents: dict,
+                  actors: frozenset = frozenset(),
+                  nest: Optional[Nesting] = None) -> list:
+    """payload_dependencies' pairs for one `{D}` f carries (node id `nid`)."""
+    out = []
+    if nid not in inside:
+        return out
+    for end in dict.fromkeys((f.src, f.dst)):
+        if end in actors:
             continue
-        for end in dict.fromkeys((f.src, f.dst)):
-            if end in actors:
-                continue
-            for sa in inside[end]:
-                for sb in ({faces[nid]} if nid in faces else inside[nid]):
-                    if not (nest.encloses(sb, sa) if nest is not None
-                            else sb in lineage(sa, parents)):
-                        out.append((sa, sb))
+        for sa in inside[end]:
+            for sb in ({faces[nid]} if nid in faces else inside[nid]):
+                if not (nest.encloses(sb, sa) if nest is not None
+                        else sb in lineage(sa, parents)):
+                    out.append((sa, sb))
     return out
 
 

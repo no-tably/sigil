@@ -87,11 +87,15 @@ NOT_PASS = frozenset({"data", "event", "store", "actor"})
 
 @dataclass(frozen=True)
 class FlowRef:
-    """One flow as the reading names it: glyphs at both ends, its arrow and line."""
+    """One flow as the reading names it: glyphs at both ends, its arrow and line;
+    `carries`, in a dependency's flows, the `{D}` glyphs that alone make it (the
+    flow's ends make none: a unit leans on the home of the data it carries,
+    systems.payload_dependencies), empty when the ends make it."""
     src: str
     arrow: str
     dst: str
     line: int
+    carries: tuple = ()
 
     @property
     def text(self) -> str:
@@ -173,6 +177,9 @@ class Units(NamedTuple):
     units: tuple
     links: dict
     glyphs: dict
+    carries: dict = {}           # ((unit, unit), id(Flow)) → {data node ids} for a
+                                 # flow that makes that dependency only by the
+                                 # data it carries (flow_links)
 
 
 @dataclass(frozen=True)
@@ -200,7 +207,7 @@ def structure_of(graph, stem: str, kinds: Mapping = {},
     `kinds`: the dialect's NODE_KINDS (its glyphs' brackets); `read_verbs`: the
     verbs whose flows into a store read it (None: the core's, scene.READ_VERBS)."""
     u = units_of(graph, stem, kinds)
-    model, units, links, g = u
+    model, units, links, g = u.model, u.units, u.links, u.glyphs
     comps = model.components
     flows = systems.collect_flows(graph, comps)
     actors = actor_ids(comps)
@@ -209,7 +216,7 @@ def structure_of(graph, stem: str, kinds: Mapping = {},
     return Structure(
         stem=model.stem, top=model.top, units=units,
         cycles=sibling_cycles(u),
-        up=up_links(units, links, g),
+        up=up_links(units, links, g, {(a, b, f): d for ((a, b), f), d in u.carries.items()}),
         edge=edge_parts(comps, calls, actors),
         reach=reach(comps, calls, expansion_entries(graph, comps), actors),
         pass_throughs=pass_throughs(comps, calls, flows, faces, actors),
@@ -226,8 +233,9 @@ def units_of(graph, stem: str, kinds: Mapping = {}) -> Units:
     flows = systems.collect_flows(graph, comps)
     actors = actor_ids(comps)
     faces = faces_of(model)
+    carries: dict = {}
     links = flow_links(flows, comps, faces, actors,
-                       {key: s.parent for key, s in model.systems.items()})
+                       {key: s.parent for key, s in model.systems.items()}, carries)
     children: dict = {}
     for key, sysm in model.systems.items():
         if sysm.parent is not None and sysm.parent != key:
@@ -235,7 +243,7 @@ def units_of(graph, stem: str, kinds: Mapping = {}) -> Units:
     lines = header_lines(graph, model)
     units = tuple(make_unit(s, comps, links, children, lines.get(s.key))
                   for s in model.systems.values())
-    return Units(model, units, links, {nid: c.glyph for nid, c in comps.items()})
+    return Units(model, units, links, {nid: c.glyph for nid, c in comps.items()}, carries)
 
 
 def actor_ids(comps: dict) -> frozenset:
@@ -264,22 +272,30 @@ def inside(c, faces: dict) -> frozenset:
 
 
 def flow_links(flows: list, comps: dict, faces: dict, actors: frozenset,
-               parents: dict) -> dict:
+               parents: dict, carries: Optional[dict] = None) -> dict:
     """{(unit, unit it depends on): [Flow]}: the dependencies flows make, as the
     export model's depends_on reads them (systems.dependencies): a flow from a node
     in A to a node in B (`<->` both ways), a flow into a face standing for its unit
     alone, and the data a flow carries (systems.payload_dependencies); a flow
-    to or from an actor makes none of its own. `parents`: {unit: its parent}."""
+    to or from an actor makes none of its own. `parents`: {unit: its parent};
+    `carries`, when given, gets {(link, id(flow)): {data node ids}} for each
+    link a flow makes only by the data it carries."""
     ins = {nid: inside(c, faces) for nid, c in comps.items()}
     out: dict = {}
     for f in flows:
-        links = list(systems.payload_dependencies(f, ins, faces, parents, actors))
+        by_data: dict = {}
+        for nid in systems.carried_data(f):
+            for pair in systems.payload_links(f, nid, ins, faces, parents, actors):
+                by_data.setdefault(pair, set()).add(nid)
+        ends = []
         if f.src not in actors and f.dst not in actors:
             pairs = [(f.src, f.dst)] + ([(f.dst, f.src)] if f.arrow == "<->" else [])
-            links += [(sa, sb) for a, b in pairs for sa in ins[a]
-                      for sb in ({faces[b]} if b in faces else ins[b]) if sa != sb]
-        for link in dict.fromkeys(links):
+            ends = [(sa, sb) for a, b in pairs for sa in ins[a]
+                    for sb in ({faces[b]} if b in faces else ins[b]) if sa != sb]
+        for link in dict.fromkeys(list(by_data) + ends):
             out.setdefault(link, []).append(f)
+            if carries is not None and link not in ends:
+                carries[(link, id(f))] = by_data[link]
     return out
 
 
@@ -302,11 +318,15 @@ def make_unit(s, comps: dict, links: dict, children: dict,
 
 def header_lines(graph, model) -> dict:
     """{unit key: its header line}: an expansion's `X := {` line (the last line
-    its owner heads in the graph holding the expansion, at or before the body's
-    first statement), a tree's root line (its first entry with branches). The
+    its owner heads in the graph holding the expansion — or, for one zoomed to
+    the level it details, where it was written: systems.expansion_heads — at or
+    before the body's first statement), a tree's root line (its first entry with branches). The
     first such header in document order (depth first) when there are several."""
     faces = faces_of(model)
     out: dict = {}
+    heads: dict = {}
+    for line, nid in systems.expansion_heads(graph):
+        heads.setdefault(nid, []).append(line)
     for g in systems.walk(graph):
         for nid, sub in g.expansions.items():
             key, node = faces.get(nid), g.nodes.get(nid)
@@ -315,7 +335,7 @@ def header_lines(graph, model) -> dict:
                 continue
             first = min([ln for ln, _h in sub.heads] + [e.line for e in sub.edges],
                         default=None)
-            own = [ln for ln, h in g.heads if h == nid and (first is None or ln <= first)]
+            own = [ln for ln in heads.get(nid, ()) if first is None or ln <= first]
             if own:
                 out[key] = max(own)
         roots = systems.tree_roots(g.tree)
@@ -333,7 +353,14 @@ def ref(f, comps: dict) -> FlowRef:
 
 
 def sibling_links(u: Units) -> dict:
-    """{(a, b): [Flow]}: the flow dependencies lifted to sibling units — for a
+    """{(a, b): [Flow]}: the flow dependencies lifted to sibling units (lifted)."""
+    return lifted(u)[0]
+
+
+def lifted(u: Units) -> tuple:
+    """({(a, b): [Flow]}, {(a, b, id(Flow)): {data ids}}): the flow dependencies
+    lifted to sibling units, and for each flow that makes its lifted dependency
+    only by the data it carries, that data — for a
     link from unit x to unit y, the units under the nearest unit enclosing both
     (x's and y's ancestors there). A link between a unit and one enclosing it
     lifts to nothing. A flow to or from a part with no one home (REPEATED) makes
@@ -350,6 +377,8 @@ def sibling_links(u: Units) -> dict:
         return out
 
     out: dict = {}
+    data: dict = {}
+    by_ends: set = set()
     for (x, y), flows in u.links.items():
         cx, cy = chain(x), chain(y)
         flows = [f for f in flows if f.src not in homeless and f.dst not in homeless]
@@ -360,7 +389,13 @@ def sibling_links(u: Units) -> dict:
         b = cy[cy.index(common) - 1] if common is not None else cy[-1]
         found = out.setdefault((a, b), [])
         found += [f for f in flows if f not in found]
-    return out
+        for f in flows:
+            made = u.carries.get(((x, y), id(f)))
+            if made is None:
+                by_ends.add((a, b, id(f)))
+            else:
+                data.setdefault((a, b, id(f)), set()).update(made)
+    return out, {k: v for k, v in data.items() if k not in by_ends}
 
 
 def sibling_cycles(u: Units) -> tuple:
@@ -368,28 +403,33 @@ def sibling_cycles(u: Units) -> tuple:
     lifted flow dependencies (sibling_links), with the links inside it; the
     units in the model's order, the sets by their first unit."""
     order = [x.key for x in u.units]
-    lifted = sibling_links(u)
+    links, data = lifted(u)
     deps: dict = {}
-    for a, b in lifted:
+    for a, b in links:
         deps.setdefault(a, set()).add(b)
     out = []
     for comp in strongly_connected(order, deps):
         if len(comp) < 2:
             continue
         members = set(comp)
-        found = [link(a, b, lifted, u.glyphs)
+        found = [link(a, b, links, u.glyphs, data)
                  for a in comp for b in sorted(deps.get(a, set()) & members, key=order.index)]
         out.append(Cycle(tuple(comp), tuple(found)))
     return tuple(out)
 
 
-def link(a: str, b: str, links: dict, glyphs: dict) -> Link:
-    return Link(a, b, tuple(FlowRef(glyphs[f.src], f.arrow, glyphs[f.dst], f.line)
-                            for f in links.get((a, b), ())))
+def link(a: str, b: str, links: dict, glyphs: dict, data: Mapping = {}) -> Link:
+    """The Link a → b; `data`: {(a, b, id(Flow)): {data ids}} (lifted) names what
+    a flow carries that alone makes it."""
+    return Link(a, b, tuple(
+        FlowRef(glyphs[f.src], f.arrow, glyphs[f.dst], f.line,
+                tuple(sorted(glyphs[d] for d in data.get((a, b, id(f)), ()))))
+        for f in links.get((a, b), ())))
 
 
-def up_links(units: tuple, links: dict, glyphs: dict) -> tuple:
-    """The flow dependencies of a unit on a unit enclosing it, in unit order."""
+def up_links(units: tuple, links: dict, glyphs: dict, data: Mapping = {}) -> tuple:
+    """The flow dependencies of a unit on a unit enclosing it, in unit order
+    (`data` as for link)."""
     parent = {u.key: u.parent for u in units}
     out = []
     for u in units:
@@ -397,7 +437,7 @@ def up_links(units: tuple, links: dict, glyphs: dict) -> tuple:
         while k is not None and k not in above and k != u.key:
             above.append(k)
             k = parent[k]
-        out += [link(u.key, b, links, glyphs) for b in u.calls if b in above]
+        out += [link(u.key, b, links, glyphs, data) for b in u.calls if b in above]
     return tuple(out)
 
 
@@ -592,7 +632,10 @@ def store_writers(graph, comps: dict, read_verbs: Optional[tuple]) -> tuple:
 # ---------------------------------------------------------------------------
 
 def flow_json(f: FlowRef) -> dict:
-    return {"src": f.src, "arrow": f.arrow, "dst": f.dst, "line": f.line}
+    out = {"src": f.src, "arrow": f.arrow, "dst": f.dst, "line": f.line}
+    if f.carries:
+        out["carries"] = list(f.carries)
+    return out
 
 
 def link_json(k: Link) -> dict:

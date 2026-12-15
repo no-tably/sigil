@@ -153,6 +153,19 @@ class LargeUnit(unittest.TestCase):
         (f,) = [f for f in run(text, "spec").findings if f.rule.id == "SGC177"]
         self.assertIn("`Big` has 10 members (over 9)", f.message)
 
+    def test_a_zoomed_units_ack_on_its_header_is_used(self):
+        """`--- L3 ---` `[Big] := {` details the [Big] of an L2 expansion: its
+        large-unit finding is said on its own header, so an acknowledgement
+        there covers it (it once landed on the first statement, the ack unused)."""
+        text = ("#!spec\n--- L1 ---\n(U) -> [Core] : go({X}) => {Y}\n--- L2 ---\n"
+                "[Core] := {\n  [Cli] -> [Big] : go({X}) => {Y}\n}\n--- L3 ---\n"
+                + big(10).replace("[Big] := {", "[Big] := {   # accepts: large-unit — one table"))
+        rep = run(text)
+        self.assertEqual(ours(rep.findings), [])
+        self.assertNotIn("SGC003", [f.rule.id for f in rep.findings])
+        (f,) = [f for f in rep.acknowledged if f.rule.id == "SGC177"]
+        self.assertEqual(f.line, 9)
+
     def test_nine_is_not_large(self):
         self.assertEqual(ours(run(big(9), "spec").findings), [])
 

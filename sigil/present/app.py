@@ -1263,7 +1263,9 @@ def structure_text(s, width: int = SIM_WIDTH) -> list[str]:
         return lines
 
     def link_lines(k) -> list:
-        return [f"  {k.src} → {k.dst}"] + [f"      {f.text}  (line {f.line})" for f in k.flows]
+        return [f"  {k.src} → {k.dst}"] + [
+            f"      {f.text}  (line {f.line})"
+            + (f"  carries {' '.join(f.carries)}" if f.carries else "") for f in k.flows]
 
     section("units", [ln for u in s.units for ln in unit_line(u)])
     section("cycles (units whose flows depend on one another)",

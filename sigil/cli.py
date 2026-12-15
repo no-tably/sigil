@@ -4,7 +4,7 @@
     sigil check [FILE|-] [--mode M] [--k N] [--budget N] [--limit NAME=N] [--overlaps …] [--json] [--export] [--all-rules] [--rules]
     sigil view FILE [--once] [--graph|--tree|--flow|--run] [--sim S] …
     sigil view FILE --structure [--json]
-    sigil export SPEC --out DIR [--name NAME] [--limit NAME=N] [--json] [--dry-run]
+    sigil export SPEC --out DIR [--name NAME] [--limit NAME=N] [--json] [--dry-run] [--replace]
     sigil export FILE --mermaid [--depth N|all] [--composition subgraphs|edges|none]
     sigil export FILE --mermaid --spine [--name NAME]
     sigil frames draw FILE [--view V] [--depth N|all] [--width N] [--scenario S] [--limit NAME=N] …
@@ -502,6 +502,10 @@ def _export_folder(argv: list, dialect) -> int:
                     help="print the delta (what changed since the export in DIR) as JSON")
     ap.add_argument("--dry-run", action="store_true",
                     help="print the delta and write nothing")
+    ap.add_argument("--replace", action="store_true",
+                    help="let SPEC's export replace the export of another spec in DIR "
+                         "(its systems' folders go): for a renamed spec; without it, "
+                         "a DIR holding another spec's export is refused")
     ap.add_argument("--limit", action="append", default=[], metavar="NAME=N",
                     help="set one simulator limit for the gate's check over the "
                          "document's own (repeatable; e.g. frames=20000), as `sigil "
@@ -535,7 +539,7 @@ def _export_folder(argv: list, dialect) -> int:
         return 2
     from sigil import __version__
     done = exporter.run(text, spec, out, loaded, a.json, a.dry_run, passed, name=a.name,
-                        version=__version__)
+                        version=__version__, replace=a.replace)
     if done.problem:
         say("export", done.problem)
     for name in done.kept:

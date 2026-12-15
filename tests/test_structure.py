@@ -206,6 +206,40 @@ class TestShape(unittest.TestCase):
                  "[A] := {\n  [P] -> [Q] : go({X}) => {Y}\n}\n")
         self.assertEqual({u.key: u.line for u in s.units}, {"t": None, "Root": 1, "A": 5})
 
+    ZOOMED = ("--- L1 ---\n(U) -> [Core] : go()\n--- L2 ---\n[Core] := {\n"
+              "  [Cli] -> [Handler] : go({Doc})\n  branch on {Doc}.kind {\n"
+              "    a => [Handler] -> [Z]\n  }\n}\n--- L3 ---\n[Handler] := {\n"
+              "  [P] -> [Q] : x()\n}\n--- Shapes ---\n{Doc} := { path, kind }\n")
+
+    def test_a_zoomed_expansion_keeps_its_header_line(self):
+        """`--- L3 ---` `[Handler] := {` details the [Handler] inside Core (L2):
+        its header is still where it is written, so its finding (and a unit
+        acknowledgement there) lands on line 11, not on the first statement."""
+        s = read(self.ZOOMED)
+        self.assertEqual(unit(s, "Handler").line, 11)
+
+    def test_a_shape_after_a_zoomed_section_is_not_zoomed(self):
+        """`{Doc} := { … }` in a section after `--- L3 ---` declares a shape, not
+        Core's detail: no unit owns {Doc} by zoom."""
+        g = parse_document(self.ZOOMED)
+        self.assertIn("Doc_data", g.expansions)
+        self.assertNotIn("Doc_data", g.expansions["Core_service"].expansions)
+        self.assertNotIn("{Doc}", unit(read(self.ZOOMED), "Core").members)
+
+    def test_a_cycle_made_by_carried_data_names_it(self):
+        """B leans on A only through the {T} it receives, homed in A: the flow is
+        listed with what it carries, so the cycle reads as more than a call."""
+        s = read("[Root]\n  \\-> [A]\n  \\-> [B]\n"
+                 "[A] := {\n  [P] -> mk() => {T}\n  [P] -> [B] : run({T}) => {Ok}\n}\n"
+                 "[B] := {\n  [Q] -> |S| : put({X}) => {Ok}\n}\n")
+        (c,) = s.cycles
+        by = {(k.src, k.dst): k.flows for k in c.links}
+        self.assertEqual([f.carries for f in by[("A", "B")]], [()])
+        self.assertEqual([f.carries for f in by[("B", "A")]], [("{T}",)])
+        flows = structure.as_json(s)["cycles"][0]["links"]
+        self.assertNotIn("carries", flows[0]["flows"][0])
+        self.assertEqual(flows[1]["flows"][0]["carries"], ["{T}"])
+
     def test_a_name_declared_in_two_units(self):
         s = read("[A] := {\n  [X]\n  [P] -> [Q] : go({X}) => {Y}\n}\n"
                  "[B] := {\n  [X] @sla(p99 < 5ms)\n}\n")

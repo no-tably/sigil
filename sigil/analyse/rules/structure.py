@@ -66,7 +66,8 @@ def unit_list(keys, top: str) -> str:
 
 def link_text(k) -> str:
     """`A` → `B` by `[P] -> [Q]` (line 4), … (the first two flows, then a count)."""
-    flows = [f"`{f.text}` (line {f.line})" for f in k.flows[:2]]
+    flows = [f"`{f.text}` (line {f.line}" + (f", carrying {' '.join(f.carries)})"
+                                             if f.carries else ")") for f in k.flows[:2]]
     more = len(k.flows) - 2
     tail = f" and {more} more" if more > 0 else ""
     return f"`{k.src}` → `{k.dst}` by {', '.join(flows)}{tail}"

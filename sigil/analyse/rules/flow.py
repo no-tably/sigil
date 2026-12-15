@@ -1081,7 +1081,8 @@ def worst(values) -> Optional[float]:
 
 class Durations:
     """The worst-case duration of a node's work (catalog SGC103's algebra):
-    sequence sums, joins and races take the max, a loop multiplies by `@times`;
+    sequence sums, joins and races take the max, a loop multiplies by `@times`, a
+    branch placed in a body takes its slowest arm;
     `~>`, `=>` and routes add nothing. None: unknown (an unbounded external call,
     a symbolic `×N`, a cycle, an unparsed duration)."""
 
@@ -1116,7 +1117,19 @@ class Durations:
             if it.wires[0].kind == "~>":
                 return 0.0
             return worst(self.step(w) for w in it.wires)
+        if isinstance(it, sim.Decide):
+            return self.decide(it)
         return self.region(it)
+
+    def decide(self, d) -> Optional[float]:
+        """A branch placed in a body (a field's, `branch on {X}.f`): it runs one
+        arm there, so it takes its slowest arm — the arm entry's part of the arm
+        (the hop to the entry adds nothing, as no hop does)."""
+        prog = self.facts.prog
+        b = prog.units[d.ui].graph.blocks[d.index]
+        arms = [(label, ids[0]) for label, ids in b.arm_nodes if ids]
+        return worst(self.items(prog.arm_bodies.get((d.ui, d.index, label), {}).get(entry, ()))
+                     for label, entry in arms)
 
     def region(self, r) -> Optional[float]:
         """The block's body, cut to the block's own `} @deadline(t)` (a deadline

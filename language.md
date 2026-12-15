@@ -532,7 +532,11 @@ state {Name} {
   `state [Checkout] { … }` is a component's own modes (idle / busy / draining);
   `state |Queue| { … }` a store's. The machine belongs to — and in views nests under —
   its owner. A `state` block with no owner glyph (`state {`, `state Order {`) draws
-  nothing; lint reports it (`SGL161`).
+  nothing; lint reports it (`SGL161`). A record may have both a shape and a
+  lifecycle: `{Quest} := { id, state }` beside `state {Quest} { … }` keeps the
+  fields as the shape and the machine as `{Quest}`'s own. An owner whose `:=`
+  holds members (`[Checkout] := { [Cart] -> [Pay] }`) keeps them, and its machine
+  nests beside them as a `states` part.
 - Per-transition modifiers: `×N` (retry count), `@inv`, `@timeout`, etc.
 
 Lifecycle is just a state machine with `+` and `$`. No separate keyword.

@@ -2,6 +2,47 @@
 
 Each release's notes, newest first. The same text is the GitHub release's description.
 
+## Unreleased
+
+Fixes for problems an agent met using 0.7.1 on a real two-spec design
+(pi-sidequest's `pipeline.sigil` and `widget.sigil`).
+
+### Fixes
+
+- **`sigil check` (and the export gate) no longer crash on a field branch
+  under a bounded call.** SGC103's duration walk met the `Decide` item a
+  `branch on {X}.f` written between two flows of one source places in that
+  body, and read it as a block region (`AttributeError: 'Decide' object has no
+  attribute 'block'`). A placed branch now takes its slowest arm, as the run
+  takes one arm there, so a deadline shorter than that arm's work is still found.
+- **A record with both a shape and a lifecycle keeps its machine.**
+  `{Quest} := { id, state }` beside `state {Quest} { … }` hung the machine
+  inside the shape's empty expansion as an anonymous `states` part, so checks
+  and scenarios named it `states` (two such records collided). A `:=` that only
+  gives a shape now leaves the machine as the record's own; an owner whose `:=`
+  holds members still nests its machine beside them.
+- **A data shape is not zoomed into a nested unit.** A `{D} := { … }` written in
+  a section after `--- L3 ---` (a `--- Shapes ---` section takes the level
+  before it) was placed inside the L2 expansion naming {D}, as a `--- Lk ---`
+  expansion details its namesake, so that unit owned {D} and every unit {D}
+  reached leaned on it. Shapes now stay where they are written.
+- **A zoomed expansion's unit findings land on its header.** An `[X] := {`
+  under `--- L3 ---` that details the [X] of an L2 expansion had no header line
+  in the structure reading, so its `large-unit` / `unit-cycle` finding was said
+  on the document's first statement and an acknowledgement on its own header
+  read as unused (SGC003).
+- **A structure cycle says when carried data makes it.** `sigil view
+  --structure` and SGC176 list, for a flow that makes a dependency only by the
+  `{D}` it carries (the receiver leans on {D}'s home), what it carries
+  (`[Dispatcher] -> [Agent]  (line 228)  carries {TaskSlice}`; `"carries"` in
+  `--json`), so such a cycle no longer reads as a phantom.
+- **One export folder holds one spec's export.** Exporting a second spec into a
+  folder holding another spec's export read as a re-export and removed the
+  first one's systems. It is now refused (exit 2, nothing touched, a dry run
+  too), naming both specs. A renamed spec file re-exported into its old folder
+  now takes `--replace` (its delta still reports the rename); `manifest.json`
+  and `delta.json` are unchanged.
+
 ## 0.7.1 — 2026-11-05
 
 A patch for the cure pin. cure's public history was rewritten after 0.7.0 (its

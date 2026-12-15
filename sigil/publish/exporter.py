@@ -3,17 +3,21 @@ sigil.publish.exporter — export a ready Sigil spec as a build skeleton: one fo
 one Markdown file per component, and a manifest that is the contract.
 
 Usage:
-    sigil export <spec.sigil> --out DIR [--name NAME] [--dialect D] [--json] [--dry-run]
+    sigil export <spec.sigil> --out DIR [--name NAME] [--dialect D] [--json] [--dry-run] [--replace]
 
 Options:
     --out DIR    the export folder (made when missing). It must be empty, or hold
                  an earlier export (a manifest.json): `sigil export` never writes over
-                 a folder it did not make
+                 a folder it did not make. One folder holds one spec's export: a
+                 manifest naming another spec file is refused (exit 2), since
+                 the re-export would delete that spec's systems
     --name NAME  the top system's name (default: the spec file's stem); no hash
                  depends on it
     --dialect D  load a dialect (as `sigil lint` and `sigil check` do; default $SIGIL_DIALECT)
     --json       print the delta as JSON instead of the summary in words
     --dry-run    print the delta and write nothing
+    --replace    let this spec's export replace another spec's in DIR (a renamed
+                 spec: the delta then reads against the old one's manifest)
 
 The gate. Only a document that is ready exports: its mode line is `#!spec`,
 `sigil lint` reports no error, and `sigil check` with the readiness rules (`--export`,
@@ -188,6 +192,20 @@ def out_problem(out: Path) -> Optional[str]:
         return None
     return (f"{out} holds files but no {MANIFEST}: sigil export writes only into an "
             "empty folder or an earlier export")
+
+
+def other_spec(out: Path, old: Optional[dict], spec_name: str) -> Optional[str]:
+    """Why `out` may not take `spec_name`'s export (None: it may): its manifest
+    is another spec file's. One folder holds one spec's export, so exporting a
+    second spec there would read as a re-export that removes every system of the
+    first (their folders deleted). `--replace` lets it (a renamed spec)."""
+    was = (old or {}).get("spec")
+    if old is None or was is None or was == spec_name:
+        return None
+    return (f"{out} holds the export of {was}, not {spec_name}: one folder holds one "
+            f"spec's export, and this one would remove its systems. Export {spec_name} "
+            f"into a folder of its own (e.g. --out {out.parent / Path(spec_name).stem}), or pass "
+            f"--replace if {spec_name} is {was} renamed")
 
 
 # ---------------------------------------------------------------------------
@@ -681,17 +699,21 @@ class Outcome:
 
 def run(text: str, spec: Path, out: Path, dialect, as_json: bool = False,
         dry_run: bool = False, passed: Optional[Gate] = None,
-        name: Optional[str] = None, version: Optional[str] = None) -> Outcome:
+        name: Optional[str] = None, version: Optional[str] = None,
+        replace: bool = False) -> Outcome:
     """Export `text` (a spec the gate passed, read from `spec`) into `out`, or
     with `dry_run` only say what would change. `passed`: that gate (ready's), whose
     reading the model is built from; None reads and parses `text` here. `name`:
     the top system's name (None: the spec's stem). `version`: the sigil that
-    writes it (the manifest's "sigil"; the command passes sigil.__version__)."""
+    writes it (the manifest's "sigil"; the command passes sigil.__version__).
+    `replace`: let it replace another spec's export in `out` (other_spec)."""
     try:
         problem = out_problem(out)
         old = None if problem else read_manifest(out)
     except (ValueError, OSError) as exc:
         problem = str(exc)
+    if not problem and not replace:
+        problem = other_spec(out, old, spec.name)
     if problem:
         return Outcome(2, problem=problem)
     walk, graph = (passed.walk, passed.graph) if passed else (None, None)
