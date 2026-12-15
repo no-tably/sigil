@@ -14,6 +14,8 @@ Options:
     --payloads       Show each flow's `: payload`: as a chip on its edge in the
                      graph view, in a list under the tree in the tree view.
     --no-lint        Skip lint diagnostics.
+    --no-legend      --once: no legend rows under the drawing (by default the
+                     view's legend, as the live view's ? shows it).
     --dialect NAME   Load a dialect (default: env SIGIL_DIALECT).
     --once           Print to stdout and exit (for agents / CI). Exit status is 1
                      when lint reports an error. Also used when stdout is not a tty.
@@ -58,8 +60,8 @@ Options:
                      bundled, the lanes into data and events written after the
                      source's label (→ {Plan} › <Paid>); off: no gutter, lane
                      counts after each label (→3 ◀2); auto (the default):
-                     bundle when the gutter passes 10 columns or the drawing
-                     does not fit, else all.
+                     all, else the first of bundle, folded plugs, quiet, off
+                     that fits the width.
     --no-triggers    Start without event → state triggers (lanes / wires).
     --notes MODE     off | markers (#N tags + a notes list) | callouts (tree view:
                      boxes in a left margin tied to their rows).
@@ -68,8 +70,9 @@ Options:
     --layout MODE    auto | wrap | pan: how a drawing wider than the window is
                      shown. wrap fits it to the width and lets it grow down; pan
                      keeps its natural layout and pans across; auto (the default)
-                     picks whichever overflows less — wrap when the drawing is
-                     wider than the window in proportion to its height, else pan.
+                     fits the pane: the natural drawing when it fits, else the
+                     drawing rearranged to the width when that fits across and
+                     grows at most half again as tall, else pan.
                      --once prints scroll freely down, so auto wraps there.
     --mods           Show modifiers as compact chips: an edge's (`@timeout 30s ×3`,
                      `!`, `?`) after its payload on its chip, a node's (`@sla …`,
@@ -118,7 +121,7 @@ Options:
 
 Keys (live view):
     d  cycle depth (0 → 1 → all)   p  payloads   m  modifiers   a  access
-    l  lint panel   r  reload
+    l  lint panel (collapsed to a count by default)   ?  keys and legend   r  reload
     1 2 3 4  the view: graph / tree / flow / run   t  the next view (graph → tree →
        flow → run → …)
     e  triggers (event ⇢ the state it drives)
@@ -131,7 +134,8 @@ Keys (live view):
     o  layout: auto → wrap → pan (the status bar says what is shown: wrap, pan,
        or auto→wrap / auto→pan)   f  flip between wrap and pan
     c  checks: the composition checks overlay (sigil check) and the findings panel
-    arrows / h j k L pan   pgup / pgdn / space page   g home   z  re-centre   q  quit
+    arrows / h j k L pan   pgup / pgdn / space page   g home (the entry, top)
+       z  centre across   q  quit
     mouse: drag to pan; wheel scrolls (shift+wheel or a sideways wheel: across)
     x  sim mode: play the chosen scenario's run over the drawing (every view plays
        the same run). In sim mode: space play / pause   , .  a frame back / on
@@ -152,12 +156,17 @@ keys and mouse reports, its Clock's Playback times a run, its Layout Viewport
 pans and follows, its Files watch notices a save, and the screen repaints only
 what changed (cure's Display). Wrapped
 (--layout wrap, or auto's pick) it shows the drawing rearranged to the pane's
-width (sections side by side when the window is wider), from the top-left, and
-scrolled down when it is taller; panned (pan) it
-shows the drawing as --once without --width would and pans freely in x and y —
-keys, mouse drag, the wheel — clamped so part of it always stays on screen. auto
-(the default) decides per drawing and pane size (pick_layout) and keeps its choice
-while a run plays. The status bar says which.
+width (sections side by side when the window is wider), centred across and
+from its top row, scrolled down when taller; panned (pan) it opens on the
+design's entry (home_x) and shows the drawing as --once without --width would,
+panning freely in x and y — keys, mouse drag, the wheel — clamped so part of it
+always stays on screen. A drawing narrower than the window is centred across
+it, top-aligned. auto (the default) decides per drawing and pane size
+(pick_layout) and keeps its choice while a run plays. The status bar says which.
+A resize re-fits and re-centres the drawing unless you have panned it (then
+your place is kept). Under the drawing: the kind legend's rule and one hint row
+(`? keys · l lint: OK`, the first lint error under it); ? shows the keys and
+the view's legend, l the lint panel, within a third of the pane.
 
 Fitting: a drawing wider than the window (the live pane, or --width) is
 rearranged, never squashed — boxes, labels and the outline keep their shapes —
@@ -185,7 +194,7 @@ Edge strokes:  ->  │─ light ▼      ~>  ╎╌ dashed      =>  ┃━ heavy
                ┆┆r ┆┆w ┆┆b  principal → store access (a)  1w / Nw writers
                Two edges of different kinds between one pair are two strokes.
 Structure:     ── L2 · Payments ──── a `--- section ---`: its flows and nodes
-               ╭╌ ↺ loop @while … ╌╮ a control block's frame (∥ parallel,
+               ╭╌ loop @while … ╌╮ a control block's frame (∥ parallel,
                ◇ branch on, □ scope / @owns); a branch draws ╱◇ X.kind╲ with a
                ┆‹arm›┆ chip to each arm's entry; a `!>` after `}` leaves its subject
                ━┷┯┷━ &  a join bar where an `&` / `&?` / `/` endpoint forks or meets
@@ -207,7 +216,7 @@ on its wire between the columns (─┆{Cart}┆─▶), a transition's or arm's
 and what the graph writes beside a head as bare text there; a self-call's chip
 hangs on a stub under its subject (╰─● ┆ ↺ plan() ┆). Expansions and state
 machines are parts under the document's; a control block's flows are drawn in
-its frame under them (╭╌ ↺ loop … ╌╮); a joined endpoint's wire carries its
+its frame under them (╭╌ loop … ╌╮); a joined endpoint's wire carries its
 join before its head (─&▶ ─&?▶ ─/▶).
 
 Simulation (x, --sim): the run's tokens travel the drawn wires — ● out (bold,
@@ -236,7 +245,7 @@ right on a tick ruler, one column a tick (a quiet stretch of more than 3 ticks
 folds into one ≈ column); one lane per participant, composition instance
 (`{Transform·2}`) and recursion level (`↻2` sub-rows), in the order they first
 acted, an expansion's lanes indented under its node, a lane's activations at
-once on `∥2` sub-rows; `↺2` on the ruler where a loop's next iteration starts. █ working, ░ waiting, ◆
+once on `∥2` sub-rows; `i2` on the ruler where a loop's next iteration starts. █ working, ░ waiting, ◆
 an event landing, then ✕ failed / ⊘ cancelled; a call drawn at its send tick
 (╰──▶ in its arrow's stroke into the callee's first cell, a fan-out sharing one
 vertical ├══▶ ╰══▶), an attempt failing on arrival ╰───✖ (retries repeat it), a
@@ -362,17 +371,23 @@ def events_by_view(events: str | None) -> dict:
 
 # How a drawing wider than its window is shown (--layout, key o): wrap — fitted to
 # the width, growing down; pan — the natural layout, panned in x and y; auto —
-# whichever overflows less (pick_layout). The first is the default.
+# fits the pane (pick_layout). The first is the default.
 LAYOUTS = ("auto", "wrap", "pan")
+WRAP_GROWTH = 1.5           # auto wraps a drawing that grows at most this much taller
 
 
-def pick_layout(width: int, height: int, cols: int, rows: int) -> str:
-    """auto's choice for a natural drawing width × height in a cols × rows
-    window: wrap when it fits across or overflows more across than down (its
-    width/height ratio wider than the window's), else pan — a drawing already
-    much taller than the window keeps its layout and pans the little it is too
-    wide rather than growing taller still."""
-    if width <= cols or width * rows >= height * cols:
+def pick_layout(natural: tuple[int, int], wrapped: tuple[int, int], cols: int,
+                rows: int) -> str:
+    """auto's choice in a cols × rows window, given the drawing's natural
+    (width, height) and its (width, height) rearranged to `cols` (wrapped):
+    wrap when the natural drawing fits across (they are the same drawing), or
+    when the wrapped one fits across and is no taller than WRAP_GROWTH × the
+    natural height or the window; else pan — the natural layout, rather than
+    a rearranged one that still doesn't fit or grows much taller."""
+    (_nw, nh), (ww, wh) = natural, wrapped
+    if natural[0] <= cols:
+        return "wrap"
+    if ww <= cols and wh <= max(nh * WRAP_GROWTH, rows):
         return "wrap"
     return "pan"
 
@@ -432,7 +447,8 @@ KEY_LEGEND = (("views", "view"), ("t", "next"), ("x", "sim"), ("c", "checks"),
 def drawn_call_marks(graph, depth: int, payloads: bool) -> frozenset:
     """The call marks the drawing of `graph` to `depth` shows — the tree legend
     lists only these: each call wire's mark (scene.call_mark: `↻`, `⇱`, `↺`),
-    `⇱` for an external op's far node, and `↩` when a call returns something and
+    `⇱` for an external op's far node, `↶` (kit.SELF_LOOP) for a self-edge that
+    is no call (a state's self-transition), and `↩` when a call returns something and
     payloads are on; with them the glyph marks a node of it carries (`≋` a
     stream, `‹›` a generic role) and `ƀ` when a `@borrow(read)` is declared
     (listed only with the access entries), and the outline's structure marks
@@ -445,6 +461,8 @@ def drawn_call_marks(graph, depth: int, payloads: bool) -> frozenset:
     marks = {scene.call_mark(c) for c in calls}
     if any(n.external for n in scn.nodes.values()):
         marks.add("⇱")
+    if any(w.src == w.dst and w.call is None for w in scn.wires):
+        marks.add(kit.SELF_LOOP)
     if any(sn.node.is_stream for sn in scn.nodes.values()):
         marks.add(kit.STREAM_MARK)
     if any(getattr(sn.node, "is_role", False) for sn in scn.nodes.values()):
@@ -455,6 +473,40 @@ def drawn_call_marks(graph, depth: int, payloads: bool) -> frozenset:
         marks.add("↩")
     marks |= vtree.outline_marks(graph, depth)
     return frozenset(marks - {""})
+
+
+def legend_rows(g, view: str, *, depth: int, payloads: bool, events: str,
+                triggers: bool = True, access: bool = False, mods: bool = False,
+                drawn=None, sim: bool = False, checks: bool = False,
+                calls: frozenset | None = None, arrows: bool = True) -> list:
+    """The legend rows (unwrapped) under a drawing of `g` in `view` — live (`?`),
+    --once and in the hosts (sigil frames draw, the playground): the view's
+    own — the graph's arrows (its compact boxes' marks when `drawn`, the
+    drawing's rows, has them), the tree's key (the wires mode `drawn` was
+    drawn in, the call marks it shows: `calls`, else drawn_call_marks), the
+    flow view's wires, the run view's markers — then (`sim`) a run's marks, the
+    run view its path's only, and (`checks`) the checks overlay's. `arrows`:
+    the graph's arrows rows; a host's pane (False) keeps only its compact
+    boxes' marks, as the live view's default footer shows no arrows, so the
+    pane's rows go to the drawing."""
+    if view == "tree":
+        legend = vtree.tree_legend(
+            triggers, payloads, access, mods, events,
+            calls=drawn_call_marks(g, depth, payloads) if calls is None else calls,
+            wires_mode=vtree.wires_drawn(drawn))
+    elif view == "flow":
+        legend = [vflow.flow_legend(triggers, payloads, access, mods, events)]
+    elif view == "run":
+        legend = [vrun.run_legend()]
+    elif arrows:
+        legend = [vgraph.graph_legend(triggers, payloads, access, mods, events,
+                                      compact=vgraph.compact_drawn(drawn))]
+    else:
+        legend = [vgraph.compact_legend()] if vgraph.compact_drawn(drawn) else []
+    if sim:
+        legend += [path_legend()] if view == "run" else [sim_legend(view == "tree"),
+                                                         path_legend()]
+    return legend + ([checks_legend()] if checks else [])
 
 
 def keys_legend(state):
@@ -1210,6 +1262,15 @@ def _capped_loops(trace, limits, name) -> list:
     return out
 
 
+def expansion_counts(g) -> str:
+    """The summary's expansions, units apart from data shapes (`1 unit, 23
+    shapes`; no shapes: `2 units`): a shape (`{Doc} := { … }`, Graph.shapes)
+    is a data's fields, not a part of the design."""
+    shapes = sum(1 for nid in g.expansions if nid in g.shapes)
+    units = kit.plural(len(g.expansions) - shapes, "unit")
+    return f"{units}, {kit.plural(shapes, 'shape')}" if shapes else units
+
+
 def _fit(head: str, tail: str, width: int) -> list[str]:
     """head + tail on one line when it fits in width, else tail on an indented
     line of its own."""
@@ -1222,8 +1283,9 @@ def _fit(head: str, tail: str, width: int) -> list[str]:
 
 def sim_list(scenarios, width: int = SIM_WIDTH) -> list[str]:
     """--sim list: one line per scenario, its name then its label."""
-    pad = min(max((kit.cell_width(sc.name) for sc in scenarios), default=0), 32) + 2
-    return [ln for sc in scenarios for ln in _fit(kit.ljust_cells(sc.name, pad), sc.label, width)]
+    pad = min(max((kit.cell_width(sc.name) for sc in scenarios), default=0), 32)
+    return [ln for sc in scenarios
+            for ln in _fit(kit.ljust_cells(sc.name, pad) + "  ", sc.label, width)]
 
 
 def sim_table(facts: list, width: int = SIM_WIDTH) -> list[str]:
@@ -1399,6 +1461,7 @@ def run_json(path: Path, name: str | None, dialect=None, limits=None,
 # ---------------------------------------------------------------------------
 
 CHECK_ROWS = 10                                 # live panel rows (with its summary row)
+FOOTER_ROWS = 2                                 # the footer's own rows: the legend rule, the hint
 
 
 class ChecksUnavailable(RuntimeError):
@@ -1701,7 +1764,8 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
          events: str | None = None, sim: str | None = None, checks: bool = False,
          limits=None, view: str | None = None, unroll: int | None = None,
          layout: str = LAYOUTS[0], frame: int | None = None,
-         focus: str | None = None, boxes: str = "auto", wires: str = "auto") -> int:
+         focus: str | None = None, boxes: str = "auto", wires: str = "auto",
+         legend: bool = True) -> int:
     """Print the drawing once, in `view` (a name in VIEWS; None: start_view —
     the tree view when `tree`, else DEFAULT_VIEW). The run view draws `sim`'s run as a
     timeline, or the happy run when no scenario is given (`unroll`: the
@@ -1726,7 +1790,8 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
     first; raises slicer.SliceError for a spec that names no slice.
     `boxes` (vgraph.BOXES): the graph view's boxes — compact ones drawn add
     their legend row under the drawing; `wires` (vtree.WIRES): the tree
-    view's lanes."""
+    view's lanes. `legend`: the legend rows under the drawing (legend_rows, as
+    the live view's `?` shows them; --no-legend: none)."""
     kit.use_dialect(dialect)
     text = read_source(path)
     g = kit._call(parse.parse_document, text, dialect)
@@ -1764,25 +1829,16 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
                             unroll=unroll, boxes=boxes, wires=wires,
                             keep=slice_keep(vg) if run and sl is not None else None)
     out = [kit.ansi(r, colour) for r in rows]
-    if tree:
-        legend = vtree.tree_legend(triggers, payloads, access, mods, events,
-                                   calls=drawn_call_marks(vg, depth, payloads),
-                                   wires_mode=vtree.wires_drawn(rows))
-    elif run:
-        legend = [vrun.run_legend()]
-    else:
-        legend = [vgraph.compact_legend()] if vgraph.compact_drawn(rows) else []
-    if player is not None:
-        legend += [path_legend()] if run else [sim_legend(tree), path_legend()]
-    legend += [checks_legend()] if overlay is not None else []
+    legend = legend_rows(vg, view, depth=depth, payloads=payloads, events=events,
+                         triggers=triggers, access=access, mods=mods, drawn=rows,
+                         sim=player is not None, checks=overlay is not None) if legend else []
     legend_w = LEGEND_WIDTH if width is None else min(LEGEND_WIDTH, width)
     if legend:
         out += [""] + [kit.ansi(ln, colour) for r in legend for ln in wrap_legend(r, legend_w)]
     out.append("")
     mode = kit.doc_mode(text)
     head = (slicer.summary(path.name, sl, vg) if sl is not None else
-            f"{path.name}: {len(g.nodes)} nodes, {len(g.edges)} edges, "
-            f"{len(g.expansions)} expansions")
+            f"{path.name}: {len(g.nodes)} nodes, {len(g.edges)} edges, {expansion_counts(g)}")
     out += info_lines(head + (f" · {mode}" if mode else ""), legend_w)
     status = 0
     if do_lint:
@@ -1814,8 +1870,11 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
 # ---------------------------------------------------------------------------
 
 DEPTHS = (0, 1, kit.ALL_DEPTH)
-LINT_ROWS = 8
 SCROLL_X = 4                                    # columns per left / right key / wheel notch
+# The keys that pan: (dx, dy) a press moves the origin (pgup / pgdn / space: dy pages).
+PAN_KEYS = {"up": (0, -1), "k": (0, -1), "down": (0, 1), "j": (0, 1),
+            "left": (-SCROLL_X, 0), "h": (-SCROLL_X, 0), "right": (SCROLL_X, 0), "L": (SCROLL_X, 0),
+            "pgup": (0, -1), "pgdn": (0, 1), " ": (0, 1)}
 WHEEL_Y = 3                                     # rows per wheel notch
 POLL_S = 0.3                                    # how often to stat the file
 TICK_S = 0.1                                    # key wait per loop turn
@@ -1833,15 +1892,52 @@ def _axis(size: int, view: int, origin: int = 0, fit: bool = True) -> Viewport:
     return Viewport(size, 0, view, 0, x=origin, free=not fit)
 
 
-def home_origin(size: int, view: int) -> int:
-    """Where a drawing opens (the Viewport's home): at its start (top-left), so
-    a drawing that fits keeps the window's far side free rather than a blank
-    lead-in."""
-    return 0
+def lead_in(width: int, cols: int) -> int:
+    """The blank columns before a drawing `width` wide in a `cols`-wide window:
+    a narrower drawing is centred across it, a wider one starts at its edge."""
+    return max((cols - width) // 2, 0)
+
+
+def _content_span(row) -> tuple[int, int] | None:
+    """(first, end) columns of a row's drawn cells, its blanks either side
+    left out; None for a blank row."""
+    x, lo, hi = 0, None, 0
+    for text, _st in row:
+        w = kit.cell_width(text)
+        if text.strip():
+            if lo is None:
+                lo = x + len(text) - len(text.lstrip())
+            hi = x + w - (len(text) - len(text.rstrip()))
+        x += w
+    return None if lo is None else (lo, hi)
+
+
+def home_x(body, cols: int, vh: int) -> int:
+    """Where a drawing wider than the window opens across (the origin's x):
+    centred on its entry — the first run of drawn rows in its first `vh` (up
+    to a blank row; a section's rule, run out to the drawing's width, left
+    out) — so a drawing whose sections are centred within the widest opens on
+    its entry, not on a blank column 0; at the start of that span when it is
+    wider than the window. 0 for a drawing that fits (lead_in centres it)."""
+    width = max((kit.row_len(r) for r in body), default=0)
+    if width <= cols:
+        return 0
+    spans = []
+    for r in body[:vh]:
+        sp = None if isinstance(r, kit.RuleRow) else _content_span(r)
+        if sp is not None:
+            spans.append(sp)
+        elif spans:
+            break
+    if not spans:
+        return 0
+    lo, hi = min(a for a, _b in spans), max(b for _a, b in spans)
+    x = lo if hi - lo > cols else (lo + hi) // 2 - cols // 2
+    return max(0, min(x, width - cols))
 
 
 def centre_origin(size: int, view: int) -> int:
-    """The drawing's middle on the viewport's middle (key z)."""
+    """The drawing's middle on the viewport's middle (key z, across)."""
     return (size - view) // 2 if size > view else -((view - size) // 2)
 
 
@@ -1853,14 +1949,14 @@ def pan_bounds(size: int, view: int, fit: bool) -> tuple[int, int]:
     return _axis(size, view, fit=fit).bounds[0]
 
 
-def placed(vp: Viewport, request: str | None) -> Viewport:
-    """`vp` with `request` resolved ("home" | "centre" | None: its origin kept),
-    clamped to its bounds. The centre is sigil's (centre_origin), per axis."""
+def placed(vp: Viewport, request: str | None, home: int = 0) -> Viewport:
+    """`vp` with `request` resolved, clamped to its bounds: "home" — the
+    drawing's top row at `home` across (home_x); "centre" — centred across
+    (centre_origin), its row kept; None — its origin kept."""
     if request == "home":
-        return vp.home()
+        return vp.scroll_to(home, 0)
     if request == "centre":
-        return vp.scroll_to(centre_origin(vp.content_w, vp.view_w),
-                            centre_origin(vp.content_h, vp.view_h))
+        return vp.scroll_to(centre_origin(vp.content_w, vp.view_w), vp.y)
     return vp.clamped()
 
 
@@ -1916,7 +2012,9 @@ class ViewState:
         self.wires = wires                     # b in the tree view: vtree.WIRES
         self._depth = depth                    # --depth or d (None: not given, drawn_depth)
         self.payloads = payloads
-        self.show_lint = do_lint
+        self.do_lint = do_lint         # --no-lint: no lint count in the hint row
+        self.show_lint = False         # l: the lint panel open (else a count in the hint row)
+        self.show_keys = False         # ?: the full keys and the view's legend under the drawing
         self.dialect = dialect
         kit.use_dialect(dialect)
         self.stamp = None
@@ -1932,6 +2030,10 @@ class ViewState:
                                        # only the sim frame changes
         self.sx = self.sy = 0          # the origin: drawing cell at the viewport's top-left
         self._place = "home"           # a pending "home" / "centre", resolved by frame()
+        self._moved = False            # the reader moved the origin since the last frame
+        self._anchor = None            # (x, y) fractions of the drawing the reader panned to
+                                       # (None: not panned — a resize re-homes)
+        self._extent = None            # (cols, vh, placing) of the last frame
         self._drag = None              # (x, y, sx, sy) where a mouse drag started
         self._vh = 1                   # viewport height of the last frame (a page)
         self._natural = None           # (pane rows, rows, width): the drawing at its natural width
@@ -2007,7 +2109,7 @@ class ViewState:
         view."""
         self.focus = spec or None
         self._resolve_focus()
-        self._place = "home"
+        self.home()
         self._recompose()
 
     def candidates(self) -> list:
@@ -2159,13 +2261,15 @@ class ViewState:
 
     def placing_for(self, cols: int, rows: int) -> str:
         """wrap | pan: the layout a cols × rows viewport shows — the preference,
-        or auto's choice (pick_layout on the natural drawing), made once per
-        size and drawing."""
+        or auto's choice (pick_layout on the natural and the fitted drawing),
+        made once per size and drawing."""
         if self.layout != "auto":
             return self.layout
         if self._auto is None or self._auto[0] != (cols, rows):
             body, w = self.natural()
-            self._auto = ((cols, rows), pick_layout(w, len(body), cols, rows))
+            fit, fw = self.fitted(cols) if w > cols else (body, w)
+            self._auto = ((cols, rows), pick_layout((w, len(body)), (fw, len(fit)),
+                                                    cols, rows))
         return self._auto[1]
 
     def natural(self):
@@ -2246,7 +2350,7 @@ class ViewState:
             if to == self.view:
                 return False
             self.view = to
-            self._place = "home"
+            self.home()
             self._recompose()
         elif k == "n" and self.view == "run":   # the run view's notes: run → design → off
             self.run_notes = RUN_NOTES[(RUN_NOTES.index(self.run_notes) + 1) % len(RUN_NOTES)]
@@ -2308,32 +2412,46 @@ class ViewState:
             self.set_focus(names[to])
         elif k == "l":
             self.show_lint = not self.show_lint
+        elif k == "?":
+            self.show_keys = not self.show_keys
         elif k == "r":
             self.reload(force=True)
-        elif k in ("up", "k"):
-            self.sy -= 1
-        elif k in ("down", "j"):
-            self.sy += 1
-        elif k in ("left", "h"):
-            self.sx -= SCROLL_X
-        elif k in ("right", "L"):
-            self.sx += SCROLL_X
-        elif k == "pgup":
-            self.sy -= page
-        elif k in ("pgdn", " "):
-            self.sy += page
-        elif k == "o":                 # keeps the origin; frame() re-clamps it
+        elif k in PAN_KEYS:
+            dx, dy = PAN_KEYS[k]
+            self.pan(dx, dy * (page if k in ("pgup", "pgdn", " ") else 1))
+        elif k == "o":                 # re-homes unless you have panned
             self.layout = LAYOUTS[(LAYOUTS.index(self.layout) + 1) % len(LAYOUTS)]
             self.placing = self.placing if self.layout == "auto" else self.layout
+            self._rehome()
         elif k == "f":                 # wrap ↔ pan from what is shown (sets o's preference)
             self.layout = self.placing = "pan" if self.placing == "wrap" else "wrap"
+            self._rehome()
         elif k in ("home", "g"):
-            self._place = "home"
+            self.home()
         elif k == "z":
             self._place = "centre"
+            self._moved = True
         else:
             return False
         return True
+
+    def pan(self, dx: int, dy: int) -> None:
+        """The reader moves the origin by (dx, dy) cells: the view is theirs
+        now, kept (as a fraction of the drawing) through a resize."""
+        self.sx, self.sy = self.sx + dx, self.sy + dy
+        self._moved = True
+
+    def home(self) -> None:
+        """Back to where the drawing opens (frame() places it: home_x, the top
+        row, centred across when it fits); a resize re-homes from now on."""
+        self._place = "home"
+        self._anchor = None
+        self._moved = False
+
+    def _rehome(self) -> None:
+        """Home, unless the reader has panned (then their place is kept)."""
+        if self._anchor is None and not self._moved:
+            self.home()
 
     def _pick_key(self, k: str) -> bool:
         """A key while the slice picker is open: Esc closes it, Enter picks the
@@ -2413,8 +2531,7 @@ class ViewState:
         """Apply a mouse report: a left-button drag pans (the drawing follows the
         pointer), the wheel scrolls. Returns True when the view changed."""
         if ev.code & 64:
-            dx, dy = wheel_step(ev.code)
-            self.sx, self.sy = self.sx + dx, self.sy + dy
+            self.pan(*wheel_step(ev.code))
             return True
         if ev.release:
             self._drag = None
@@ -2427,81 +2544,126 @@ class ViewState:
         if self._drag is None:
             return False
         x0, y0, sx0, sy0 = self._drag
-        self.sx, self.sy = sx0 - (ev.x - x0), sy0 - (ev.y - y0)
+        self.pan(sx0 - (ev.x - x0) - self.sx, sy0 - (ev.y - y0) - self.sy)
         return True
 
     # -- frame ---------------------------------------------------------------
 
-    def _footer_rows(self, cols: int):
-        """Everything under the drawing: the kind-legend rule, the view's legend
-        (and the sim and checks legends), the keys (and the sim keys), then the
-        parse error, the simulator's error, the lint panel and the checks panel
-        (or why the checker failed); in sim mode the run's latest log line last."""
-        rows = []
+    def _footer_rows(self, cols: int, rows: int):
+        """Everything under the drawing, within the chrome budget (the status
+        bar and these at most max(3, rows // 3) rows, so the drawing keeps at
+        least two thirds of the pane): the kind-legend rule and the hint row
+        (`? keys · l lint: OK`) always; then, as room allows and in this
+        order of claim, the parse error, the simulator's error, a focus that no
+        longer matches, the slice picker, in sim mode the run's path and story
+        (sim_story_rows, last), the first lint error (collapsed) or the lint
+        panel (l), the checks panel (c) or why the checker failed, and the full
+        keys and the view's legend (?)."""
+        room = max(FOOTER_ROWS, max(3, rows // 3) - 1)
         failed = (kit.SEVERITY_COLOR["error"], None, True)
-        if self.error:
-            rows += [[(ln, failed)] for ln in info_lines(self.error, cols)]
-        if self.sim_on and self.sim_error:
-            rows += [[(ln, failed)] for ln in info_lines(self.sim_error, cols)]
-        if self.focus_error:
-            rows += [[(ln, (kit.SEVERITY_COLOR["warn"], None, True))]
-                     for ln in info_lines(self.focus_error, cols)]
+        claims = []                    # (place in the footer, rows), in order of claim
+        for err, colour in ((self.error, failed),
+                            (self.sim_on and self.sim_error, failed),
+                            (self.focus_error, (kit.SEVERITY_COLOR["warn"], None, True))):
+            if err:
+                claims.append((2, lambda n, err=err, colour=colour:
+                               [[(ln, colour)] for ln in info_lines(err, cols)][:n]))
         if self.picking is not None:
-            rows += self.picker_rows(cols)
-        if self.show_lint:
-            diags, outside = self.diags, []
-            if self.slice is not None:
-                diags, outside = split_diags(self.diags, self.slice)
-            if not self.diags:
-                rows.append([("lint: OK", (kit.OK_COLOR, None, False))])
-            shown = 0
-            for d in diags:
-                lines = info_lines(visible(f"{d.severity}:{d.line} {d.rule}: {d.message}"), cols)
-                if len(rows) + len(lines) > LINT_ROWS - (shown + 1 < len(self.diags)):
-                    break
-                colour = kit.SEVERITY_COLOR.get(d.severity, kit.GREY["mid"])
-                head = len(f"{d.severity}:{d.line}")
-                rows.append([(lines[0][:head], (colour, None, True)), (lines[0][head:], None)])
-                rows += [[(ln, None)] for ln in lines[1:]]
-                shown += 1
-            if shown < len(diags):
-                rows.append([(f"… {len(diags) - shown} more (sigil view --once)",
-                              (kit.GREY["mid"], None, False))])
-            if outside:
-                rows.append([(f"… {len(outside)} outside the slice",
-                              (kit.GREY["mid"], None, False))])
+            claims.append((3, lambda n: self.picker_rows(cols)[:n]))
+        if self.sim_on and self.player is not None:
+            claims.append((7, lambda n: sim_story_rows(self.player, cols, n)))
+        claims.append((4, lambda n: self._lint_rows(cols, n)))
         if self.show_checks and self.check_error:
-            rows += [[(ln, failed)] for ln in info_lines(self.check_error, cols)]
+            claims.append((5, lambda n: [[(ln, failed)] for ln in
+                                         info_lines(self.check_error, cols)][:n]))
         elif self.show_checks and self.checks is not None:
-            rows += self.checks.panel(cols, CHECK_ROWS, sl=self.slice)
-        if self.view == "tree":
-            legend = vtree.tree_legend(self.show_triggers, self.payloads, self.show_access,
-                                       self.show_mods, self.events_mode,
-                                       calls=self._call_marks(),
-                                       wires_mode=(self.wires if self.wires != "auto"
-                                                   else vtree.wires_drawn(self._shown())))
-        elif self.view == "flow":
-            legend = [vflow.flow_legend(self.show_triggers, self.payloads, self.show_access,
-                                        self.show_mods, self.events_mode)]
-        elif self.view == "run":
-            legend = [vrun.run_legend()]
-        else:
-            legend = [vgraph.graph_legend(self.show_triggers, self.payloads, self.show_access,
-                                          self.show_mods, self.events_mode,
-                                          compact=self.boxes == "compact" or (
-                                              self.boxes == "auto"
-                                              and vgraph.compact_drawn(self._shown())))]
-        if self.sim_on:
-            legend += ([path_legend()] if self.view == "run"
-                       else [sim_legend(self.tree), path_legend()])
-        legend += [checks_legend()] if self.show_checks else []
+            claims.append((5, lambda n: self.checks.panel(cols, min(n, CHECK_ROWS),
+                                                          sl=self.slice) if n else []))
+        if self.show_keys:
+            claims.append((1, lambda n: self._keys_rows(cols, n)))
+        placed = [(0, [self._legend_rule(cols)]), (0, [self._hint_row()])]
+        left = room - FOOTER_ROWS
+        for at, rows_of in claims:
+            got = rows_of(left) if left > 0 else []
+            left -= len(got)
+            placed.append((at, got))
+        placed.sort(key=lambda p: p[0])
+        return [kit.clip(r, 0, cols) for _at, got in placed for r in got]
+
+    def _hint_row(self):
+        """The footer's one row of keys by default: `? keys` (bright while the
+        full keys are shown) and `l lint:` the lint count (OK, or `2E 3W`; with
+        --no-lint, left out)."""
+        mid, light = (kit.GREY["mid"], None, False), (kit.GREY["light"], None, True)
+        row = [("?", kit.KEY_STYLE), (" keys", light if self.show_keys else mid)]
+        if self.do_lint or self.show_lint:
+            n_err = sum(1 for d in self.diags if d.severity == "error")
+            n_warn = sum(1 for d in self.diags if d.severity == "warn")
+            count = (f"{n_err}E {n_warn}W" if n_err or n_warn
+                     else f"{len(self.diags)} info" if self.diags else "OK")
+            colour = (kit.SEVERITY_COLOR["error"] if n_err else kit.SEVERITY_COLOR["warn"]
+                      if n_warn else kit.GREY["mid"] if self.diags else kit.OK_COLOR)
+            row += [(" · ", mid), ("l", kit.KEY_STYLE), (" lint: ", mid),
+                    (count, (colour, None, bool(n_err)))]
+        return row
+
+    def _keys_rows(self, cols: int, most: int) -> list:
+        """The `?` rows in at most `most`: the keys (and the sim keys), then the
+        view's legend (legend_rows), each wrapped to `cols`; when they don't
+        all fit, the last says `… N more` and where to see them."""
+        if most <= 0:
+            return []
+        legend = legend_rows(self.view_graph, self.view, depth=self.drawn_depth,
+                             payloads=self.payloads, events=self.events_mode,
+                             triggers=self.show_triggers, access=self.show_access,
+                             mods=self.show_mods, drawn=self._shown(), sim=self.sim_on,
+                             checks=self.show_checks,
+                             calls=self._call_marks() if self.view == "tree" else None)
         keys = [keys_legend(self)] + ([sim_keys_legend(self.player, self.follow)]
                                       if self.sim_on else [])
-        rows[0:0] = [ln for r in legend + keys for ln in wrap_legend(r, cols)]
-        rows.insert(0, self._legend_rule(cols))
-        if self.sim_on and self.player is not None:
-            rows += sim_story_rows(self.player, cols)
-        return [kit.clip(r, 0, cols) for r in rows]
+        rows = [ln for r in keys + legend for ln in wrap_legend(r, cols)]
+        if len(rows) <= most:
+            return rows
+        more = f"… {len(rows) - most + 1} more (a taller pane; the legend: sigil view --once)"
+        return rows[:most - 1] + [[(more, (kit.GREY["mid"], None, False))]]
+
+    def _lint_rows(self, cols: int, most: int) -> list:
+        """Lint in at most `most` rows: collapsed (the count is the hint
+        row's), the first error alone; open (l), `lint: OK` or a row per
+        diagnostic (a slice's first), `… N more` when they don't all fit."""
+        if most <= 0 or not (self.show_lint or self.do_lint):
+            return []
+
+        def said(d):
+            lines = info_lines(visible(f"{d.severity}:{d.line} {d.rule}: {d.message}"), cols)
+            colour = kit.SEVERITY_COLOR.get(d.severity, kit.GREY["mid"])
+            head = len(f"{d.severity}:{d.line}")
+            return ([[(lines[0][:head], (colour, None, True)), (lines[0][head:], None)]]
+                    + [[(ln, None)] for ln in lines[1:]])
+
+        if not self.show_lint:
+            first = next((d for d in self.diags if d.severity == "error"), None)
+            return said(first)[:1] if first is not None else []
+        if not self.diags:
+            return [[("lint: OK", (kit.OK_COLOR, None, False))]]
+        diags, outside = self.diags, []
+        if self.slice is not None:
+            diags, outside = split_diags(self.diags, self.slice)
+        rows, shown = [], 0
+        more = (kit.GREY["mid"], None, False)
+        tail = 1 if outside else 0             # the `… outside the slice` row
+        for d in diags:
+            lines = said(d)
+            rest = shown + 1 < len(diags)      # a `… N more` row must fit after these
+            if len(rows) + len(lines) > most - tail - rest:
+                break
+            rows += lines
+            shown += 1
+        if shown < len(diags):
+            rows.append([(f"… {len(diags) - shown} more (sigil view --once)", more)])
+        if outside:
+            rows.append([(f"… {len(outside)} outside the slice", more)])
+        return rows[:most]
 
     def _call_marks(self) -> frozenset:
         """drawn_call_marks of the drawing, worked out once per graph, depth and
@@ -2612,12 +2774,16 @@ class ViewState:
 
     def frame(self, cols: int, rows: int):
         """Exactly `rows` rows of styled runs for a cols×rows terminal: the status bar,
-        the drawing, the footer, laid out as placing_for says. Wrap: the drawing
-        rearranged to fit `cols` (see fitted()), from the top-left, scrolled
-        down when it is taller. Pan: the drawing as composed,
-        panned freely (see pan_bounds). Resolves a pending home / centre and
-        clamps the origin."""
-        footer = self._footer_rows(cols)
+        the drawing, the footer (_footer_rows, within the chrome budget), laid
+        out as placing_for says. Wrap: the drawing rearranged to fit `cols`
+        (see fitted()), centred across, from the top, scrolled down when it
+        is taller. Pan: the drawing as composed, panned freely (see
+        pan_bounds), opening on its entry (home_x). A drawing narrower than
+        the window is centred across it (lead_in) either way. A new size or
+        placing re-homes the drawing unless the reader has panned it, whose
+        place is then kept as a fraction of the drawing. Resolves a pending
+        home / centre and clamps the origin."""
+        footer = self._footer_rows(cols, rows)
         vh = self._vh = self._pane = max(rows - 1 - len(footer), 1)
         fit = (self.placing_for(cols, vh) == "wrap") if self.graph is not None else True
         self.placing = "wrap" if fit else "pan"
@@ -2626,26 +2792,45 @@ class ViewState:
         if self.graph is None and not self.error:
             body = [[("waiting for " + str(self.path), (kit.GREY["mid"], None, False))]]
             W, H = kit.row_len(body[0]), 1
-        vp = placed(Viewport(W, H, cols, vh, self.sx, self.sy, free=not fit), self._place)
+        extent = (cols, vh, self.placing)
+        if (self._extent is not None and extent != self._extent and self._place is None
+                and not self._moved):  # (a pan since the last frame is the reader's place)
+            if self._anchor is None:
+                self._place = "home"
+            else:                      # the reader's place, as a fraction of the drawing
+                self.sx, self.sy = round(self._anchor[0] * W), round(self._anchor[1] * H)
+        self._extent = extent
+        lead = lead_in(W, cols)
+        vp = placed(Viewport(W, H, cols - 2 * lead, vh, self.sx, self.sy, free=not fit),
+                    self._place, home_x(body, cols, vh))
         self._place = None
         box = self._focus(cols, vh) if self.graph is not None else None
         if box is not None:            # hold 0: a new frame's focus is always followed
             vp = vp.follow(box, 0, hold=0, margin=FOLLOW_MARGIN)
         self.sx, self.sy = vp.x, vp.y
-        return ([self._bar(cols)] + viewport(body, self.sx, self.sy, cols, vh) + footer)[:rows]
+        if self._moved:                # where the reader panned to, kept through a resize
+            self._anchor = (self.sx / max(W, 1), self.sy / max(H, 1))
+            self._moved = False
+        return ([self._bar(cols)] + viewport(body, self.sx - lead, self.sy, cols, vh)
+                + footer)[:rows]
 
 
-def sim_story_rows(player: SimPlayer, cols: int) -> list:
+def sim_story_rows(player: SimPlayer, cols: int, most: int | None = None) -> list:
     """The rows under the footer in sim mode: `path` and the hops of the shown
     episode so far, by branch (path_rows: PATH_ROWS rows, the hop now bold), the
     SIM_LOG_ROWS beats before the current one (dim), then the current one after
     `›` (bright) — the narration line. Mono reads them all; colour only ranks
-    them."""
+    them. `most`: the rows there is room for (None: all) — the earlier beats
+    give way first, then the path; the narration line goes last."""
+    if most is not None and most <= 0:
+        return []
+    most = PATH_ROWS + SIM_LOG_ROWS + 1 if most is None else most
     dim = (kit.GREY["dim"], None, False)
-    rows = path_rows(player.path_branches(), cols, hold=True)
+    log = max(min(SIM_LOG_ROWS, most - 1 - PATH_ROWS), 0)
+    rows = path_rows(player.path_branches(), cols, hold=True)[:most - 1 - log]
     told = player.told()
-    earlier = told[-SIM_LOG_ROWS - 1:-1]
-    rows += [[("  ", None)] for _k in range(SIM_LOG_ROWS - len(earlier))]   # rows hold still
+    earlier = told[-log - 1:-1] if log else []
+    rows += [[("  ", None)] for _k in range(log - len(earlier))]   # rows hold still
     rows += [[("  ", None), (beat_line(b), dim)] for b in earlier]
     now = beat_line(told[-1]) if told else ""
     rows.append([("› ", (kit.GREY["light"], None, True)), (now, (kit.GREY["light"], None, True))])
@@ -2666,11 +2851,20 @@ def follow_origin(origin: int, lo: int, size: int, view: int,
 
 def viewport(body, ox: int, oy: int, cols: int, vh: int):
     """`vh` rows of `body` seen through a cols-wide window whose top-left is drawing
-    cell (ox, oy); a negative origin leaves blank lead-in."""
+    cell (ox, oy); a negative origin leaves blank lead-in. A title rule
+    (kit.RuleRow) panned past its start is drawn from the window's left edge,
+    so its title stays readable (its rule still ends where the drawing does)."""
     pad = max(-ox, 0)
     out = []
     for y in range(oy, oy + vh):
-        row = kit.clip(body[y], max(ox, 0), cols - pad) if 0 <= y < len(body) else []
+        row = body[y] if 0 <= y < len(body) else []
+        if isinstance(row, kit.RuleRow) and ox > 0:     # its title at the left edge
+            seen = kit.row_len(row) - ox
+            title, (text, style) = row[:-1], row[-1]
+            row = kit.clip(title + [(text[:1] + "─" * max(seen - kit.row_len(title), 0),
+                                     style)], 0, min(seen, cols))
+        else:
+            row = kit.clip(row, max(ox, 0), cols - pad)
         out.append(([(" " * pad, None)] if pad and row else []) + row)
     return out
 
@@ -2924,7 +3118,8 @@ def run(args, dialect, limits, output: Output) -> int:
         return once(a.file, a.depth, a.payloads, not a.no_lint, dialect, output.colour,
                     a.tree, not a.no_triggers, not a.compact, a.notes, output.width,
                     a.access, a.mods, a.events, a.sim, a.checks, limits, view, a.unroll,
-                    a.layout, a.frame, focus=focus, boxes=boxes, wires=wires)
+                    a.layout, a.frame, focus=focus, boxes=boxes, wires=wires,
+                    legend=not getattr(a, "no_legend", False))
     state = ViewState(a.file, a.depth, a.payloads, not a.no_lint, dialect, a.tree,
                       not a.no_triggers, not a.compact, a.notes, a.access, a.mods, a.events,
                       a.sim, a.checks, limits, view, a.unroll, a.layout, focus=focus,

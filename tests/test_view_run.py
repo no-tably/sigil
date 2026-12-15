@@ -7,7 +7,7 @@ Covers:
     (╰───✖), a route's ✖ head, a reply on the callee's lane (───↩), async (╮ ╎),
     fan-out sharing one vertical (├══▶ ╰══▶), a race's loser (⊘);
   - recursion levels as ↻k sub-rows ending ┤, self-calls ↺, host ops ⇱;
-  - a lane's activations at once on ∥k sub-rows; a loop's iterations (↺2 on
+  - a lane's activations at once on ∥k sub-rows; a loop's iterations (i2 on
     the ruler, "loops 2×"); a finding the run witnesses on the ruler;
   - spawned lanes (◌ while the spawn hop flies) and folds (`{…×4 more}`);
   - the playhead: nothing right of the tick, lanes appear when born, ▼ on the
@@ -315,8 +315,8 @@ class TestRuler(unittest.TestCase):
         lines = drawn(PINGS, limits=sim.Limits(iterations=20), notes="off")
         at = next(i for i, ln in enumerate(lines) if ln.strip().startswith("0"))
         self.assertEqual(lines[at].split()[:4], ["0", "10", "20", "30"])   # the scale whole
-        self.assertEqual(lines[at - 1].split()[:3], ["↺2", "↺3", "↺4"])
-        self.assertIn("↺12", lines[at - 1])
+        self.assertEqual(lines[at - 1].split()[:3], ["i2", "i3", "i4"])
+        self.assertIn("i12", lines[at - 1])
 
     def test_marks_that_fit_share_the_scale(self):
         lines = drawn(SHORTENER, notes="off")
@@ -338,7 +338,7 @@ class TestRuler(unittest.TestCase):
         fr, tl = _ruler_fakes(list(range(3, 60, 3)), 60)
         top, scale = vrun._rulers(fr, tl, 0, 61, 0)
         shown = "".join(t for t, _ in top).split()
-        self.assertEqual(shown, [f"↺{k}" for k in range(2, 21, 2)])   # 3 columns apart: every 2nd
+        self.assertEqual(shown, [f"i{k}" for k in range(2, 21, 2)])   # 3 columns apart: every 2nd
         self.assertEqual("".join(t for t, _ in scale).split(), ["0", "10", "20", "30", "40",
                                                                 "50", "60"])
 
@@ -368,7 +368,9 @@ class TestApp(unittest.TestCase):
         self.assertEqual(st.view, "run")
         st.key("t")
         self.assertEqual(st.view, "graph")
-        text = "\n".join(plain(self.state(view="run").frame(160, 40)))
+        run = self.state(view="run")
+        run.key("?")
+        text = "\n".join(plain(run.frame(160, 40)))
         self.assertIn("· run ·", text)
         self.assertIn("1 2 3 4 view:run", text)
         self.assertIn("no scenario chosen", text)
@@ -432,9 +434,9 @@ class TestApp(unittest.TestCase):
 
     def test_a_loop_iteration_on_the_ruler_and_in_the_notes(self):
         lines = drawn(LOOP)
-        self.assertIn("↺2", marks_row(lines))
+        self.assertIn("i2", marks_row(lines))
         self.assertIn("loops 2×", row(lines, "[Api]"))
-        self.assertIn("↺k iteration k", "".join(t for t, _ in vrun.run_legend()))
+        self.assertIn("ik iteration k", "".join(t for t, _ in vrun.run_legend()))
 
     def test_a_finding_this_run_witnesses_is_on_the_ruler(self):
         path = ROOT / "tests" / "fixtures" / "checks" / "trace-204-fanout.sigil"

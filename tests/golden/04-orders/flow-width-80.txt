@@ -33,4 +33,11 @@ a┆#1
 #2 an order settles or is cancelled, never both
 #3 the checkout is busy while a payment is in flight
 
-04-orders.sigil: 7 nodes, 5 edges, 2 expansions · #!sketch
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast
+       ◀─▶ both ways  ╍╍▶ trigger  ─┬─ one source  ─┴─ one target
+       ─│─ crossing  ▶┐ stacked heads  ╰──╯ back to an earlier column
+       ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all  &?▶ race
+       /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not  ─┆{…}┆─ payload  ↩ returns  ┆@… ×N┆ modifiers
+
+04-orders.sigil: 7 nodes, 5 edges, 2 units · #!sketch

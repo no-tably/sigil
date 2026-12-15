@@ -15,11 +15,11 @@
 run    █ working  ░ waiting  ◆ lands  ╰──▶ call  ╰╌╌▶ async  ╰━━▶ produces  ╰══▶ broadcast
        ╰──✖ error  ───↩ reply  ✖ fails on arrival  ✕ failed  ⊘ cancelled  ↺ self-call  ↻k depth k
        ∥k at once  ┤ base case  ⇱ host  • reached  ◌ spawning  ┆ episode  ≈ quiet ticks
-       ↺k iteration k  ▼ now  ▸ running
+       ik iteration k  ▼ now  ▸ running
 path   the hops taken so far:  ①② its branches  ✖ failed  ⊘ cancelled  ×N repeated
        ▸ the hop now (bold in colour)
 
-05-executions.sigil: 8 nodes, 10 edges, 0 expansions · #!sketch
+05-executions.sigil: 8 nodes, 10 edges, 0 units · #!sketch
 
 sim Crawler.http.get:fallback (http.get fails 4×, falls back to ${cached}): ok · 77 frames
 path   ① …   ② [Scheduler] -> [Crawler] -> (Web) ✖×4   ③ [Crawler] !> <FetchFailed>

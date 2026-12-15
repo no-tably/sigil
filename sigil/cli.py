@@ -331,6 +331,9 @@ def _view_parser(dialect, app) -> argparse.ArgumentParser:
                          "views), a list under the tree (tree view)")
     ap.add_argument("--no-lint", action="store_true",
                     help="leave out the lint problems under the drawing")
+    ap.add_argument("--no-legend", action="store_true",
+                    help="--once: leave out the legend rows under the drawing (what "
+                         "its arrows, marks and colours mean)")
     ap.add_argument("--dialect", default=dialect, metavar="NAME",
                     help="a dialect to read the document with: a name or a path "
                          "(default: $SIGIL_DIALECT)")
@@ -355,8 +358,8 @@ def _view_parser(dialect, app) -> argparse.ArgumentParser:
                          "one kind into one target (or out of one source) on one trunk lane; "
                          "quiet bundles and writes the lanes into data and events after the "
                          "source's label; off draws no lanes, only their counts; auto "
-                         "(default) bundles when the lanes take more than 10 columns or "
-                         "do not fit (live: key b)")
+                         "(default) draws all, else the first of bundle, folded plugs, "
+                         "quiet, off that fits the width (live: key b)")
     ap.add_argument("--no-triggers", action="store_true",
                     help="hide the wires from an event to the state it changes (dashed "
                          "edges in the graph view, lanes in the tree view)")
@@ -391,7 +394,8 @@ def _view_parser(dialect, app) -> argparse.ArgumentParser:
     ap.add_argument("--layout", choices=app.LAYOUTS, default=app.LAYOUTS[0],
                     help="a drawing wider than the window: wrap (fit the width, grow "
                          "down), pan (keep its natural shape and scroll sideways) or auto "
-                         "(default: whichever overflows less; --once: wrap)")
+                         "(default: fit the width when the rearranged drawing fits across "
+                         "without growing much taller, else pan; --once: wrap)")
     ap.add_argument("--width", type=width_arg, default=None, metavar="N",
                     help="--once: fit the drawing to N columns (default: the terminal's "
                          f"width, or {app.ONCE_WIDTH} when the output is not a terminal)")

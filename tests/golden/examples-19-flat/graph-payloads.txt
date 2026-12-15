@@ -10,4 +10,9 @@
                 │ |Shared| │
                 └──────────┘
 
-examples-19-flat.sigil: 4 nodes, 3 edges, 0 expansions · #!spec
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op  ↶ to itself  ╭┄{…}┄╯ payload  ↩ returns
+
+examples-19-flat.sigil: 4 nodes, 3 edges, 0 units · #!spec

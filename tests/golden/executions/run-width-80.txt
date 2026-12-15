@@ -32,7 +32,7 @@
   [Indexer]                  ┆█░░░░░░░░░█░░░░█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
   |Index|                    ┆╰──▶█───↩ ╰──▶█
 
-               ↺2                                ep3
+               i2                                ep3
                    130       140       150       160
   [Parser]     ╭──▶█░░░░░░░░░░░░░░█░░░░░░░░───↩ ┆
     [Lexer]    │    █░░░░░░░░░░░░░│             ┆
@@ -64,7 +64,7 @@ happy run (every default) · ok · 163 frames   x plays it   [ ] another scenari
 run    █ working  ░ waiting  ◆ lands  ╰──▶ call  ╰╌╌▶ async  ╰━━▶ produces
        ╰══▶ broadcast  ╰──✖ error  ───↩ reply  ✖ fails on arrival  ✕ failed
        ⊘ cancelled  ↺ self-call  ↻k depth k  ∥k at once  ┤ base case  ⇱ host
-       • reached  ◌ spawning  ┆ episode  ≈ quiet ticks  ↺k iteration k  ▼ now
+       • reached  ◌ spawning  ┆ episode  ≈ quiet ticks  ik iteration k  ▼ now
        ▸ running
 
-executions.sigil: 16 nodes, 18 edges, 2 expansions · #!spec
+executions.sigil: 16 nodes, 18 edges, 2 units · #!spec

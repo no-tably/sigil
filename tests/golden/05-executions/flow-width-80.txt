@@ -25,4 +25,11 @@ a┆start({Seed})     b┆↩
 #2 each fetch leaves the system: host-provided, and it may fail
 #3 links are followed recursively, one call per link
 
-05-executions.sigil: 8 nodes, 10 edges, 0 expansions · #!sketch
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast
+       ◀─▶ both ways  ╍╍▶ trigger  ─┬─ one source  ─┴─ one target
+       ─│─ crossing  ▶┐ stacked heads  ╰──╯ back to an earlier column
+       ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all  &?▶ race
+       /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not  ─┆{…}┆─ payload  ↩ returns  ┆@… ×N┆ modifiers
+
+05-executions.sigil: 8 nodes, 10 edges, 0 units · #!sketch

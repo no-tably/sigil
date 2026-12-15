@@ -1,25 +1,25 @@
-── build ────────────────────────────────
+── build ──────────────────────────────
 (Operator) ─────────●
-[Builder] <Stale> ◀─┴─●─✖─────●─◇───┐┄┆a┆
-[Status] ◀────────────┴─┴─●─●┄│┄┆┄┄┄│┄┆b┆
-|Export| ◀────────────────┴─│─│─┆─┐┄│┄┆c┆
-|Ledger| ◀──────────────────┴─┴┄┘┄│┄│┄┆d┆
-── export ───────────────────────────────
-(Author) ───────────●             │ │
-[Exporter] ◀────────┴─●───────────●─›┄┆e┆
-[Gate] ◀──────────────┘┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┆f┆
+[Builder] <Stale> ◀─┴─●─✖───●─◇───┐┄┆a┆
+[Status] ◀────────────┴─┴─●─│─┆─●┄│┄┆b┆
+|Ledger| ◀────────────────┴─┴┄┘┄│┄│┄┆c┆
+── export ─────────────────────────────
+|Export| ◀──────────────┬───────┘┄│┄┆d┆
+(Author) ───────────●   │         │
+[Exporter] ◀────────┴─●─●─────────›┄┆e┆
+[Gate] ◀──────────────┘┄┄┄┄┄┄┄┄┄┄┄┄┄┆f┆
 
 ┆a┆ start()
     {Delta} *> [Builder] · recheck({Delta})
 ┆b┆ next() ↩ {System}
     current({Lease}) ↩ {Verdict}
     ✖ next()
-┆c┆ read({Manifest})
-    write({Manifest})
-┆d┆ read({Hash})
+┆c┆ read({Hash})
     claim({System}) ↩ {Lease}
     built({System}, {Hash})
     release({Lease})
+┆d┆ write({Manifest})
+    read({Manifest})
 ┆e┆ export({Spec}) ↩ {Delta}
 ┆f┆ verify({Spec}) ↩ {Verdict}
 
@@ -33,7 +33,7 @@ tree   ─ contains  & has  * spawns  ? when  $ from data  @ attached  ! alerts 
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour  ↩ returns
        ┄┆{…}┆ payload, on its target row
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 
-06-overlap.sigil: 9 nodes, 14 edges, 0 expansions · #!sketch
+06-overlap.sigil: 9 nodes, 14 edges, 0 units · #!sketch

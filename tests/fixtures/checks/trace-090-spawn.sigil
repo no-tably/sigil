@@ -1,6 +1,6 @@
 # SGC090 exploration-incomplete — the produces into `[W]` hit the simulator's
 # spawn ceiling. A hint.
-# expect: info:8:SGC090
+# expect: info:7:SGC090
 #!spec
 (User) -> [P] : go()
 [P]

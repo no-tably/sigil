@@ -1,19 +1,20 @@
-── System ──────────────────────────────────
+ [[Retry]]    ── System ──────────────────────────────────
 
-                   (User)
-                        ✖
-                        ▼
-                    [API]
-                      │
-      ┌───────────────┼────────────────┐
-      ▼               ▼                ▼
- [Inventory]     <OrderPlaced>     [Payment]
-                       │
-                       ▼
-                  [Shipping]
+                                 (User)
+                                      ✖
+                                      ▼
+                                  [API]
+                                    │
+                    ┌───────────────┼────────────────┐
+                    ▼               ▼                ▼
+               [Inventory]     <OrderPlaced>     [Payment]
+                                     │
+                                     ▼
+                                [Shipping]
 
- [[Retry]]
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  compact boxes: ~ mutable · * stream · ‹N› role
+        · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
 
-compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
-
-examples-11-system.sigil: 7 nodes, 6 edges, 0 expansions · #!spec
+examples-11-system.sigil: 7 nodes, 6 edges, 0 units · #!spec

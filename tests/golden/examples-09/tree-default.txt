@@ -5,10 +5,10 @@ tree   ─ contains  & has  * spawns  ? when  $ from data  @ attached  ! alerts 
        (N) weight
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 
-examples-09.sigil: 3 nodes, 2 edges, 0 expansions
+examples-09.sigil: 3 nodes, 2 edges, 0 units
 warn:1:SGL002: first content line is not a mode declaration (#!spec / #!sketch / #!craft). Got:
   'Both:  (_) -> [_] -> [_] -> |_| => {_}'
 info:1:SGL070: glyph [_] appears twice on one flow line. If it plays two roles, consider

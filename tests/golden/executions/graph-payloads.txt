@@ -58,21 +58,21 @@
 └──────────────┤         └──────────────┘
                └─● ┆ o ┆
 
-╭╌ ↺ loop @each page of {Site}.pages ╌╮
-╎            ┌───────────┐            ╎
-╎            │ [Indexer] │            ╎
-╎            └───────────┘            ╎
-╎                  │                  ╎
-╎                  │                  ╎
-╎                ╭┄┄┄╮                ╎
-╎                ┆ p ┆                ╎
-╎                ╰┄┄┄╯                ╎
-╎                  │                  ╎
-╎                  ▼                  ╎
-╎           ┌────────────┐            ╎
-╎           │ [Parser] ▾ │            ╎
-╎           └────────────┘            ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ loop @each page of {Site}.pages ╌╮
+╎           ┌───────────┐           ╎
+╎           │ [Indexer] │           ╎
+╎           └───────────┘           ╎
+╎                 │                 ╎
+╎                 │                 ╎
+╎               ╭┄┄┄╮               ╎
+╎               ┆ p ┆               ╎
+╎               ╰┄┄┄╯               ╎
+╎                 │                 ╎
+╎                 ▼                 ╎
+╎          ┌────────────┐           ╎
+╎          │ [Parser] ▾ │           ╎
+╎          └────────────┘           ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 ── [[follow]] := { … } ─────────────────────────────────────────────────────────────────────────────
 
@@ -98,4 +98,9 @@
                   └─────────────┤                                    ┆o┆ ⇱ mail.send(${report})
                                 └─● ┆ ↻ nest({Node}) ┆               ┆p┆ parse({Page}) ↩ {Doc}
 
-executions.sigil: 16 nodes, 18 edges, 2 expansions · #!spec
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op  ↶ to itself  ╭┄{…}┄╯ payload  ↩ returns
+
+executions.sigil: 16 nodes, 18 edges, 2 units · #!spec

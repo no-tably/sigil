@@ -1,12 +1,12 @@
-── build ────────────────────────────
+── build ──────────────────────────
 (Operator) ─────────●
-[Builder] <Stale> ◀─┴─●─✖─────●─◇───┐
-[Status] ◀────────────┴─┴─●─● │ ┆   │
-|Export| ◀────────────────┴─│─│─┆─┐ │
-|Ledger| ◀──────────────────┴─┴┄┘ │ │
-── export ───────────────────────────
-(Author) ───────────●             │ │
-[Exporter] ◀────────┴─●───────────●─›
+[Builder] <Stale> ◀─┴─●─✖───●─◇───┐
+[Status] ◀────────────┴─┴─●─│─┆─● │
+|Ledger| ◀────────────────┴─┴┄┘ │ │
+── export ─────────────────────────
+|Export| ◀──────────────┬───────┘ │
+(Author) ───────────●   │         │
+[Exporter] ◀────────┴─●─●─────────›
 [Gate] ◀──────────────┘
 
 ── notes ──
@@ -19,7 +19,7 @@ tree   ─ contains  & has  * spawns  ? when  $ from data  @ attached  ! alerts 
        (N) weight
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 
-06-overlap.sigil: 9 nodes, 14 edges, 0 expansions · #!sketch
+06-overlap.sigil: 9 nodes, 14 edges, 0 units · #!sketch

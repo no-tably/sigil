@@ -320,7 +320,7 @@ class TestBlocksAndJoins(unittest.TestCase):
 
     def test_a_block_is_framed_under_its_part(self):
         lines = plain(self.rows)
-        top = next(i for i, ln in enumerate(lines) if "╭╌ ↺ loop @while |Q|.nonempty" in ln)
+        top = next(i for i, ln in enumerate(lines) if "╭╌ loop @while |Q|.nonempty" in ln)
         self.assertTrue(any("[Api]" in ln for ln in lines[:top]))
         self.assertIn("╎ [Ship] ──▶ [Packer] ──▶ |Q|", lines[top + 1])
         self.assertIn("╭╌ ∥ parallel @all", self.text)             # nested in the loop's
@@ -573,6 +573,7 @@ class TestApp(unittest.TestCase):
 
     def test_bar_legend_and_keys(self):
         st = self.state(view="flow")
+        st.key("?")
         text = "\n".join(plain(st.frame(200, 40)))
         self.assertIn("· flow ·", text)
         self.assertIn("flow   ──▶ call", text)

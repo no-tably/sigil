@@ -298,7 +298,8 @@ class TestSimMode(_Doc):
         text = "\n".join(plain(st.frame(160, 40)))
         self.assertNotIn("play/pause", text)
         st.key("x")
-        text = "\n".join(plain(st.frame(160, 40)))
+        st.key("?")                                     # the keys and legends
+        text = "\n".join(plain(st.frame(160, 80)))
         self.assertIn("play/pause", text)
         self.assertIn("[ ] scenario 1/2 · every default", text)
         self.assertIn("● out", text)
@@ -310,7 +311,7 @@ class TestSimMode(_Doc):
         self.assertIn("⊘ cancelled", text)
         self.assertIn("◉ State its owner's", text)
         st.key("2")                                     # the tree: its own row of marks
-        text = "\n".join(plain(st.frame(160, 40)))
+        text = "\n".join(plain(st.frame(160, 80)))
         self.assertIn("▸ active", text)
 
 
@@ -574,6 +575,7 @@ class TestFollow(_Doc):
             st.key(">")
         st.frame(100, 30)
         self.assertEqual(st.sy, top)
+        st.key("?")
         self.assertIn("w follow:off", "\n".join(plain(st.frame(160, 40))))
 
     def test_panning_holds_between_frames(self):

@@ -20,5 +20,13 @@
                 │ [Card] ⇱ │
                 └──────────┘
 
-examples-23-booking.sigil: 6 nodes, 5 edges, 0 expansions
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error
+       ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame
+       ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race
+       / one of  ▼ [A]/ in path  │ from [A]/ out of path
+       ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op  ↶ to itself
+
+examples-23-booking.sigil: 6 nodes, 5 edges, 0 units
   · #!spec

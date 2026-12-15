@@ -67,7 +67,12 @@
                                                      │ ◉ │
                                                      ╰───╯
 
-examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 expansions · #!spec
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op  ↶ to itself
+
+examples-12-agent-memory.sigil: 17 nodes, 16 edges, 1 unit · #!spec
 warn:6:SGL197: prose-definition: `[Agent] := reasoning worker, stateless wrt memory` names [Agent]
   but draws nothing: its right-hand side is plain words. Describe it in a comment above its first
   line (`# [Agent]: …`); a task plan is no design (keep it in the campaign's markdown).

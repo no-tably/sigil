@@ -132,26 +132,26 @@
 
 <Signal> ▾   (Courier) ▾
 
-╭╌ ↺ loop @each x of {Items} ╌╌╌╌╌╌╌╌╌╌╌╌╮
+╭╌ loop @each x of {Items} ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮
 ╎ [Worker] ↺ ─────────────────────a▶ |Q| ╎
 ╎ ╰─● ┆ ↺ run() ┆ @deadline 2s ┆         ╎
 ╎ a┆pop => {Job}                         ╎
 ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-╭╌ ↺ loop @while |Q|.nonempty ╌╌╌╌╌╌╌╌╌╮
+╭╌ loop @while |Q|.nonempty ╌╌╌╌╌╌╌╌╌╌╌╮
 ╎ [Worker] ↺ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌▶① ╎
 ╎ ╰─● ┆ ↺ run() ┆ @deadline 2s ┆       ╎
 ╎                                      ╎
 ╎ ①╌╌╌▶ <metric> ──▶ |Obs|             ╎
 ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-╭╌ ↺ loop @until {Job}.state = done ╌╌╌╮
+╭╌ loop @until {Job}.state = done ╌╌╌╌╌╮
 ╎ [Poller] ──▶ [Api]                   ╎
 ╎              #7                      ╎
 ╎              @sla p99<100ms, avail>… ╎
 ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
-╭╌ ↺ loop @times 3 ╌╌╌╮
+╭╌ loop @times 3 ╌╌╌╌╌╮
 ╎ [Pinger] ──▶ (Peer) ╎
 ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
@@ -273,5 +273,18 @@
 #14 route by request kind
 #15 inline note on a branch
 
-coverage.sigil: 127 nodes, 75 edges, 7 expansions
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces
+       ──✖ error  ┄┄▶ maybe  ══▶ broadcast
+       ◀─▶ both ways  ╍╍▶ trigger
+       ─┬─ one source  ─┴─ one target
+       ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column
+       ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm
+       &▶ join: all  &?▶ race  /▶ one of
+       ↺ self-call  ↻ recursion  ⇱ host op
+       ↶ to itself  ▾ ▸ expansion below / not
+       ─┆{…}┆─ payload  ↩ returns
+       ┆@… ×N┆ modifiers
+
+coverage.sigil: 127 nodes, 75 edges, 7 units
   · #!sketch

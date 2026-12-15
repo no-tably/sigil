@@ -179,7 +179,7 @@ class TestLiveView(unittest.TestCase):
             self.assertEqual(len(frame), rows)
             self.assertTrue(all(kit.row_len(r) <= cols for r in frame))
 
-    def test_small_graph_opens_at_the_top_left(self):
+    def test_small_graph_opens_centred_at_the_top(self):
         st = view.ViewState(self.path, do_lint=False)
         st.reload(force=True)
         frame = plain(st.frame(100, 41))
@@ -189,7 +189,8 @@ class TestLiveView(unittest.TestCase):
         first_row = next(i for i, ln in enumerate(lines) if ln.strip())
         self.assertLessEqual(first_row, 1)        # no blank lead-in above
         left = min(len(ln) - len(ln.lstrip()) for ln in lines if ln.strip())
-        self.assertLessEqual(left, 1)             # nor to the left
+        width = max(len(ln.strip()) for ln in lines if ln.strip())
+        self.assertLessEqual(abs(left - (100 - width) // 2), 1)   # centred across
         self.assertTrue(hit)
 
     def test_large_graph_scrolls_and_clamps(self):
@@ -213,8 +214,10 @@ class TestLiveView(unittest.TestCase):
         st.key("p")
         self.assertTrue(st.payloads)
         st.key("l")
-        self.assertFalse(st.show_lint)
-        self.assertFalse(st.key("?"))
+        self.assertTrue(st.show_lint)                  # the panel open (a count by default)
+        self.assertTrue(st.key("?"))
+        self.assertTrue(st.show_keys)
+        self.assertFalse(st.key("Q"))
         self.assertEqual(list(view.parse_keys("\x1b[Ajq\x1b[6~")), ["up", "j", "quit", "pgdn"])
 
     def test_lint_panel_and_error_count(self):

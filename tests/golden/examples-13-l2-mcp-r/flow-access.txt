@@ -1,5 +1,15 @@
-[MCP.r] ▾   [MCP.w] ▾    ── [MCP.r] := { … } ───────────────────    ── [MCP.w] := { … } ───
+── L2 · [MCP.r] ──    ── [MCP.r] := { … } ───────────────────
 
-                         [Surface]   [Hydrator]   [Materializer]    [Surface]   [Validator]
+    [MCP.r] ▾         [Surface]   [Hydrator]   [Materializer]
 
-examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 expansions
+── L2 · [MCP.w] ──    ── [MCP.w] := { … } ───────────────────
+
+    [MCP.w] ▾                 [Surface]   [Validator]
+
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not  ┄┄r read  ┄┄w write  ┄┄b borrow  ┄┄ƀ borrow(read)  1w writers
+
+examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 units

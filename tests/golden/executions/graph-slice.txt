@@ -1,29 +1,34 @@
-── L1 · crawl ─────────────────────────    ── L2 · [Parser] := { … } ──
+── L1 · crawl ───────────────────────    ── L2 · [Parser] := { … } ──
 
-            ┌─────────────┐                        ┌─────────┐
-            │ [Crawler] ⋯ │                        │ [Lexer] │
-            └─────────────┘                        └─────────┘
-                   │                                    │
-                   ▼                                    ▼
-            ┌────────────┐                       ┌─────────────┐
-            │ [Parser] ▾ │                       │ [Builder] ↻ │
-            └────────────┘                       └─────────────┘
-                   │
-                   ▼
-           ┌──────────────┐
-           │ [Doc.walk] ⋯ │
-           └──────────────┘
+           ┌─────────────┐                       ┌─────────┐
+           │ [Crawler] ⋯ │                       │ [Lexer] │
+           └─────────────┘                       └─────────┘
+                  │                                   │
+                  ▼                                   ▼
+           ┌────────────┐                      ┌─────────────┐
+           │ [Parser] ▾ │                      │ [Builder] ↻ │
+           └────────────┘                      └─────────────┘
+                  │
+                  ▼
+          ┌──────────────┐
+          │ [Doc.walk] ⋯ │
+          └──────────────┘
 
-╭╌ ↺ loop @each page of {Site}.pages ╌╮
-╎           ┌─────────────┐           ╎
-╎           │ [Indexer] ⋯ │           ╎
-╎           └─────────────┘           ╎
-╎                  │                  ╎
-╎                  ▼                  ╎
-╎           ┌────────────┐            ╎
-╎           │ [Parser] ▾ │            ╎
-╎           └────────────┘            ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ loop @each page of {Site}.pages ╌╮
+╎          ┌─────────────┐          ╎
+╎          │ [Indexer] ⋯ │          ╎
+╎          └─────────────┘          ╎
+╎                 │                 ╎
+╎                 ▼                 ╎
+╎          ┌────────────┐           ╎
+╎          │ [Parser] ▾ │           ╎
+╎          └────────────┘           ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op  ↶ to itself
 
 executions.sigil: slice "L2: [Parser]" — 1 of 16 nodes, 3 of 18 edges, 3 stubs · #!spec
 lint: 3 info (1 in slice)

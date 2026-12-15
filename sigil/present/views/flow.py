@@ -37,7 +37,7 @@ wire) and a simulation frame (vgraph's
 sim_look: lit and muted wires, tokens on their cells, labels by status, badges).
 `:=` expansions and state machines are drawn as parts under the document's, like
 the graph view's sections. A control block's flows are drawn in its frame under
-its part, as the graph view frames them (`╭╌ ↺ loop @while … ╌╮`, nested blocks
+its part, as the graph view frames them (`╭╌ loop @while … ╌╮`, nested blocks
 nested; a branch's arms are dotted wires labelled ‹arm›). A joined endpoint's
 wire carries its join just before its head (`─&▶`, `─&?▶`, `─/▶`, as the tree's
 `◀&`): each target of `-> [A] & [B]`, the target of `[A] & [B] ->`.
@@ -1134,7 +1134,7 @@ class _Ctx:
                 self._selfs[key] = dict(out)
         for st in part.strokes:                 # a self-edge that is no call (a machine's)
             if st.src == st.dst and st.src in part.nodes and st.src not in out:
-                out[st.src] = vgraph._Selfs("↺", [])
+                out[st.src] = vgraph._Selfs(kit.SELF_LOOP, [])
         return {nid: s for nid, s in out.items() if nid in part.nodes}
 
     def label_key(self, nid: str) -> tuple:
@@ -2105,13 +2105,14 @@ def flow_legend(triggers: bool = True, payloads: bool = False, access: bool = Fa
     row += [("─┬─", wire), (" one source  ", mid), ("─┴─", wire), (" one target  ", mid),
             ("─│─", wire), (" crossing  ", mid), ("▶┐", wire), (" stacked heads  ", mid),
             ("╰──╯", wire), (" back to an earlier column  ", mid),
-            ("╭╌ ↺ ∥ ◇ □", kit.FRAME_STYLE), (" block frame  ", mid),
+            ("╭╌ ∥ ◇ □", kit.FRAME_STYLE), (" block frame  ", mid),
             ("┄‹arm›┄", (kit.EDGE_COLOR["arm"], None, False)), (" branch arm  ", mid),
             ("&▶", kit.LABEL_STYLE), (" join: all  ", mid), ("&?▶", kit.LABEL_STYLE),
             (" race  ", mid), ("/▶", kit.LABEL_STYLE), (" one of  ", mid)]
     op = kit.SYNTAX["operator"]
     row += [("↺", op), (" self-call  ", mid), ("↻", op), (" recursion  ", mid),
-            ("⇱", op), (" host op  ", mid), ("▾ ▸", mid), (" expansion below / not  ", mid)]
+            ("⇱", op), (" host op  ", mid), (kit.SELF_LOOP, op), (" to itself  ", mid),
+            ("▾ ▸", mid), (" expansion below / not  ", mid)]
     if access:
         acc = (kit.EDGE_COLOR["access"], None, False)
         row += [("┄┄r", acc), (" read  ", mid), ("┄┄w", acc), (" write  ", mid),

@@ -507,6 +507,11 @@ def _one_per_cell(s: str, n: int | None = None) -> bool:
     return (cell_width(s) if n is None else n) == len(s) == len(_cluster(s))
 
 
+def plural(n: int, word: str) -> str:
+    """`1 unit`, `3 units`."""
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
 def ljust_cells(s: str, n: int, fill: str = " ") -> str:
     """s padded with fill to n columns (str.ljust by drawn width)."""
     return s + fill * (n - cell_width(s))
@@ -1378,21 +1383,33 @@ def section_name(sec) -> str:
     return f"{sec.level} · {sec.title}" if sec.level else sec.title
 
 
-BLOCK_GLYPH = {"loop": "↺", "parallel": "∥", "branch": "◇", "scope": "□", "owns": "□"}
+# A self-edge that is no call (a state's self-transition) is marked SELF_LOOP
+# beside its node; ↺ is a self-call's alone.
+SELF_LOOP = "↶"
+
+# A block's glyph before its title; a loop has none (↺ is a self-call's alone).
+BLOCK_GLYPH = {"loop": "", "parallel": "∥", "branch": "◇", "scope": "□", "owns": "□"}
+_BLOCK_WORD = {"loop": "loop", "parallel": "parallel", "branch": "branch on"}
+
+
+def _block_lead(b) -> str:
+    """A block title's keyword part: its glyph and word (`∥ parallel`, `loop`,
+    `□`), each followed by a space."""
+    glyph = BLOCK_GLYPH.get(b.kind, "□")
+    word = _BLOCK_WORD.get(b.kind, "")
+    return "".join(part + " " for part in (glyph, word) if part)
 
 
 def block_title(b) -> str:
-    """`↺ loop @while |Q|.nonempty`, `∥ parallel @all`, `◇ branch on {Request}.kind`,
+    """`loop @while |Q|.nonempty`, `∥ parallel @all`, `◇ branch on {Request}.kind`,
     `□ checkout`, `□ [Handler] @owns |Conn|`."""
-    word = {"loop": "loop ", "parallel": "parallel ", "branch": "branch on "}.get(b.kind, "")
-    return f"{BLOCK_GLYPH.get(b.kind, '□')} {word}{b.header}".rstrip()
+    return f"{_block_lead(b)}{b.header}".rstrip()
 
 
 def block_title_runs(b) -> list:
     """The title as runs: glyph and keyword as code keywords, the header as code."""
     text = block_title(b)
-    word = {"loop": "loop", "parallel": "parallel", "branch": "branch on"}.get(b.kind, "")
-    lead = text[:2 + len(word)]
+    lead = text[:len(_block_lead(b))]
     return [(lead, SYNTAX["keyword"])] + payload_runs(text[len(lead):])
 
 

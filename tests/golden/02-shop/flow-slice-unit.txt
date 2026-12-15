@@ -4,4 +4,10 @@
 
                                  [StripePSP]   [AdyenPSP]
 
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not
+
 02-shop.sigil: slice "[Payments]" inside [Shop] — 1 of 4 nodes, 1 of 3 edges, 1 stubs · #!sketch

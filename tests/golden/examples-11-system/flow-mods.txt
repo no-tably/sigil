@@ -1,10 +1,16 @@
+                     [[Retry]] @after exp-backoff, cap=…
+
 ── System ──────────────────────────────────────────────────────────────────────────────────────────
 
-╭─✖ (User) ──▶ [API] @sla p99<200ms ─┬─────────▶ [Inventory]
+╭─✖ (User) ──▶ [API] @sla p99<200ms ─┬─────────▶ [Inventory]        ┆a┆ ×3 @after exp-backoff, cap=…
 │                                    ├───┆a┆───▶ [Payment]
 │                                    ├╌╌╌╌╌╌╌╌╌▶ <OrderPlaced> ──▶ [Shipping]
 ╰────────────────────────────────────╯
 
-[[Retry]] @after exp-backoff, cap=…                                 ┆a┆ ×3 @after exp-backoff, cap=…
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not  ┆@… ×N┆ modifiers
 
-examples-11-system.sigil: 7 nodes, 6 edges, 0 expansions · #!spec
+examples-11-system.sigil: 7 nodes, 6 edges, 0 units · #!spec

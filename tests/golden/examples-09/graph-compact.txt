@@ -6,6 +6,9 @@
   ▼
  |_|
 
-compact boxes: ~ mutable · * stream · ‹N› role · ⟨state⟩ · ▸ collapsed  ▾ shown
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  compact boxes: ~ mutable · * stream · ‹N› role
+        · ⟨state⟩ · ▸ collapsed  ▾ shown  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
 
-examples-09.sigil: 3 nodes, 2 edges, 0 expansions
+examples-09.sigil: 3 nodes, 2 edges, 0 units

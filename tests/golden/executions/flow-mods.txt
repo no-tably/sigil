@@ -9,9 +9,9 @@
 [Notifier] ⇱          [[follow]] ▾
 ╰─● ┆ @timeout 5s ┆
 
-╭╌ ↺ loop @each page of {Site}.pages ╌╮
-╎      [Indexer] ──▶ [Parser] ▾       ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ loop @each page of {Site}.pages ╌╮
+╎     [Indexer] ──▶ [Parser] ▾      ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 ── [Parser] := { … } ───────────────────────────────────────────────────────────────────────────────
 
@@ -21,4 +21,10 @@
 
                                          [Crawler] ↻
 
-executions.sigil: 16 nodes, 18 edges, 2 expansions · #!spec
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not  ┆@… ×N┆ modifiers
+
+executions.sigil: 16 nodes, 18 edges, 2 units · #!spec

@@ -40,7 +40,7 @@ happy run (every default) · ok · 127 frames   x plays it   [ ] another scenari
 run    █ working  ░ waiting  ◆ lands  ╰──▶ call  ╰╌╌▶ async  ╰━━▶ produces  ╰══▶ broadcast
        ╰──✖ error  ───↩ reply  ✖ fails on arrival  ✕ failed  ⊘ cancelled  ↺ self-call  ↻k depth k
        ∥k at once  ┤ base case  ⇱ host  • reached  ◌ spawning  ┆ episode  ≈ quiet ticks
-       ↺k iteration k  ▼ now  ▸ running
+       ik iteration k  ▼ now  ▸ running
 
-07-export.sigil: 10 nodes, 8 edges, 2 expansions · #!spec
+07-export.sigil: 10 nodes, 8 edges, 2 units · #!spec
 lint: OK

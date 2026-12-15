@@ -9,4 +9,10 @@
            h┆<cancel>  │   i┆<archive>                                   │
                        ╰─────────────────────────────────────────────────╯
 
-examples-03.sigil: 1 nodes, 0 edges, 1 expansions
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not  ─┆{…}┆─ payload  ↩ returns
+
+examples-03.sigil: 1 nodes, 0 edges, 1 unit

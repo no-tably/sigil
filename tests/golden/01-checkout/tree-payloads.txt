@@ -13,7 +13,7 @@ tree   ─ contains  & has  * spawns  ? when  $ from data  @ attached  ! alerts 
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe  ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger
        ›─ emits  ◀ target  ─│─ crossing  ■ lane: its source's colour
        ┄┆{…}┆ payload, on its target row
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
        ── ── section
 
-01-checkout.sigil: 9 nodes, 8 edges, 0 expansions · #!sketch
+01-checkout.sigil: 9 nodes, 8 edges, 0 units · #!sketch

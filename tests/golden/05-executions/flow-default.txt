@@ -6,7 +6,13 @@
                                                      ├─▶ [Crawler.follow] ↻
                                                      ╰─▶ |Index|
 
-05-executions.sigil: 8 nodes, 10 edges, 0 expansions · #!sketch
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not
+
+05-executions.sigil: 8 nodes, 10 edges, 0 units · #!sketch
 info:17:SGL070: glyph [Crawler.follow] appears twice on one flow line. If it plays two roles,
   consider role-qualified names (e.g. [Crawler.follow.read] / [Crawler.follow.write]) or expand at
   L2 with `:= { ... }`.

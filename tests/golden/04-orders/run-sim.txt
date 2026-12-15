@@ -16,11 +16,11 @@
 run    █ working  ░ waiting  ◆ lands  ╰──▶ call  ╰╌╌▶ async  ╰━━▶ produces  ╰══▶ broadcast
        ╰──✖ error  ───↩ reply  ✖ fails on arrival  ✕ failed  ⊘ cancelled  ↺ self-call  ↻k depth k
        ∥k at once  ┤ base case  ⇱ host  • reached  ◌ spawning  ┆ episode  ≈ quiet ticks
-       ↺k iteration k  ▼ now  ▸ running
+       ik iteration k  ▼ now  ▸ running
 path   the hops taken so far:  ①② its branches  ✖ failed  ⊘ cancelled  ×N repeated
        ▸ the hop now (bold in colour)
 
-04-orders.sigil: 7 nodes, 5 edges, 2 expansions · #!sketch
+04-orders.sigil: 7 nodes, 5 edges, 2 units · #!sketch
 
 sim Payments:fails (Payments fails → Declined): failed · 32 frames
 path   ① [Payments] !> <Declined> ⇢ Cancelled   ② <Declined> ⇢ Idle

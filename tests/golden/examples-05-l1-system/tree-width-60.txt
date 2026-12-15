@@ -1,14 +1,14 @@
-── L1 · System ────────────
+── L1 · System ──────────
 (Client) ───────────●
-[Edge] ◀────────────┴─●
-                      │
-[Core] ◀──────────────┴───●
-├┄┄ [LB] ───────────●     │
-├┄┄ [App] ◀─────────┴─▶─● │
-├┄┄ [Cache] ◀─────────┘ │ │
-└┄┄ [Data] ▸ ◀──────────┘ │
-                          │
-[Data] ◀──────────────────┘
+[Edge] ◀────────────┴───●
+[Data] ◀──────────────┐ │
+                      │ │
+── L2 · [Core] ──────────
+[Core] ◀──────────────●─┘
+├┄┄ [LB] ───────────●
+├┄┄ [App] ◀─────────┴─▶─●
+├┄┄ [Cache] ◀─────────┘ │
+└┄┄ [Data] ▸ ◀──────────┘
 
 tree   ─ contains  ┄ := internals  & has  * spawns  ? when
        $ from data  @ attached  ! alerts  = gathers
@@ -16,9 +16,8 @@ tree   ─ contains  ┄ := internals  & has  * spawns  ? when
 wires  ●─ call  ○╌ async  ◆━ produces  ✖─ error  ◇┄ maybe
        ✱═ broadcast  ◀─▶ both ways  ◎╍ trigger  ›─ emits
        ◀ target  ─│─ crossing  ■ lane: its source's colour
-blocks ┌─ ↺ loop  ∥ parallel  ◇ branch ‹arm›
-       □ scope / owns  ◀& joined: all  ◀&? race  ◀/ one of
-       ── ── section
+blocks ┌─ loop  ∥ parallel  ◇ branch ‹arm›  □ scope / owns
+       ◀& joined: all  ◀&? race  ◀/ one of  ── ── section
 
-examples-05-l1-system.sigil: 4 nodes, 3 edges, 1 expansions
+examples-05-l1-system.sigil: 4 nodes, 3 edges, 1 unit
   · #!sketch

@@ -23,6 +23,7 @@ from typing import NamedTuple
 
 from sigil.present import kit
 from sigil.model import scene
+from sigil.model import slice as slicer
 
 
 # ---------------------------------------------------------------------------
@@ -32,6 +33,9 @@ from sigil.model import scene
 LANE_GAP = 2
 WIRES = ("auto", "bundle", "quiet", "off", "all")   # --wires, in the order key b cycles them
 TRUNK_AUTO_COLS = 10     # wires auto: bundle into trunks past this many gutter columns
+# wires auto with a width: each mode tried in turn, the first that fits drawn
+# ("auto" itself: all, then bundled, then folded; then quiet, then off).
+AUTO_LADDER = ("auto", "quiet", "off")
 INTERNAL_MARK = "┄"      # an expansion's member: its branch and rail drawn dotted (┆ ├┄)
 ONE_OF_BRACE = ("⎫", "⎪", "⎭")  # top / middle / bottom of the brace joining `_` siblings
 
@@ -46,7 +50,7 @@ class TreeRow(NamedTuple):
 
 class Banner(NamedTuple):
     """A row that is not a node: a `--- section ---` divider, or a control
-    block's header (`┌─ ↺ loop @while |Q|.nonempty`)."""
+    block's header (`┌─ loop @while |Q|.nonempty`)."""
     kind: str                                   # "section" | "block"
     runs: list
     key: Optional[str] = None                   # a block's note key (kit.block_note_key)
@@ -109,8 +113,9 @@ def tree_legend(triggers: bool = True, payloads: bool = False, access: bool = Fa
     colour are drawn neutral. `events`: the `›` emits entry shows only in "land"
     mode — in "nodes" mode an event is a row with lanes in and out. `calls`: the
     call marks the drawing shows (view.drawn_call_marks) — an entry is listed for
-    each of `↺` self-call, `↻` recursion, `⇱` host-provided and `↩` a call's
-    return only when its mark is in the set; so are `≋` a stream, `‹›` a
+    each of `↺` self-call, `↻` recursion, `⇱` host-provided, `↶` a self-edge
+    that is no call (a state's self-transition) and `↩` a call's return only
+    when its mark is in the set; so are `≋` a stream, `‹›` a
     generic role (drawn `[R‹N›]`) and, with access, `ƀ` a borrow narrowed to read;
     so are the outline's `┄ := internals` and the one-of brace `_⎫`
     (outline_marks). `sim`: a last row of the simulation overlay's marks
@@ -151,6 +156,7 @@ def tree_legend(triggers: bool = True, payloads: bool = False, access: bool = Fa
     call = (kit.EDGE_DEFAULT, None, False)
     for mark, word, style in (("↺", "self-call", call), ("↻", "recursion", call),
                               (EXTERNAL_MARK, "host-provided (opaque)", call),
+                              (kit.SELF_LOOP, "to itself", call),
                               ("↩", "returns", kit.PAYLOAD_STYLE)):
         if mark in calls:
             wires += [(mark, style), (f" {word}  ", mid)]
@@ -162,7 +168,7 @@ def tree_legend(triggers: bool = True, payloads: bool = False, access: bool = Fa
         wires += [("┄┆{…}┆", dim), (" payload, on its target row", mid)]
     if mods:
         wires += [("┆@… ×N┆", (kit.SYNTAX["modifier"][0], None, False)), (" modifiers", mid)]
-    marks = [("blocks ", dim), ("┌─ ↺", kit.FRAME_STYLE), (" loop  ", mid), ("∥", kit.FRAME_STYLE),
+    marks = [("blocks ", dim), ("┌─", kit.FRAME_STYLE), (" loop  ", mid), ("∥", kit.FRAME_STYLE),
              (" parallel  ", mid), ("◇", kit.FRAME_STYLE), (" branch ", mid),
              ("‹arm›", (kit.EDGE_COLOR["arm"], None, True)), ("  ", mid), ("□", kit.FRAME_STYLE),
              (" scope / owns  ", mid), ("◀&", kit.LABEL_STYLE), (" joined: all  ", mid),
@@ -253,14 +259,15 @@ def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
     <Paid>`); off — no gutter, each row's lane counts after its label (`→3
     ◀2`), its chips still on the right; auto (the default) — all, or bundle
     when the gutter takes more than TRUNK_AUTO_COLS columns or the drawing
-    does not fit `width`. A lane whose far end is a slice's stub (kit.is_stub)
+    does not fit `width`, then folded; a drawing that still does not fit is
+    drawn quiet, then off (AUTO_LADDER: the first that fits, else off). A lane whose far end is a slice's stub (kit.is_stub)
     draws no vertical: its live row ends in a plug naming the stub
     (`→ [SagaRunner] ⋯`, `◀ [SagaRunner] ⋯`), and a stub row no lane is left
     on is not drawn.
 
     `--- sections ---` divide the outline (a rule before each section's first
     unit); control blocks are brackets in a gutter left of it, from a header row
-    (`┌─ ↺ loop @while |Q|.nonempty`) to their members' rows, a branch arm's label
+    (`┌─ loop @while |Q|.nonempty`) to their members' rows, a branch arm's label
     beside its entry (`‹read›`); a joined flow's taps carry its join (`◀&`).
     `access`: the permission graph as dotted lanes from each principal (marked r
     / w / b) into its store, a store badged `1w` / `Nw` writers. `mods`:
@@ -287,6 +294,19 @@ def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
     """
     if wires not in WIRES:
         raise ValueError(f"wires must be one of {', '.join(WIRES)}, not {wires!r}")
+    steps = AUTO_LADDER if wires == "auto" and width is not None else (wires,)
+    for mode in steps:
+        rows, w = _compose_tree(g, depth, triggers, spaced, notes, payloads, width, access,
+                                mods, events, trace, tick, checks, probe, memo, mode)
+        if width is None or w <= width:
+            break
+    return rows, w
+
+
+def _compose_tree(g, depth: int, triggers: bool, spaced: bool, notes: str, payloads: bool,
+                  width: int | None, access: bool, mods: bool, events: str, trace, tick: int,
+                  checks, probe: bool, memo, wires: str):
+    """compose_tree in one wires mode (auto: all, else bundled, then folded)."""
     plan = (memo.plan(("tree", depth, triggers, spaced, notes, payloads, width, access, mods,
                        events, probe, wires), (g, trace, checks)) if memo is not None else None)
     setup = kit.held(plan, "setup", lambda: _tree_setup(g, depth, triggers, spaced, notes,
@@ -333,6 +353,7 @@ def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
         if width is not None:
             out_rows, w = assemble(*choice, bundle=bundle)
             extra = _extras(g, idx, notes, payloads, base(False, False, None, bundle)[3],
+                            bare=setup.bare,
                             width=width)
             fits = max([w] + [kit.row_len(r) for r in extra]) <= width
             if fits and need > kit.CALLOUT_TEXT and assemble(
@@ -388,7 +409,8 @@ def compose_tree(g, depth: int, triggers: bool = True, spaced: bool = True,
     _r, _w, out, drawn, moved, _lanes, _gutter = base(left, right, keep, bundle)
     # (A list that already fits rewraps to the same lines at the narrower width.)
     extra = _extras(g, idx, notes, payloads, drawn,
-                    kit.NOTE_WIDTH if width is None else min(kit.NOTE_WIDTH, width), width)
+                    kit.NOTE_WIDTH if width is None else min(kit.NOTE_WIDTH, width), width,
+                    bare=setup.bare)
     if width is not None and right and moved:
         items = [(kit._chip_marker(letter), [(text, "code") for text in chips]
                   + [(f"# {text}", "inline") for _num, text in notes_])
@@ -441,6 +463,7 @@ class _TreeSetup(NamedTuple):
     checks: object              # the checks overlay's kit.CheckMarks (None: none)
     mode: str = "all"           # the wires mode (WIRES)
     stubs: frozenset = frozenset()   # a slice's stub node ids (_stubs)
+    bare: tuple = ()            # the `--- sections ---` no row is homed in (no parts)
 
 
 def _stubs(scn) -> frozenset:
@@ -520,10 +543,13 @@ def _tree_setup(g, depth: int, triggers: bool, spaced: bool, notes: str, payload
         rows = _unstubbed(rows, lane_wires, stubs)
     if not rows:
         return None
+    rows = _homed(rows, g)
     idx = scn.notes if notes != "off" else {}
     if spaced:
         rows = _space_units(rows)
-    rows, brackets = _tree_banners(rows, g)
+    rows, brackets, bare = _tree_banners(rows, g)
+    if stubs:                                   # a slice: its other sections are elsewhere
+        bare = ()
     xs, x0 = _bracket_cols(brackets)
     after_label = _tree_extras(scn, mods)
     said = {}
@@ -546,7 +572,7 @@ def _tree_setup(g, depth: int, triggers: bool, spaced: bool, notes: str, payload
                       scene.join_marks(scn), blocks,
                       kit.chip_lists(scn, payloads, mods) if payloads or mods else {},
                       scene.wire_notes(scn) if notes != "off" else {}, notes, checks,
-                      wires, stubs)
+                      wires, stubs, bare)
 
 
 class _TreeLook(NamedTuple):
@@ -722,14 +748,43 @@ class _Bracket(NamedTuple):
     members: list
 
 
-def _machine_banners(rows, g, secs) -> list:
+def _home_sections(g) -> dict:
+    """{node id: the index of the `--- section ---` it lives in}: where it is
+    defined (Graph.defs), else where it is first written — its declaration,
+    tree entry or first flow (slicer.homes); -1 before the first section. {}
+    for a document without sections."""
+    secs = getattr(g, "sections", None) or []
+    if not secs:
+        return {}
+    return {nid: kit.section_of(secs, line) for nid, line in slicer.homes(g).items()}
+
+
+def _homed(rows, g) -> list:
+    """The outline's top-level units (each root row with the rows under it)
+    grouped by the section each is homed in (_home_sections), sections in
+    document order and the units of one in their outline order — so every
+    section's rows follow its one rule."""
+    home = _home_sections(g)
+    if not home:
+        return rows
+    units = []
+    for r in rows:
+        if r.graph is g and r.depth == 0 or not units:
+            units.append([r])
+        else:
+            units[-1].append(r)
+    order = sorted(range(len(units)), key=lambda k: home.get(units[k][0].node.id, -1))
+    return [r for k in order for r in units[k]]
+
+
+def _machine_banners(rows, g) -> list:
     """Pending section banners for each top-level state machine drawn open: a
     `── {Trip} state machine ──` rule above its owner (the graph view's title for
     it), and — when more top-level rows of the same `--- section ---` follow the
-    machine — that section's rule again after it, so they don't read as part of
-    the machine."""
+    machine — a plain untitled rule closing it, so they don't read as part of the
+    machine (the section's own rule is said once, above its first row)."""
     out = []
-    est = kit.node_lines(g) if secs else {}
+    home = _home_sections(g)
     top = [i for i, r in enumerate(rows) if isinstance(r, TreeRow) and r.graph is g
            and r.depth == 0]
 
@@ -746,36 +801,39 @@ def _machine_banners(rows, g, secs) -> list:
         nxt = top[n + 1] if n + 1 < len(top) else None
         if nxt is None or machine(nxt):         # a machine's own rule follows
             continue
-        here = kit.section_of(secs, est.get(r.node.id, 0)) if secs else -1
-        after = kit.section_of(secs, est.get(rows[nxt].node.id, 0)) if secs else -1
-        if after == here:                       # else that section's own rule follows
-            name = kit.section_name(secs[here]) if here >= 0 else ""
-            out.append((nxt, (0, 0), Banner("section", kit.section_rule(name)), None))
+        if home.get(r.node.id, -1) == home.get(rows[nxt].node.id, -1):
+            out.append((nxt, (0, 0), Banner("section", kit.RuleRow(  # else its section's
+                [("─" * 3, kit.SECTION_STYLE)])), None))             # rule follows
     return out
 
 
 def _tree_banners(rows, g):
-    """rows with banners inserted: a section divider before the first top-level
-    unit of each `--- section ---`, a `── X state machine ──` divider above each
-    top-level state machine drawn open (_machine_banners), and each control
-    block's header — before the first member row the block introduces (else after
-    its last member row). Returns (rows, brackets)."""
+    """rows (homed: _homed) with banners inserted: a section divider wherever
+    the section (where its rows are defined, Graph.defs) changes, so no section
+    with rows is dropped or said twice; a `── X state machine ──`
+    divider above each top-level state machine drawn open (_machine_banners);
+    and each control block's header — before the first member row the block
+    introduces (else after its last member row). Returns (rows, brackets,
+    the names of the sections that define nothing drawn — no row homed in
+    them, no expansion's part defined there: _extras lists them)."""
     first = {}
     for i, r in enumerate(rows):
         if isinstance(r, TreeRow):
             first.setdefault((id(r.graph), r.node.id), i)
     pending = []                                # (at, order, Banner, members)
     secs = getattr(g, "sections", None) or []
+    said = set()
     if secs:
-        est, cur = kit.node_lines(g), -1
+        home, cur = _home_sections(g), -1
         for i, r in enumerate(rows):
             if isinstance(r, TreeRow) and r.graph is g and r.depth == 0:
-                k = kit.section_of(secs, est.get(r.node.id, 0))
-                if k > cur:
-                    cur = k
+                k = home.get(r.node.id, -1)
+                if k != cur and k >= 0:
                     pending.append((i, (1, 0), Banner("section", kit.section_rule(
                         kit.section_name(secs[k]))), None))
-    pending += _machine_banners(rows, g, secs)
+                    said.add(k)
+                cur = k
+    pending += _machine_banners(rows, g)
     seen_graphs = {id(r.graph): r.graph for r in rows if isinstance(r, TreeRow)}
     for G in seen_graphs.values():
         blocks = getattr(G, "blocks", None) or []
@@ -790,8 +848,12 @@ def _tree_banners(rows, g):
             span = b.lines[1] - b.lines[0]
             pending.append((at, (prio, -span), Banner("block", kit.block_title_runs(b),
                                                               kit.block_note_key(b)), ys))
+    # a section that defines an expansion's part is drawn there, under its unit
+    said |= {kit.section_of(secs, line) for sub in kit._walk(g) if sub is not g
+             for line in (getattr(sub, "defs", None) or {}).values()} if secs else set()
+    bare = tuple(kit.section_name(sec) for k, sec in enumerate(secs) if k not in said)
     if not pending:
-        return rows, []
+        return rows, [], bare
     pending.sort(key=lambda p: (p[0], p[1]))
     out, new_at, brackets, k = [], {}, [], 0
     for i in range(len(rows) + 1):
@@ -804,7 +866,7 @@ def _tree_banners(rows, g):
         if i < len(rows):
             new_at[i] = len(out)
             out.append(rows[i])
-    return out, [_Bracket(h, [new_at[y] for y in ys]) for h, ys in brackets]
+    return out, [_Bracket(h, [new_at[y] for y in ys]) for h, ys in brackets], bare
 
 
 def _subtree_end(rows, y: int) -> int:
@@ -1231,7 +1293,8 @@ def _collect_lanes(cv: kit.Canvas, wires, out: _Outline, homes: dict,
     end occurs — in the wire's own unit (homes: owner → its graph) where the
     end is drawn there, so a node drawn in two expansions (a store each one
     borrows) takes each one's lanes on its own row — shortest first; a
-    self-loop that is no call (a state's self-transition) is marked ↺ on its
+    self-loop that is no call (a state's self-transition) is marked ↶
+    (kit.SELF_LOOP) on its
     row instead. A wire from a live node to a slice's stub (`stubs`, not
     drawn) is a boundary lane on the live end's rows only (`bound`: its
     plug's text, `→ [Stub] ⋯` out of a source row, `◀ [Stub] ⋯` into a
@@ -1269,7 +1332,7 @@ def _collect_lanes(cv: kit.Canvas, wires, out: _Outline, homes: dict,
             continue
         if w.src == w.dst and not spath and not dpath:
             for y in sy:
-                cv.put(out.ends[y] + 1, y, "↺", kit.edge_style(w.kind))
+                cv.put(out.ends[y] + 1, y, kit.SELF_LOOP, kit.edge_style(w.kind))
             continue
         ys = sorted(set(sy) | set(dy))
         lanes.append(_Lane(ys[0], ys[-1], w, sy, dy, idents))
@@ -1879,12 +1942,18 @@ def _draw_right_margin(cv: kit.Canvas, lanes, out: _Outline, chips: dict,
 
 
 def _extras(g, idx: dict, notes: str, payloads: bool, drawn: frozenset = frozenset(),
-            note_width: int = kit.NOTE_WIDTH, width: int | None = None):
-    """The lists under the tree: payloads not drawn as chips (when shown; a line
-    wider than `width` wrapped under itself), then notes (markers mode, wrapped
-    at note_width; in callouts mode the document's own notes, which no row could
-    call out)."""
+            note_width: int = kit.NOTE_WIDTH, width: int | None = None, bare: tuple = ()):
+    """The lists under the tree: the sections with no rows (`bare`) on one muted
+    `sections without parts: A · B` row (wrapped at `width`), payloads not drawn as chips
+    (when shown; a line wider than `width` wrapped under itself), then notes
+    (markers mode, wrapped at note_width; in callouts mode the document's own
+    notes, which no row could call out)."""
     extra = []
+    if bare:
+        text = "sections without parts: " + " · ".join(bare)
+        lines = (kit.wrap_cells(text, width, indent="  ", hyphens=False)
+                 if width is not None and kit.cell_width(text) > width else [text])
+        extra += [[]] + [[(ln, (kit.GREY["mid"], None, False))] for ln in lines]
     pl = [f"  {kit.edge_text(sub, e)} : {e.payload}" for sub in kit._walk(g) for e in sub.edges
           if e.payload and (e.src, e.dst, e.kind) not in drawn] if payloads else []
     if width is not None:

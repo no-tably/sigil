@@ -9,10 +9,10 @@
 
 [Notifier] ⇱   [[follow]] ▾
 
-╭╌ ↺ loop @each page of {Site}.pages #8 ╌╮
-╎        [Indexer] ──▶ [Parser] ▾        ╎
-╎        #7            #5                ╎
-╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
+╭╌ loop @each page of {Site}.pages #8 ╌╮
+╎       [Indexer] ──▶ [Parser] ▾       ╎
+╎       #7            #5               ╎
+╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯
 
 ── [Parser] := { … } ───────────────────────────────────────────────────────────────────────────────
 
@@ -49,4 +49,10 @@
    unnamed
 #10 the builder recurses into nested blocks
 
-executions.sigil: 16 nodes, 18 edges, 2 expansions · #!spec
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces  ──✖ error  ┄┄▶ maybe  ══▶ broadcast  ◀─▶ both ways
+       ╍╍▶ trigger  ─┬─ one source  ─┴─ one target  ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  &▶ join: all
+       &?▶ race  /▶ one of  ↺ self-call  ↻ recursion  ⇱ host op  ↶ to itself
+       ▾ ▸ expansion below / not
+
+executions.sigil: 16 nodes, 18 edges, 2 units · #!spec

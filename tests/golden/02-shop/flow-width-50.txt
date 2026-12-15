@@ -32,5 +32,18 @@ a┆{Cart}     b┆charge(total)   ╰╌▶ <OrderPlaced>
 #5 only above the risk threshold
 #6 retrained weekly
 
-02-shop.sigil: 7 nodes, 6 edges, 2 expansions
+flow   ──▶ call  ╌╌▶ async  ━━▶ produces
+       ──✖ error  ┄┄▶ maybe  ══▶ broadcast
+       ◀─▶ both ways  ╍╍▶ trigger
+       ─┬─ one source  ─┴─ one target
+       ─│─ crossing  ▶┐ stacked heads
+       ╰──╯ back to an earlier column
+       ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm
+       &▶ join: all  &?▶ race  /▶ one of
+       ↺ self-call  ↻ recursion  ⇱ host op
+       ↶ to itself  ▾ ▸ expansion below / not
+       ─┆{…}┆─ payload  ↩ returns
+       ┆@… ×N┆ modifiers
+
+02-shop.sigil: 7 nodes, 6 edges, 2 units
   · #!sketch

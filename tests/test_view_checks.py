@@ -185,6 +185,7 @@ class TestLiveView(unittest.TestCase):
         before = "\n".join(plain(self.st.frame(100, 60)))
         self.assertNotIn("checks ◆N", before)
         self.assertTrue(self.st.key("c"))
+        self.st.key("?")                                 # the legends are behind ?
         on = "\n".join(plain(self.st.frame(100, 60)))
         self.assertIn("checks ◆N error", on)
         self.assertIn("[API] △1", on)

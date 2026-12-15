@@ -34,5 +34,10 @@
                                                              │ Busy │
                                                              ╰──────╯
 
-04-orders.sigil: 7 nodes, 5 edges, 2 expansions · #!sketch
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op  ↶ to itself
+
+04-orders.sigil: 7 nodes, 5 edges, 2 units · #!sketch
 lint: OK

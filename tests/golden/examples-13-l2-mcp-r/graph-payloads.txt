@@ -1,11 +1,18 @@
-          ┌───────────┐ ┌───────────┐              ── [MCP.w] := { … } ─────────
-          │ [MCP.r] ▾ │ │ [MCP.w] ▾ │
-          └───────────┘ └───────────┘              ┌───────────┐ ┌─────────────┐
-                                                   │ [Surface] │ │ [Validator] │
-── [MCP.r] := { … } ───────────────────────────    └───────────┘ └─────────────┘
+── L2 · [MCP.r] ──    ── [MCP.r] := { … } ───────────────────────────
 
-┌───────────┐ ┌────────────┐ ┌────────────────┐
-│ [Surface] │ │ [Hydrator] │ │ [Materializer] │
-└───────────┘ └────────────┘ └────────────────┘
+  ┌───────────┐       ┌───────────┐ ┌────────────┐ ┌────────────────┐
+  │ [MCP.r] ▾ │       │ [Surface] │ │ [Hydrator] │ │ [Materializer] │
+  └───────────┘       └───────────┘ └────────────┘ └────────────────┘
 
-examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 expansions
+── L2 · [MCP.w] ──    ── [MCP.w] := { … } ───────────────────────────
+
+  ┌───────────┐                ┌───────────┐ ┌─────────────┐
+  │ [MCP.w] ▾ │                │ [Surface] │ │ [Validator] │
+  └───────────┘                └───────────┘ └─────────────┘
+
+arrows ──▼ call  ╌╌▼ async  ━━▼ produces  ──✖ error  ┄┄▼ maybe  ══▼ broadcast  ▲─▼ both ways
+       ╍╍▼ trigger  ╭╌ ∥ ◇ □ block frame  ┄‹arm›┄ branch arm  ━┷━ & join: all  &? race  / one of
+       ▼ [A]/ in path  │ from [A]/ out of path  ┒┃┛ ≋ stream  ╖║╜ role  ↺ self-call  ↻ recursion
+       ⇱ host op  ↶ to itself  ╭┄{…}┄╯ payload  ↩ returns
+
+examples-13-l2-mcp-r.sigil: 2 nodes, 0 edges, 2 units
