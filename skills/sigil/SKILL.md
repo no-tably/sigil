@@ -89,27 +89,56 @@ ways to show it. Pick by where you are running:
   its narration line, the same words the reply's `now:` gives you. Pick the view
   as in **Which view** below. The viewer redraws on every save, so
   don't call it after each edit. It draws in a pane (Claude Code) or a widget
-  above the editor (pi). Inside herdr, tmux or zellij it opens a split running
-  the live view instead. If the reply says the viewer is waiting (the terminal
-  is narrower than 144 columns), tell the user they can open it with
-  `/sigil-pane` in Claude Code or pi. To draw somewhere else, the user runs
+  above the editor (pi). In a multiplexer (**Where am I?** below) it runs the
+  live view there instead: a split in herdr, tmux or zellij, and in Herdr Core a
+  background terminal `sigil-<id>` that nobody sees until they open it, so pass
+  on the reply's `hc attach NAME` to the user. If the reply says the viewer is
+  waiting (the terminal is narrower than 144 columns), tell the user they can
+  open it with `/sigil-pane` in Claude Code or pi. To draw somewhere else, the user runs
   `/sigil-pane display mod|multiplex|auto` (with no value it says the current
   setting). The pane's keys work once the user gives it the keyboard (ctrl+x
   then Tab); it docks as a sidebar in Claude Code's fullscreen layout. If it
   says there is no UI, or the tool fails, use `--once`.
-- **A multiplexer split**, everywhere else (Codex, OpenCode), or when the user
-  prefers it. Ask the user to run `python3 scripts/bin/sigil view FILE` in a split or a
-  second terminal. If you can open the split yourself, do: `tmux split-window -h
-  'python3 scripts/bin/sigil view FILE'`, or `zellij run --direction right -- python3
-  scripts/bin/sigil view FILE`. In herdr, run `herdr pane split`, then `herdr pane run`
-  on the new pane. It redraws on every save, and its keys are in the table above.
-  To show a run, add `--sim SCENARIO`, and `--frame N|last` or `--play` to start
-  it at a frame or playing.
+- **A live view you start yourself**, everywhere else (Codex, OpenCode, a shell
+  with no viewer tool), or when the user prefers it. Find where you are with
+  **Where am I?** below and start the view the way its row says. It redraws on
+  every save, and its keys are in the table above. To show a run, add `--sim
+  SCENARIO`, and `--frame N|last` or `--play` to start it at a frame or playing.
 - **`--once`**, for you, or when the drawing belongs in your reply. It prints one
   drawing as text. Read it yourself to check the shape, or paste it into a code
   block when the user asked to see it here, or can't run a live view. It is also
   the way to see a run's frame yourself (`--sim NAME --frame N|last`): the
   viewer tool never returns the drawing.
+
+#### Where am I?
+
+Check the rows in order; the first that holds is where you are (the viewer
+tool's `display auto` uses the same order). Run the view through `sigil frames
+follow CONTROL`, so that you can point it at another file, view, depth or run
+without opening a second one:
+
+```sh
+D=$(mktemp -d "${TMPDIR:-/tmp}/sigil-view-XXXXXXXXXX"); CONTROL=$D/control.json   # once
+# the arguments `sigil view` takes, without `view`; rewrite it whole to retarget the view
+(umask 077; printf '%s' '{"argv":["/abs/path/design.sigil","--tree"]}' > "$CONTROL.new" && mv "$CONTROL.new" "$CONTROL")
+FOLLOW="python3 scripts/bin/sigil frames follow $CONTROL"
+```
+
+| Check | Where | Start the view (reuse first) | Tell the user |
+|---|---|---|---|
+| `HC_TERMINAL_ID` set, `test -S "$HC_TERMINAL_SOCKET"`, `hc get "$HC_TERMINAL_ID"` exits 0 (`HERDR_ENV` is unset here) | Herdr Core (`hc`) | `hc get sigil-TOPIC --json` shows `"state":"live"`: rewrite the control file its `argv` ends with, nothing else. Else `hc run --bg --no-notify --rm --name sigil-TOPIC --cwd "$PWD" -- $FOLLOW` (hc has no splits; name: 1-32 of `a-z 0-9 - _`) | `hc attach sigil-TOPIC` opens it (`ctrl+\` detaches); you read it with `hc read --lines 0 sigil-TOPIC` |
+| `HERDR_ENV=1` and `herdr pane get "$HERDR_PANE_ID"` exits 0 | herdr (the older multiplexer, binary `herdr`) | `herdr pane split "$HERDR_PANE_ID" --direction right --no-focus` (its JSON names the pane P), `herdr pane wait-output P --regex '\S'`, then `herdr pane run P "$FOLLOW"` | it is in the split to the right |
+| `TMUX` set | tmux | `tmux split-window -h -d -- $FOLLOW` | the split to the right |
+| `ZELLIJ` set | zellij | `zellij run --direction right --close-on-exit -- $FOLLOW` | the split to the right |
+| none | no multiplexer | the viewer tool if you have one; else nothing | run `python3 scripts/bin/sigil view FILE` in a second terminal; you read `--once` |
+
+- Never decide by a `herdr` command alone: `herdr pane current` succeeds outside
+  herdr and names the user's focused pane, not yours.
+- `q` closes the view. While it is up, follow touches `CONTROL.alive` every
+  second, so a fresh one means rewrite `CONTROL` rather than start another.
+- In hc, keep one named view per topic or project (`sigil-statesmon`) and reuse
+  it; `--no-notify` keeps its exit from typing a note into you, and it ends with
+  you unless started with `--outlive-parent`.
 
 ### Which view
 

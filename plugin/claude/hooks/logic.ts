@@ -25,10 +25,16 @@ export const WINDOW_BACK = 8 // frames a window keeps before the one it is drawn
 // so the run goes on from it without waiting at the window's end.
 
 export type Display = 'mod' | 'multiplex'
-export type MuxEnv = { herdr?: string; tmux?: string; zellij?: string }
+/** What the host read from the environment: `hc` is HC_TERMINAL_ID and
+ * `hcSocket` HC_TERMINAL_SOCKET, given only when that socket is there (a host
+ * looks); `herdr` HERDR_ENV, `tmux` TMUX, `zellij` ZELLIJ. */
+export type MuxEnv = { hc?: string; hcSocket?: string; herdr?: string; tmux?: string; zellij?: string }
 
-/** The multiplexer this session runs in: herdr, tmux or zellij, else null. */
+/** The multiplexer this session runs in, first match wins (the skill's "Where
+ * am I?" order): Herdr Core (hc: a terminal id and its core's socket, whatever
+ * HERDR_ENV says), herdr, tmux, zellij; else null. */
 export function detectMux(env: MuxEnv): Mux | null {
+  if (env.hc && env.hcSocket) return 'hc'
   if (env.herdr) return 'herdr'
   if (env.tmux) return 'tmux'
   if (env.zellij) return 'zellij'
@@ -313,9 +319,12 @@ export function shellQuote(argv: readonly string[]): string {
   return argv.map(a => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)).join(' ')
 }
 
+/** The multiplexers that open splits and tabs (hc has neither: hcRunArgv). */
+export type PaneMux = Exclude<Mux, 'hc'>
+
 /** The command that opens a split to the right running `follow` (herdr: the
  * split alone; the follow line is then run in the pane it names). */
-export function splitArgv(mux: Mux, follow: readonly string[], herdrPane?: string): string[] {
+export function splitArgv(mux: PaneMux, follow: readonly string[], herdrPane?: string): string[] {
   if (mux === 'tmux') return ['tmux', 'split-window', '-h', '-d', '-P', '-F', '#{pane_id}', '--', ...follow]
   if (mux === 'zellij') return ['zellij', 'run', '--direction', 'right', '--close-on-exit', '--name', 'sigil', '--', ...follow]
   return ['herdr', 'pane', 'split', ...(herdrPane ? [herdrPane] : ['--current']), '--direction', 'right', '--no-focus']
@@ -332,11 +341,79 @@ export type TabPlace = { cwd: string; workspace?: string; layout: string }
 /** The command that opens a tab of its own running `follow`, keeping this
  * session's tab in front where the multiplexer can (herdr: the tab alone; the
  * follow line is then run in the pane it names, as for a split). */
-export function tabArgv(mux: Mux, follow: readonly string[], place: TabPlace): string[] {
+export function tabArgv(mux: PaneMux, follow: readonly string[], place: TabPlace): string[] {
   if (mux === 'tmux') return ['tmux', 'new-window', '-d', '-P', '-F', '#{pane_id}', '-n', TAB_LABEL, '-c', place.cwd, '--', ...follow]
   if (mux === 'zellij') return ['zellij', 'action', 'new-tab', '--name', TAB_LABEL, '--cwd', place.cwd, '--layout', place.layout]
   const workspace = place.workspace ? ['--workspace', place.workspace] : []
   return ['herdr', 'tab', 'create', ...workspace, '--cwd', place.cwd, '--label', TAB_LABEL, '--no-focus']
+}
+
+/** The name of the view's hc terminal: `sigil-` and this session's terminal id
+ * (one view per agent), within hc's rule for names (1-32 of a-z 0-9 - _). */
+export function hcName(terminal: string): string {
+  return `sigil-${terminal.toLowerCase().replace(/[^a-z0-9_-]/g, '-')}`.slice(0, 32)
+}
+
+/** Herdr Core has no splits or tabs: either placement is one background
+ * terminal, named (`hc attach NAME` opens it), a child of this session's
+ * terminal (it ends with it), typing no note into the agent when `q` closes
+ * it, and removed once it has. */
+export function hcRunArgv(name: string, cwd: string, follow: readonly string[]): string[] {
+  return ['hc', 'run', '--bg', '--no-notify', '--rm', '--name', name, '--cwd', cwd, '--label', 'sigil=view', '--', ...follow]
+}
+
+/** `hc get NAME --json`: the terminal by that name (exit 3: none). */
+export function hcGetArgv(name: string): string[] {
+  return ['hc', 'get', name, '--json']
+}
+
+/** What `hc get` (or `hc run --bg`) says of a terminal: its address, whether it
+ * is live, and the control file when it runs `sigil frames follow` on one in a
+ * private directory of a view's own (CONTROL_PREFIX) — a view to reuse. */
+export function hcTerminalOf(stdout: string): { address?: string; isLive: boolean; control?: string } | undefined {
+  try {
+    const got = JSON.parse(stdout)
+    if (typeof got !== 'object' || got === null || 'error' in got) return undefined
+    const argv: unknown[] = Array.isArray(got.argv) ? got.argv : []
+    const at = argv.findIndex((a, i) => a === 'follow' && argv[i - 1] === 'frames')
+    const named = at < 0 ? undefined : argv[at + 1]
+    const control = typeof named === 'string' ? named : ''
+    const dir = control.split('/').slice(-2)
+    const isOurs = dir.length === 2 && dir[0]?.startsWith(CONTROL_PREFIX) === true && dir[1] === CONTROL_NAME
+    return {
+      ...(typeof got.address === 'string' ? { address: got.address } : {}),
+      isLive: got.state === 'live',
+      ...(isOurs ? { control } : {}),
+    }
+  } catch {
+    return undefined
+  }
+}
+
+/** How the person opens the view's hc terminal, which nothing shows until they do. */
+export function hcAttachWords(name: string): string {
+  return `they open it with \`hc attach ${name}\` (ctrl+\\ detaches; \`hc read --lines 0 ${name}\` prints its screen)`
+}
+
+/** The reply's first line for a view in hc: opened (with the terminal's
+ * address when hc said it) or shown in one already up. */
+export function hcWhere(name: string, live: readonly string[], opened?: { address?: string }): string {
+  const at = opened?.address ? ` (${opened.address})` : ''
+  return opened
+    ? `Opened an hc terminal ${name}${at} running sigil view live (it redraws on every save; q closes it); `
+      + `${hcAttachWords(name)}: ${shellQuote(live)}.`
+    : `Shown in the hc terminal ${name} running sigil view live; ${hcAttachWords(name)}: ${shellQuote(live)}.`
+}
+
+/** The reply when the view's name is held by a live terminal running anything else. */
+export function hcBusyText(name: string): string {
+  return `sigil: the hc terminal ${name} is running something other than a sigil view; \`hc kill ${name}\` frees the name.`
+}
+
+/** The reply when display is multiplex and no multiplexer was found. */
+export function noMuxText(fallback: string): string {
+  return 'sigil: display is multiplex, but no Herdr Core (hc), herdr, tmux or zellij session was found; '
+    + `${fallback}.`
 }
 
 /** The zellij layout a view's tab opens with: one pane running `follow`,

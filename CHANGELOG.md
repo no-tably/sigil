@@ -42,6 +42,29 @@ Fixes for problems an agent met using 0.7.1 on a real two-spec design
   too), naming both specs. A renamed spec file re-exported into its old folder
   now takes `--replace` (its delta still reports the rename); `manifest.json`
   and `delta.json` are unchanged.
+- **The viewer finds Herdr Core.** Inside Herdr Core (`hc`) neither `HERDR_ENV`
+  nor `TMUX` is set, so the Claude Code mod and the pi extension said "no
+  multiplexer" there and `display auto` drew in the pane or widget. Both now take
+  `HC_TERMINAL_ID` with a live socket in `HC_TERMINAL_SOCKET` as Herdr Core, ahead
+  of herdr, tmux and zellij (a stale socket falls through to them). hc has no
+  splits or tabs, so `multiplex` starts one background terminal,
+  `hc run --bg --no-notify --rm --name sigil-<terminal id> -- … frames follow
+  CONTROL`, for either placement. Its exit types no note into the agent, and it
+  ends with the agent's terminal. The reply tells the agent to pass on
+  `hc attach NAME`, since nothing shows the terminal until the person opens it. A
+  live terminal by that name that is already following a view's control file is
+  reused, also after a reload. One running anything else is reported in the
+  reply and left alone. `/sigil-pane display` says `(hc detected)`.
+- **One pathway for a live view started by hand.** The skill's "Showing the
+  user" has a **Where am I?** table: in order, how to tell Herdr Core, herdr,
+  tmux, zellij or none apart, the command that starts (or reuses) the view in
+  each, and what to tell the user. Every row runs `sigil frames follow CONTROL`,
+  so the view can be pointed at another file, view or run without opening a
+  second one. It also notes the herdr trap: `herdr pane current` succeeds outside
+  herdr. The README, `docs/tools.md` and the plugin READMEs now link to the table
+  instead of each listing "herdr, tmux or zellij".
+- The pi extension's test driver also clears `HC_TERMINAL_*` and `HERDR_PANE_ID`, so
+  its results no longer depend on the multiplexer the tests run in.
 
 ## 0.7.1 — 2026-11-05
 

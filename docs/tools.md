@@ -893,7 +893,15 @@ the new value and the next view draws there.
   without being asked needs 144 columns. Below that, the reply says it's waiting
   and names `/sigil-pane`, which opens it at any width.
 - `multiplex` opens a split to the right in herdr, tmux or zellij, running
-  `sigil frames follow CONTROL`. That loop runs `sigil view` live with the flags in the
+  `sigil frames follow CONTROL`. Herdr Core (`hc`) has no splits or tabs, so there it
+  starts one background terminal, `hc run --bg --no-notify --rm --name
+  sigil-<terminal id> --cwd DIR -- python3 … frames follow CONTROL`, whose exit types
+  no note into the agent and which ends with the agent's own terminal. Nothing shows
+  it until the person opens it, so the reply says how: `hc attach NAME`. Before
+  starting one it asks `hc get NAME`; a live terminal by that name already following
+  a view's control file (one the plugin lost track of across a reload) is reused by
+  rewriting that file, and one running anything else is named in the reply, not
+  taken over. That loop runs `sigil view` live with the flags in the
   control file and restarts it each time the agent's next call rewrites the file.
   Pressing `q` in the split closes it. With the plugin option `placement` set to
   `tab` (`/sigil-pane placement tab`, or `/config sigil.placement=tab`) it opens in
@@ -907,8 +915,12 @@ the new value and the next view draws there.
   file's flags carry `frame` and `play` as `sigil view`'s `--frame` and `--play` (a run
   with neither starts on its last frame, as in the pane), and the reply reads the
   run at that frame. From there the split's own keys drive it.
-- `auto`, the default, picks `multiplex` when `HERDR_ENV`, `TMUX` or `ZELLIJ` is
-  set, and `mod` otherwise.
+- `auto`, the default, picks `multiplex` inside a multiplexer and `mod` otherwise.
+  The multiplexer is the first of: Herdr Core (`HC_TERMINAL_ID` set and
+  `HC_TERMINAL_SOCKET` naming a socket that is there; `HERDR_ENV` is unset inside it),
+  herdr (`HERDR_ENV`), tmux (`TMUX`), zellij (`ZELLIJ`). `detectMux` in
+  `plugin/claude/hooks/logic.ts` is that rule, and the skill's **Where am I?** table
+  gives the same order to an agent starting a view by hand.
 
 ## The pi viewer
 
@@ -930,8 +942,8 @@ Claude Code, with these differences:
   as the viewer's keys, shown in the status line), `left` and `right`, which pan a
   panned drawing half a widget across, and `close`. With no words it
   reopens the widget.
-- `multiplex` opens the same split (or, with `placement` `tab`, the same tab),
-  running `sigil frames follow`.
+- `multiplex` opens the same split (or, with `placement` `tab`, the same tab;
+  in Herdr Core the same background terminal), running `sigil frames follow`.
 - pi has no plugin settings, so `/sigil-pane display VALUE`, `/sigil-pane layout
   VALUE` and `/sigil-pane placement VALUE` save to the shared settings file
   (`~/.config/sigil/viewer.json`). For one session, `pi --sigil-display
@@ -967,12 +979,14 @@ finds the same command and the same words.
 - **`/sigil-pane placement`** and **`/sigil-pane placement VALUE`** do the same for
   where `multiplex` opens the view: `split` (the default) a split to the right of
   the session, `tab` a tab of its own labelled `sigil view` (a herdr tab, a tmux
-  window, a zellij tab). It changes nothing for `mod`.
+  window, a zellij tab). It changes nothing for `mod`, nor in Herdr Core, where
+  both are the one background terminal.
 - **The values**: `mod` draws inside the agent's own UI (a pane, a widget),
   `multiplex` opens a split to the right running `sigil view` live (through
-  `sigil frames follow`), and `auto` picks `multiplex` when `HERDR_ENV`, `TMUX` or
-  `ZELLIJ` is set, and `mod` otherwise. `resolveDisplay` in
-  `plugin/claude/hooks/logic.ts` is the rule; a plugin in TypeScript imports it.
+  `sigil frames follow`; in Herdr Core a named background terminal), and `auto` picks
+  `multiplex` inside Herdr Core, herdr, tmux or zellij (`detectMux`'s order), and `mod`
+  otherwise. `resolveDisplay` in `plugin/claude/hooks/logic.ts` is the rule; a plugin
+  in TypeScript imports it.
 - **The split's control file** is private. It names the `sigil view` command line
   the split runs, and a `--dialect` there is Python code, so a host writes it as
   `control.json`, mode 0600, in a directory of its own that only this user can
@@ -995,6 +1009,7 @@ finds the same command and the same words.
 
   ```
   display: auto → multiplex (herdr detected) · from /config sigil.display
+  display: auto → multiplex (hc detected) · from the default
   display: mod · from SIGIL_DISPLAY · auto here → mod (no multiplexer detected)
   ```
 
@@ -1016,13 +1031,15 @@ finds the same command and the same words.
   ```
 
   A multiplex reply names the placement: `Opened a herdr tab running sigil view
-  live …`, `Shown in the tmux split …`.
+  live …`, `Shown in the tmux split …`. In Herdr Core it names the terminal and how
+  to open it: ``Opened an hc terminal sigil-t5b (t5q) running sigil view live (…);
+  they open it with `hc attach sigil-t5b` …``.
 
 ## OpenCode
 
 OpenCode gets the skill and commands but no viewer plugin. To show a design live
-there, run `sigil view FILE` in a herdr, tmux or zellij split; the agent reads
-`sigil view FILE --once`. Checked on 2026-10-07:
+there, start the view as the skill's **Where am I?** table says (Herdr Core, herdr,
+tmux, zellij, or a second terminal); the agent reads `sigil view FILE --once`. Checked on 2026-10-07:
 
 - OpenCode's published plugin docs (opencode.ai/docs/plugins) cover server
   plugins only: hooks, events and custom tools. Nothing there draws in the TUI.
@@ -1054,7 +1071,8 @@ it writes nothing but the chart on stdout.
 
 ## `sigil frames`
 
-What the Claude Code pane and the pi widget run; not meant to be typed.
+What the Claude Code pane and the pi widget run. Only `follow` is typed by hand,
+by an agent starting a live view itself (the skill's **Where am I?**).
 
 - `sigil frames draw FILE [--view graph|tree|flow|run] [--depth N|all] [--width N]
   [--height N] [--layout auto|wrap|pan] [--scenario NAME [--from N|last] [--count N]]

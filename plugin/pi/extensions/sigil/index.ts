@@ -1,13 +1,14 @@
 // The Sigil viewer inside pi: a `sigil_view` tool the agent calls and a
 // /sigil-pane command, drawing a document in a widget above the editor (`sigil frames`'
 // theme-coloured rows as truecolour text, redrawn on every save, a simulated
-// run stepped or played) or, in a multiplexer, in a split (or tab) running
+// run stepped or played) or, in a multiplexer, in a split (or tab; in Herdr
+// Core, a background hc terminal) running
 // `sigil view` live. The display rule, the requests and the split commands are the Claude
 // Code mod's (logic.ts, copied beside this file by build.py). Nothing here
 // imports pi itself, so it loads in any pi that has extensions; the
 // repository's plugin/pi/README.md has the layout.
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -16,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 import {
   DEFAULT_WIDTH, DISPLAYS, LAYOUTS, PLACEMENTS, START_SPEED, SUPERSEDED, UNASKED_COLUMNS, VIEWS,
   CONTROL_PREFIX, aheadFrom, askedFrame, cellWidth, controlPath, cutCells, drawnRuns, heldBy, detectMux, displayReport, drawArgv, drawnFrame, followArgv, frameIndex, frameMs,
+  hcGetArgv, hcName, hcRunArgv, hcTerminalOf, hcBusyText, hcWhere, noMuxText,
   herdrPaneGetArgv, herdrPaneOf, herdrReadyArgv, herdrWorkspaceOf,
   lastFrame, layoutReport, nextSpeed, panTo, parseCommandArgs, parseDisplayArgs, parseDrawing, parseLayoutArgs, parsePlacementArgs, parseRequest,
   pickDisplay, pickLayout, pickPlacement, placementReport, playbackFor, playTick, replyText, resolveDisplay, runLines, shellQuote, slot, splitArgv,
@@ -36,7 +38,7 @@ type Drawing = {
   clusters?: { frames?: [number, string][][][]; path?: [number, string][][][]; legend?: [number, string][][] }
 }
 type Playback = { at: number; isPlaying: boolean }
-type Mux = 'herdr' | 'tmux' | 'zellij'
+type Mux = 'hc' | 'herdr' | 'tmux' | 'zellij'
 type Split = { mux: Mux; control: string; pane?: string; placement: Placement }
 
 // The part of pi's extension API this uses, as its docs describe it.
@@ -60,6 +62,15 @@ type Pi = {
   getFlag(name: string): unknown
   exec(command: string, args: string[], options?: { timeout?: number }): Promise<ExecResult>
   on(event: string, handler: (event: unknown, ctx: Ctx) => unknown): void
+}
+
+/** Whether `path` is a socket (HC_TERMINAL_SOCKET: Herdr Core's, while it runs). */
+function isSocket(path: string | undefined): string | undefined {
+  try {
+    return path && statSync(path).isSocket() ? path : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export const TOOL = 'sigil_view'
@@ -286,7 +297,12 @@ export default function sigil(pi: Pi): void {
   /** RPC mode: pi speaks JSON on stdout, so it is no terminal, and it sends a
    * client only text widgets (a component widget is dropped). */
   const isTextOnly = () => !process.stdout.isTTY
-  const env = () => ({ herdr: process.env.HERDR_ENV, tmux: process.env.TMUX, zellij: process.env.ZELLIJ })
+  /** The multiplexer's variables; HC_TERMINAL_SOCKET only when it is a socket
+   * (a core that is down leaves none, and a stale variable falls through). */
+  const env = () => ({
+    hc: process.env.HC_TERMINAL_ID, hcSocket: isSocket(process.env.HC_TERMINAL_SOCKET),
+    herdr: process.env.HERDR_ENV, tmux: process.env.TMUX, zellij: process.env.ZELLIJ,
+  })
   /** The display setting by precedence: --sigil-display, SIGIL_DISPLAY, the
    * shared settings file (read on each use), else auto. */
   const setting = () => pickDisplay([
@@ -578,7 +594,7 @@ export default function sigil(pi: Pi): void {
   /** The command that opens the view's split or tab (`placement`) running
    * `follow`; a zellij tab's layout file is written first, a herdr tab opens
    * in this session's workspace (`herdr pane get`). */
-  async function openArgv(ctx: Ctx, mux: Mux, placement: Placement, follow: readonly string[], control: string): Promise<string[]> {
+  async function openArgv(ctx: Ctx, mux: Exclude<Mux, 'hc'>, placement: Placement, follow: readonly string[], control: string): Promise<string[]> {
     const herdrPane = mux === 'herdr' ? process.env.HERDR_PANE_ID : undefined
     if (placement === 'split') return splitArgv(mux, follow, herdrPane)
     const layoutFile = zellijLayoutPath(control)
@@ -602,17 +618,18 @@ export default function sigil(pi: Pi): void {
     const req = { ...asked.request, file: path }
     request = req
     const mux = detectMux(env())
-    if (mux === null) {
-      return `sigil: display is multiplex, but no herdr, tmux or zellij session was found; /${COMMAND} display mod draws in the widget.`
-    }
+    if (mux === null) return noMuxText(`/${COMMAND} display mod draws in the widget`)
     const layout = layoutSetting().choice
     const placement = placementSetting().choice
     const live = viewArgv(req, layout, splitStart(asked))
     const control = JSON.stringify({ argv: live })
-    if (split !== null && split.mux === mux && split.placement === placement && (await isAlive(split))) {
+    // hc has no splits or tabs: either placement is its one terminal
+    if (split !== null && split.mux === mux && (mux === 'hc' || split.placement === placement) && (await isAlive(split))) {
       await writeControl(split.control, control)
+      if (mux === 'hc') return about(req, asked, hcWhere(split.pane ?? '', live))
       return about(req, asked, `Shown in the ${mux} ${placement} running sigil view live: ${shellQuote(live)}.`)
     }
+    if (mux === 'hc') return showInHc(ctx, req, asked, placement, live, control)
     // a directory only this user can enter (mkdtemp: 0700), the file 0600: the
     // control file names what `sigil view` runs (logic.ts CONTROL_PREFIX)
     const opened: Split = { mux, placement, control: controlPath(await mkdtemp(join(tmpdir(), CONTROL_PREFIX))) }
@@ -636,6 +653,30 @@ export default function sigil(pi: Pi): void {
       + `q closes it): ${shellQuote(live)}.`)
   }
 
+  /** Herdr Core: the view runs in one named background terminal, `sigil-` and
+   * this session's terminal id. A live one by that name already following a
+   * view's control file is reused (after a reload too); else one is started. */
+  async function showInHc(ctx: Ctx, req: ViewRequest, asked: Asked, placement: Placement,
+                          live: string[], control: string): Promise<string> {
+    const name = hcName(process.env.HC_TERMINAL_ID ?? '')
+    const get = hcGetArgv(name)
+    const got = await pi.exec(get[0] ?? 'hc', get.slice(1), { timeout: 10000 }).catch(() => undefined)
+    const found = got?.code === 0 ? hcTerminalOf(got.stdout) : undefined
+    if (found?.isLive) {
+      if (found.control === undefined) return hcBusyText(name)
+      await writeControl(found.control, control)
+      split = { mux: 'hc', placement, control: found.control, pane: name }
+      return about(req, asked, hcWhere(name, live))
+    }
+    const opened: Split = { mux: 'hc', placement, control: controlPath(await mkdtemp(join(tmpdir(), CONTROL_PREFIX))), pane: name }
+    await writeControl(opened.control, control)
+    const argv = hcRunArgv(name, ctx.cwd, followArgv(SIGIL, opened.control))
+    const ran = await pi.exec(argv[0] ?? 'hc', argv.slice(1), { timeout: 30000 })
+    if (ran.code !== 0) return `sigil: could not open an hc terminal ${name}: ${(ran.stderr || ran.stdout).trim()}`
+    split = opened
+    return about(req, asked, hcWhere(name, live, { address: hcTerminalOf(ran.stdout)?.address }))
+  }
+
   async function show(ctx: Ctx, input: Record<string, unknown>, isAsked: boolean): Promise<string> {
     // the file as the request stores it (its full path), so naming the shown
     // file again keeps its run
@@ -648,7 +689,7 @@ export default function sigil(pi: Pi): void {
 
   pi.registerFlag(FLAG, {
     description: 'Where the sigil viewer draws: mod (a widget above the editor), multiplex '
-      + '(a herdr / tmux / zellij split running sigil view live) or auto (multiplex inside a multiplexer, else mod). '
+      + '(an hc terminal, or a herdr / tmux / zellij split, running sigil view live) or auto (multiplex inside a multiplexer, else mod). '
       + `Unset: SIGIL_DISPLAY, then ${settingsPath()} (/${COMMAND} display sets it), then auto.`,
     type: 'string',
   })
@@ -660,7 +701,7 @@ export default function sigil(pi: Pi): void {
   })
   pi.registerFlag(PLACEMENT_FLAG, {
     description: 'Where the multiplex display opens sigil view: split (a pane beside this session, to the right) '
-      + 'or tab (a tab of its own: herdr tab, tmux window, zellij tab). '
+      + 'or tab (a tab of its own: herdr tab, tmux window, zellij tab); in Herdr Core both are one background hc terminal. '
       + `Unset: SIGIL_PLACEMENT, then ${settingsPath()} (/${COMMAND} placement sets it), then split.`,
     type: 'string',
   })

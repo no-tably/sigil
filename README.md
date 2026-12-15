@@ -165,9 +165,14 @@ is the plugin's `display` option:
 - `multiplex` opens a herdr, tmux or zellij split that runs `sigil view` live, and
   the agent's later calls update it. Nothing draws in Claude Code. With the
   `placement` option set to `tab` (`/sigil-pane placement tab`), it opens a tab
-  (a tmux window) labelled `sigil view` instead of a split.
-- `auto` (the default) picks `multiplex` when `HERDR_ENV`, `TMUX` or `ZELLIJ` is
-  set, and `mod` otherwise.
+  (a tmux window) labelled `sigil view` instead of a split. In Herdr Core (`hc`),
+  which has no splits or tabs, either placement is one background terminal named
+  `sigil-<terminal id>`; the reply tells you to open it with `hc attach NAME`.
+- `auto` (the default) picks `multiplex` inside a multiplexer and `mod`
+  otherwise. It checks Herdr Core first (`HC_TERMINAL_ID` with the socket in
+  `HC_TERMINAL_SOCKET`), then `HERDR_ENV`, `TMUX` and `ZELLIJ`: the
+  skill's [Where am I?](skills/sigil/SKILL.md#where-am-i) order, which an agent
+  without a viewer follows by hand.
 
 Set it with `/sigil-pane display mod|multiplex|auto` (`/sigil-pane display`
 says what it is now and what `auto` picks here), in `/config`, or under
@@ -199,7 +204,8 @@ Provides the `sigil` skill and the `/sigil-view` and `/sigil-lint` prompts.
 The pi package also carries a viewer extension, which works like the Claude Code
 mod. The agent gets a `sigil_view` tool, and you get a `/sigil-pane` command. With
 `mod` display it draws in a widget above the editor, and a widget you didn't ask
-for needs 144 columns. With `multiplex` it opens a herdr, tmux or zellij split, or
+for needs 144 columns. With `multiplex` it opens a herdr, tmux or zellij split (in
+Herdr Core, a background `hc` terminal you open with `hc attach NAME`), or
 a tab with `/sigil-pane placement tab` (`--sigil-placement`, `SIGIL_PLACEMENT`).
 `auto` picks between them the same way. Choose with `/sigil-pane display
 mod|multiplex|auto`, which saves it to `~/.config/sigil/viewer.json`; for one
@@ -217,7 +223,8 @@ Provides the `sigil` skill and the `/sigil-view` and `/sigil-lint` commands.
 (OpenCode also discovers skills in `~/.claude/skills` and `.agents/skills`.)
 
 OpenCode gets no viewer plugin. To watch a design live, run `sigil view FILE` in a
-herdr, tmux or zellij split; the agent reads `sigil view FILE --once`.
+split or a terminal of its own (the skill's [Where am I?](skills/sigil/SKILL.md#where-am-i)
+says how in Herdr Core, herdr, tmux and zellij); the agent reads `sigil view FILE --once`.
 [`docs/tools.md`](./docs/tools.md#opencode) says why.
 
 ## Simulation

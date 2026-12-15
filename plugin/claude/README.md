@@ -36,7 +36,9 @@ those rows stay text until the engine's Raster takes wide cells.
 `/sigil-pane placement [split|tab]` whether `multiplex` opens the view in a split
 to the right (`split`, the default) or in a tab of its own labelled `sigil view`
 (`tab`: a herdr tab in the session's workspace, a tmux window, a zellij tab, opened
-without taking the focus where the multiplexer allows). Each writes the plugin's
+without taking the focus where the multiplexer allows). Herdr Core (`hc`) has
+neither: both are one background terminal, `sigil-<terminal id>`, which the reply
+tells the person to open with `hc attach NAME`. Each writes the plugin's
 own `/config` row (`<plugin>.display`, `<plugin>.layout`, `<plugin>.placement`)
 with `$.config.set`, which reloads the module with the new option. An open split
 or tab is reused only while its placement matches the option. It follows the
