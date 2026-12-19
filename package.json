@@ -1,0 +1,36 @@
+{
+  "name": "sigil",
+  "version": "0.7.2",
+  "description": "Sigil: a compact notation for system designs, with a linter, a checker, a terminal viewer and run simulator, and an export (build skeleton or Mermaid).",
+  "author": "Ian Patrick",
+  "keywords": [
+    "architecture",
+    "diagram",
+    "lint",
+    "mermaid",
+    "notation",
+    "pi-package",
+    "sigil",
+    "system-design"
+  ],
+  "type": "module",
+  "files": [
+    "extensions",
+    "skills",
+    "prompts",
+    "README.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/sigil/index.ts"
+    ],
+    "skills": [
+      "./skills"
+    ],
+    "prompts": [
+      "./prompts/*.md"
+    ]
+  },
+  "homepage": "https://no-tably.github.io/sigil/",
+  "repository": "https://github.com/no-tably/sigil"
+}
