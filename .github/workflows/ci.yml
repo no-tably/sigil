@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: ["**"]
+    branches: ["**", "!pi"]       # `pi` holds built packages (the pi-branch job)
     tags: ["v*"]
   pull_request:
 
@@ -103,3 +103,32 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
           generate_release_notes: true
+
+  pi-branch:
+    # The released pi package as one commit on the `pi` branch, tagged pi-vX.Y.Z,
+    # so `pi install git:github.com/no-tably/sigil@pi-vX.Y.Z` (or `@pi`) works.
+    # The commit holds the release's own sigil-pi archive, unzipped.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sigil-dist
+          path: dist
+
+      - name: Commit the pi package onto the pi branch and push it with its tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if git ls-remote --exit-code --heads origin pi > /dev/null; then
+            git fetch --no-tags origin "+refs/heads/pi:refs/remotes/origin/pi"
+          fi
+          unzip -q "dist/sigil-pi-${version}.zip" -d pkg
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          python3 tools/pi_branch.py "pkg/sigil-pi-${version}" --source "${GITHUB_SHA}"
+          git push origin "refs/heads/pi:refs/heads/pi" "refs/tags/pi-v${version}"

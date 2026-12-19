@@ -206,9 +206,16 @@ The commands become explicit-only skills: invoke them as `$sigil-view` /
 ### pi
 
 ```sh
+pi install git:github.com/no-tably/sigil@pi-v<version>   # one release, pinned
+pi install git:github.com/no-tably/sigil@pi              # or follow the latest
+# or from a release archive
 unzip sigil-pi-<version>.zip
 pi install ./sigil-pi-<version>        # add -l to install for this project only
 ```
+
+The `pi` branch holds only the built pi package, one commit per release, each
+tagged `pi-v<version>` (CI's `pi-branch` job, `tools/pi_branch.py`); the main
+branch is not a pi package, so install from `@pi` or a `pi-v` tag, never `@main`.
 
 Provides the `sigil` skill and the `/sigil-view` and `/sigil-lint` prompts.
 

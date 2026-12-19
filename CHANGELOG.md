@@ -2,6 +2,16 @@
 
 Each release's notes, newest first. The same text is the GitHub release's description.
 
+## Unreleased
+
+### Added
+
+- **`pi install git:github.com/no-tably/sigil@pi-v<version>`.** Each release's pi
+  package is also one commit on the `pi` branch, tagged `pi-v<version>`, so pi
+  installs it from git (`@pi` follows the latest). CI's `pi-branch` job commits it
+  from the release's own `sigil-pi` archive with `tools/pi_branch.py`; 0.7.2 was
+  published there by hand.
+
 ## 0.7.2 — 2026-12-15
 
 Agent usability. The skill now says to keep one design, refined in place, and to
