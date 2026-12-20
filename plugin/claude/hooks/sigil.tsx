@@ -91,7 +91,7 @@ let playTimer: { cancel: () => void } | null = null
 let seenMtime = 0
 let columns = DEFAULT_WIDTH // the pane body's width as last drawn
 let paneRows = 0 // the pane body's rows as last drawn (auto's layout picks by them; 0: unknown)
-let layout: LayoutChoice = 'auto' // the plugin's `layout` option, set when the module loads
+let layout: LayoutChoice = 'wrap' // the plugin's `layout` option, set when the module loads
 let placement: Placement = 'split' // the plugin's `placement` option (a split or a tab), set so too
 let drawingFor = '' // the request + size the latest redraw is for ('' once it drew; kept when it failed)
 let drawSeq = 0 // counts redraws: only the latest stores what it drew
@@ -153,12 +153,12 @@ async function located($: $, file: string): Promise<string | { error: string }> 
 /** What a redraw at `width` is for: the request and the pane's size (its rows
  * count only for auto, which picks by them). */
 function drawKey(req: ViewRequest, width: number): string {
-  return JSON.stringify([req, width, layout === 'auto' ? paneRows : 0])
+  return JSON.stringify([req, width, layout === 'wrap' ? paneRows : 0])
 }
 
 /** `sigil frames`' drawing of the request at `width`; a run's window from `from` (windowStart). */
 async function runPane($: $, req: ViewRequest, width: number, from: number): Promise<Drawing | { error: string }> {
-  const pane = { layout, from, ...(layout === 'auto' && paneRows > 0 ? { height: paneRows } : {}) }
+  const pane = { layout, from, ...(layout === 'wrap' && paneRows > 0 ? { height: paneRows } : {}) }
   const ran = await $.process.run(drawArgv(await scriptPath($), req, width, pane), { timeoutMs: 60000 })
     .catch((err: unknown) => ({ exitCode: 1, stdout: '', stderr: String(err) }))
   return ran.exitCode === 0 ? parseDrawing(ran.stdout) : { error: ran.stderr.trim().split('\n').pop() ?? 'sigil frames failed' }
@@ -183,7 +183,7 @@ async function redraw($: $, req: ViewRequest, width: number, from?: number): Pro
   }
   drawingFor = ''
   got.width = width
-  got.height = layout === 'auto' ? paneRows : 0
+  got.height = layout === 'wrap' ? paneRows : 0
   await update($, drawing, () => got)
   await update($, failure, () => null)
   await update($, playback, p => ({ ...p, at: Math.min(p.at, lastFrame(got)) }))
@@ -210,7 +210,7 @@ function drawAhead($: $, req: ViewRequest, shown: Drawing, isPlaying: boolean): 
   isDrawingAhead = true
   const seq = drawSeq
   $.clock.after(0, () => void runPane($, req, columns, from).then(got => {
-    if (seq === drawSeq && !('error' in got)) ahead = { key, drawing: { ...got, width: columns, height: layout === 'auto' ? paneRows : 0 } }
+    if (seq === drawSeq && !('error' in got)) ahead = { key, drawing: { ...got, width: columns, height: layout === 'wrap' ? paneRows : 0 } }
   }).finally(() => { isDrawingAhead = false }))
 }
 
@@ -492,13 +492,12 @@ async function displayCommand($: $, current: unknown, choice: DisplayChoice | un
 async function layoutCommand($: $, current: unknown, choice: LayoutChoice | undefined): Promise<string> {
   const key = await optionKey($, 'layout')
   const source = `/config ${key}`
-  const shown = (await read($, drawing))?.layout
-  if (choice === undefined) return layoutReport(layoutOf(current), source, shown)
-  if (choice === current) return `${layoutReport(choice, source, shown)} (unchanged)`
+  if (choice === undefined) return layoutReport(layoutOf(current), source)
+  if (choice === current) return `${layoutReport(choice, source)} (unchanged)`
   const set = await $.config.set({ key, value: choice })
     .catch((err: unknown) => ({ deny: err instanceof Error ? err.message : String(err) }))
   if (set.deny !== undefined) return `sigil: layout stays ${layoutOf(current)}: ${set.deny}`
-  return `${layoutReport(choice, source)}\nThe next drawing is laid out ${choice === 'auto' ? 'as fits the pane best' : `to ${choice}`}.`
+  return `${layoutReport(choice, source)}\nThe next drawing is laid out to ${choice}.`
 }
 
 /** `/sigil-pane placement [VALUE]`: the setting in words, or the row changed
@@ -580,8 +579,8 @@ export const register: Register = (on, options) => {
     const pace = await read($, speed)
     const width = Math.max(20, Math.min(e.props.bodyColumns, RASTER_COLUMNS))
     const rows = e.props.scroll.bodyRows
-    const resized = shown !== null && (shown.width !== width || (layout === 'auto' && shown.height !== rows))
-    if (req !== null && resized && drawingFor !== JSON.stringify([req, width, layout === 'auto' ? rows : 0])) {
+    const resized = shown !== null && (shown.width !== width || (layout === 'wrap' && shown.height !== rows))
+    if (req !== null && resized && drawingFor !== JSON.stringify([req, width, layout === 'wrap' ? rows : 0])) {
       columns = width
       paneRows = rows
       drawingFor = drawKey(req, width)

@@ -84,10 +84,11 @@ class ScreenOnceAndFrames(unittest.TestCase):
                     packed = frames.packed(rows, frames.HexStyles(), tables)
                     for y, prow in enumerate(packed):
                         cells = "".join(t for t, _ in prow)
-                        self.assertEqual(len(cells), kit.cell_width(want[y]), want[y])
+                        drawn = "".join(t for t, _ in rows[y])   # trailing blanks kept
+                        self.assertEqual(len(cells), kit.cell_width(drawn), drawn)
                         whole = dict(tables[y])
                         self.assertEqual("".join(whole.get(x, c) for x, c in enumerate(cells)
-                                                 if c != frames.WIDE_TAIL), want[y])
+                                                 if c != frames.WIDE_TAIL), drawn)
 
 
 if __name__ == "__main__":

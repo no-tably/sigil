@@ -32,7 +32,7 @@ those rows stay text until the engine's Raster takes wide cells.
 
 `/sigil` is the skill's own command, so the mod's command is `/sigil-pane`.
 `/sigil-pane display [mod|multiplex|auto]` says or sets where it draws,
-`/sigil-pane layout [auto|wrap|pan]` how a wide drawing fits, and
+`/sigil-pane layout [wrap|pan]` how a wide drawing fits, and
 `/sigil-pane placement [split|tab]` whether `multiplex` opens the view in a split
 to the right (`split`, the default) or in a tab of its own labelled `sigil view`
 (`tab`: a herdr tab in the session's workspace, a cmux tab in the session's pane, a tmux window, a zellij tab, opened

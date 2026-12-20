@@ -95,22 +95,16 @@ class DrawTest(unittest.TestCase):
                 for ch in text:
                     self.assertNotIn(unicodedata.east_asian_width(ch), ("W", "F"), ch)
 
-    def test_layout_wrap_fits_pan_keeps_auto_picks_by_the_pane(self):
+    def test_layout_wrap_fits_and_is_the_default_pan_keeps(self):
         wide = ["draw", str(SHOP), "--view", "graph", "--width", "30"]
         wrapped, panned = run_pane(*wide, "--layout", "wrap"), run_pane(*wide, "--layout", "pan")
         self.assertEqual((wrapped["layout"], panned["layout"]), ("wrap", "pan"))
         widest = lambda out: max(len(ln) for ln in text_of(out["frames"][0]))
         self.assertLessEqual(widest(wrapped), 30)
         self.assertGreater(widest(panned), 30)                  # the natural layout
-        self.assertEqual(run_pane(*wide)["layout"], "wrap")     # auto without a height
-        g = parse_document(SHOP.read_text(encoding="utf-8"))
-        kw = dict(depth=1, payloads=False, notes="off", triggers=True, spaced=True,
-                  access=False, mods=False, events="nodes")
-        for height in (5, 400):
-            rows, w = app.compose_view(g, "graph", width=None, rows=height, **kw)
-            fit, fw = app.compose_view(g, "graph", width=30, rows=height, **kw)
-            self.assertEqual(run_pane(*wide, "--height", str(height))["layout"],
-                             app.pick_layout((w, len(rows)), (fw, len(fit)), 30, height))
+        for height in (5, 400):                                 # whatever the pane's height
+            self.assertEqual(run_pane(*wide, "--height", str(height))["layout"], "wrap")
+        self.assertEqual(run_pane(*wide, "--layout", "auto")["layout"], "wrap")   # the old default
 
     def test_wide_and_zero_width_characters_become_one_cell(self):
         tables: list = []

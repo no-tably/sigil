@@ -633,7 +633,7 @@ describe('/sigil-pane placement', () => {
 describe('/sigil-pane layout', () => {
   const run = { origin: { kind: 'composer' as const }, presentation: { isFullscreen: true, columns: 90 } }
 
-  test("it says the setting, and a value writes the plugin's own /config row", { options: { layout: 'auto' } }, async ($, on) => {
+  test("it says the setting, and a value writes the plugin's own /config row", { options: { layout: 'wrap' } }, async ($, on) => {
     world(on, { isPlaced: true })
     const sets: { key: string; value: unknown }[] = []
     on('config.set', ($, e) => {
@@ -642,12 +642,12 @@ describe('/sigil-pane layout', () => {
     })
     await $.session.start(START)
     expect((await $.command.run({ command: 'sigil-pane', args: 'layout', ...run })).text)
-      .toBe('layout: auto · from /config sigil.layout')
+      .toBe('layout: wrap · from /config sigil.layout')
     const { text } = await $.command.run({ command: 'sigil-pane', args: 'layout pan', ...run })
     expect(sets).toEqual([{ key: 'sigil.layout', value: 'pan' }])
     expect(text).toContain('layout: pan · from /config sigil.layout')
     const bad = await $.command.run({ command: 'sigil-pane', args: 'layout side', ...run })
-    expect(bad.text).toBe('sigil: layout must be one of auto, wrap, pan (got "side")')
+    expect(bad.text).toBe('sigil: layout must be one of wrap, pan (got "side")')
   })
 
   test('sigil frames is told the layout; a panned drawing wider than the pane pans with h and l', { options: { display: 'mod', layout: 'pan' } }, async ($, on) => {

@@ -9,7 +9,7 @@ Covers:
   - --checks over a slice marks only what is drawn and counts `(k in slice)`;
   - the run view folds the lanes outside the slice into one dim lane;
   - the live keys: / picks (typing filters, a digit, enter, esc), { } step,
-    F clears; a focus change homes the view;
+    F clears (0 in the picker); a focus change homes the view;
   - a reload whose section was renamed falls back to the whole document and
     says so in the footer;
   - frames.draw(focus=): "slice", "slices", the error.
@@ -169,7 +169,7 @@ class TestSim(unittest.TestCase):
         st.frame(100, 40)
         p = st.player
         p.at = next(i for i, f in enumerate(p.trace.frames) if f.tokens)
-        st._recompose(frame=True)
+        st._recompose()
         self.assertIn("outside the slice", plain([st._bar(200)])[0])
 
 
@@ -244,6 +244,13 @@ class TestKeys(unittest.TestCase):
         st.key("esc")
         self.assertIsNone(st.picking)
         self.assertEqual(st.slice.name, "L2: Campaign")
+        st.key("/")
+        st.key("0")                                              # nothing typed: the whole design
+        self.assertIsNone(st.picking)
+        self.assertIsNone(st.slice)
+        st.key("/")
+        st.key("F")                                              # typed: a filter, not F's clear
+        self.assertEqual(st.picking, "F")
 
     def test_step_and_clear(self):
         st = self.state()
@@ -262,7 +269,12 @@ class TestKeys(unittest.TestCase):
     def test_legend_shows_the_slice(self):
         st = self.state(focus="L2")
         row = "".join(t for t, _ in app.keys_legend(st))
-        self.assertIn("/ { } F slice:L2: Campaign", row)
+        self.assertIn("/ slice:L2: Campaign  { } step  F all", row)
+
+    def test_legend_offers_F_only_with_a_focus(self):
+        row = "".join(t for t, _ in app.keys_legend(self.state()))
+        self.assertIn("/ slice:all  { } step  l lint", row)
+        self.assertNotIn("F all", row)
 
 
 class TestReload(_Doc):

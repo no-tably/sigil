@@ -783,10 +783,12 @@ def check_mod(root: Path, man: dict[str, Any], errs: list[str]) -> None:
     types = man.get("types")
     if not (isinstance(types, str) and (root / types).is_file()):
         errs.append(f"{root}: plugin.json types {types!r} missing")
-    for option, values in (("display", ["auto", "mod", "multiplex"]), ("layout", ["auto", "wrap", "pan"])):
+    for option, values in (("display", ["auto", "mod", "multiplex"]), ("layout", ["wrap", "pan"])):
         got = (man.get("userConfig") or {}).get(option)
-        if not (isinstance(got, dict) and got.get("options") == values and got.get("default") == "auto"):
-            errs.append(f"{root}: plugin.json userConfig.{option} must offer {' / '.join(values)}")
+        if not (isinstance(got, dict) and got.get("options") == values
+                and got.get("default") == values[0]):
+            errs.append(f"{root}: plugin.json userConfig.{option} must offer "
+                        f"{' / '.join(values)}, {values[0]} by default")
     for p in _entries(root):
         if p.name.endswith((".test.ts", ".test.tsx")):
             errs.append(f"{p}: a mod test shipped")

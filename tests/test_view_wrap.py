@@ -246,7 +246,8 @@ class TestOnceLayout(unittest.TestCase):
         widest = lambda rows: max(len(r) for r in rows)
         self.assertGreater(widest(self.run_once("--layout", "pan")), 60)
         self.assertLessEqual(widest(self.run_once("--layout", "wrap")), 60)
-        self.assertEqual(self.run_once(), self.run_once("--layout", "wrap"))   # auto: wrap
+        self.assertEqual(self.run_once(), self.run_once("--layout", "wrap"))   # the default
+        self.assertEqual(self.run_once(), self.run_once("--layout", "auto"))   # the old default
 
     def test_a_bad_layout_is_refused(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

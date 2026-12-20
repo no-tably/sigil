@@ -16,13 +16,12 @@
     "layout": {
       "type": "string",
       "title": "Viewer layout",
-      "description": "How the viewer fits a drawing wider than its pane: wrap (fit the width, grow down), pan (keep the natural layout; the pane's h and l keys pan it) or auto (whichever overflows less).",
+      "description": "How the viewer fits a drawing wider than its pane: wrap (fit the width, grow down, centred; the default) or pan (keep the natural layout; the pane's h and l keys pan it).",
       "options": [
-        "auto",
         "wrap",
         "pan"
       ],
-      "default": "auto"
+      "default": "wrap"
     },
     "placement": {
       "type": "string",

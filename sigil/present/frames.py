@@ -14,13 +14,13 @@ a terminal. The page (site/build_site.py's frames.json), the playground
     draw(path, …)        the JSON object `sigil frames draw` prints (below)
 
 `sigil frames draw FILE [--view graph|tree|flow|run] [--depth N|all] [--width N]
-[--height N] [--layout auto|wrap|pan] [--scenario NAME [--from N|last]
+[--height N] [--layout wrap|pan] [--scenario NAME [--from N|last]
 [--count N]] [--payloads] [--focus SPEC]… [--theme NAME] [--dialect D] [--limit NAME=N]…` prints one
 JSON object (the document read with the dialect, coloured with --theme, else the
 dialect's THEME, else the default): {"file",
 "view", "width", "layout" (what was drawn: wrap — fitted to --width — or pan —
-the natural layout; auto picks as the live view does for a --width × --height
-pane, wrap without --height), "home_x" (the column a host's pan starts at: a
+the natural layout; wrap by default, and `auto`, the old default, reads as
+wrap), "home_x" (the column a host's pan starts at: a
 drawing wider than --width opens on its entry, as the live view's does
 (app.home_x); 0 for one that fits, which the host centres across its pane),
 "styles": [[fg hex|null, bg hex|null, bold]],
@@ -299,24 +299,9 @@ def lint_line(diags) -> str:
     return f"lint: {errors} error{'s' * (errors != 1)}, {warns} warning{'s' * (warns != 1)}"
 
 
-def placing(g, name: str, layout: str, width: int | None, height: int | None,
-            kw: dict) -> str:
-    """wrap | pan: what `layout` draws in a width × height pane — auto as the
-    live view picks (app.pick_layout on the natural drawing and the drawing
-    fitted to `width`, each composed as `kw` says — its "rows" the pane's
-    height; wrap without a height or a width)."""
-    if layout != "auto":
-        return layout
-    if not width or not height:
-        return "wrap"
-    rows, w = app.compose_view(g, name, **{**kw, "width": None})
-    fit, fw = app.compose_view(g, name, **{**kw, "width": width}) if w > width else (rows, w)
-    return app.pick_layout((w, len(rows)), (fw, len(fit)), width, height)
-
-
 def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None = None,
          scenario: str | None = None, payloads: bool = False, theme: str | None = None,
-         layout: str = "auto", height: int | None = None, start: int | None = 0,
+         layout: str = "wrap", height: int | None = None, start: int | None = 0,
          count: int = WINDOW, limits=None, dialect=None, focus: str | None = None,
          boxes: str = "auto", wires: str = "auto") -> dict:
     """The JSON object `sigil frames draw` prints (see the module docstring); a
@@ -360,11 +345,11 @@ def draw(path: Path, view_name: str = "flow", depth: int = 1, width: int | None 
     side: dict = {}                     # the side tables of every packed field
     out: dict = {"file": path.name, "view": view_name, "width": width}
     try:
-        if layout != "pan":             # boxes auto fits a graph to the pane's height
-            kw["rows"] = height
-        out["layout"] = placing(dg, view_name, layout, width, height, kw)
-        if out["layout"] == "pan":
+        out["layout"] = layout = app.layout_of(layout)
+        if layout == "pan":
             kw["width"] = None
+        else:                           # boxes auto fits a graph to the pane's height
+            kw["rows"] = height
         if scenario:
             player = app.SimPlayer(g, scenario, limits)
             shown = player.shown(scene.SceneOptions(events, True, False, depth),

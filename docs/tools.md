@@ -676,21 +676,17 @@ Options:
 - `--no-lint` skips lint.
 - `--theme NAME` picks a colour theme (see [Themes](#themes)); `--color
   auto|always|never` decides when to colour.
-- `--layout auto|wrap|pan` says how a drawing wider than the window is shown. `wrap`
-  fits it to the width and lets it grow down; `pan` keeps its natural layout and
-  pans across (arrows, mouse drag; with `--once`, the natural drawing, its lines
-  under it still wrapped); `auto`, the default, fits the pane: the natural drawing
-  when it fits, else the drawing rearranged to the width when that fits across and
-  grows at most half again as tall (or still fits the window), else pan (so the
-  run view's long timeline usually opens panned at its start). A printout grows
-  down freely, so `--once` wraps under `auto`. A drawing narrower than the window
+- `--layout wrap|pan` says how a drawing wider than the window is shown. `wrap`,
+  the default, fits it to the width and lets it grow down, centred across; `pan`
+  keeps its natural layout and pans across (arrows, mouse drag; with `--once`, the
+  natural drawing, its lines under it still wrapped). `auto`, the old default
+  (which sometimes picked pan), reads as `wrap`. A drawing narrower than the window
   is centred across it, top-aligned. Panned, it opens on the design's entry (the
   first block of drawn rows), not at column 0, and a section's title rule panned
   past its start is drawn from the window's left edge so its title stays
   readable. A resize re-fits and re-centres the drawing unless you have panned
-  it; then your place is kept as a fraction of the drawing. Live, `o` cycles
-  the three and `f` flips between wrap and pan; the status bar says what is shown
-  (`wrap`, `pan`, `auto→wrap`), and a run plays without switching layout.
+  it; then your place is kept as a fraction of the drawing. Live, `o` switches
+  between the two; the status bar says which is shown.
 - `--width N` fits a `--once` drawing to N columns (default: the terminal's width, or
   100 when stdout is not a terminal). Every view wraps to it and grows down: the
   graph view's layers wrap onto the rows below, the tree view's lanes fold, the flow
@@ -837,18 +833,34 @@ Live keys:
 | `c` | checks overlay |
 | `n` `e` `v` | notes · triggers · events (where they land / as nodes); in the run view `n` cycles run notes · the design's · none |
 | `u` | the run view: instances shown before folding, 3 → 8 → all |
-| `p` `m` `a` | payloads · modifiers · access |
-| `d` `s` | depth · spacing |
+| `p` `m` `a` | payloads · modifiers · access (not the run view) |
+| `d` `s` | depth · spacing (the tree view) |
 | `l` | lint panel (a one-line count `? keys · l lint: OK` / `2E 3W` by default; the first error shows under it) |
 | `?` | the full keys and the view's legend (hidden by default; in a short pane the last row says `… N more`) |
 | `b` | the graph's boxes: auto → compact → full; the tree's wires: auto → bundle → quiet → off → all (the status bar says what is drawn) |
-| `o` | layout: auto → wrap → pan (the status bar says what is shown); `o` and `f` re-home unless you have panned |
-| `/` `{` `}` `F` | slices: `/` opens a picker (type to filter; a digit or enter picks, esc closes), `{` `}` the previous / next slice in document order, `F` the whole design again |
-| `f` | flip between wrap and pan (sets `o`'s layout) |
+| `o` | layout: wrap (the default) ↔ pan (the status bar says which); it re-homes unless you have panned |
+| `/` `{` `}` `F` | slices: `/` opens a picker (type to filter; a digit or enter picks, `0` the whole design, esc closes), `{` `}` the previous / next slice in document order, `F` the whole design again (outside the picker; the keys row lists it only while a slice is shown) |
 | arrows, `h` `j` `k` `L` | pan; mouse drag pans, the wheel scrolls (shift+wheel across) |
 | `z` `g` | centre across · home (the entry, top) |
 | `r` `q` | reload · quit |
 | ctrl+z | suspend (the shell's `fg` brings the view back, redrawn) |
+
+`sigil/present/hotkeys.py` defines every key: the view dispatches through it,
+and the keys row, `sigil view --help` and the slice picker's hint are made from
+it. A key works only in the views the keys row lists it in (`e` `v` `p` `m` `a`
+not in the run view, `s` only in the tree view).
+
+The live view opens as it was last left. Every setting a key changes (the view,
+layout, depth, notes, unroll, triggers, events, spacing, boxes and wires,
+payloads, modifiers, access, checks, sim mode, the lint and keys panels, follow,
+speed) is saved when it changes, in the viewer settings file the hosts share
+(`$XDG_CONFIG_HOME/sigil/viewer.json`, else `~/.config/sigil/viewer.json`; the
+same `layout` key the hosts read), keeping its other keys. A flag the view is
+called with wins over the saved value for that view (and a key pressed then
+saves as usual). The slice and the scenario are the document's and aren't
+kept. `--once` and `sigil frames draw` never read the file. A file that can't
+be read, or a value that isn't one the setting takes (an old `"layout":
+"auto"`), reads as the default.
 
 Under the drawing: the kind-legend rule and one hint row; `?` and `l` open more,
 within a third of the pane (the drawing keeps at least two thirds, rows−3 by
@@ -1026,7 +1038,7 @@ nodes (6 stubs)` after the summary, and always `slices: …` (the first 12 names
 `/sigil-pane` takes the same fields as words, in any order: `FILE`, a view name,
 `depth N|all`, `sim SCENARIO`, `frame N|last`, `play` and `payloads`. With no
 words it reopens the pane. `/sigil-pane display [mod|multiplex|auto]` says or sets
-where it draws, `/sigil-pane layout [auto|wrap|pan]` how a drawing wider than
+where it draws, `/sigil-pane layout [wrap|pan]` how a drawing wider than
 the pane fits, and `/sigil-pane placement [split|tab]` whether a multiplexer opens
 it in a split or a tab (see [the viewer plugin contract](#the-viewer-plugin-contract)).
 `layout` is the plugin option of that name, a `/config` row as `display` is; in a
@@ -1164,12 +1176,10 @@ finds the same command and the same words.
   and replies the same way. Any other value is an error that names the three.
   `display` is never read as a file name.
 - **`/sigil-pane layout`** and **`/sigil-pane layout VALUE`** do the same for the
-  layout: `wrap` fits a drawing wider than the viewer to its width and lets it
-  grow down, `pan` keeps the natural layout and pans across (the viewer's own keys
-  or words), `auto` fits the pane as the live view does (natural, else wrapped if it
-  fits across without growing much taller, else pan; the viewer's `pick_layout`,
-  given the viewer's columns and rows). The reply says what the drawing shown was laid
-  out as under `auto`. `layout` is never read as a file name either. A split
+  layout: `wrap`, the default, fits a drawing wider than the viewer to its width
+  and lets it grow down, `pan` keeps the natural layout and pans across (the
+  viewer's own keys or words). A saved `auto`, the old default, reads as `wrap`.
+  `layout` is never read as a file name either. A split
   passes it to `sigil view` as `--layout`.
 - **`/sigil-pane placement`** and **`/sigil-pane placement VALUE`** do the same for
   where `multiplex` opens the view: `split` (the default) a split to the right of

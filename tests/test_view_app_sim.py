@@ -241,25 +241,21 @@ class TestSimMode(_Doc):
         st.key(".")
         st.frame(100, 40)
         self.assertEqual(calls, [100])                         # not the natural one too
-        st.key("f")
+        st.key("o")                                            # wrap → pan
         st.frame(100, 40)
         self.assertEqual(calls, [100, None])
 
-    def test_auto_decides_once_while_a_run_plays(self):
-        st = self.state(sim="happy")                  # auto
+    def test_the_default_never_composes_the_natural_drawing(self):
+        st = self.state(sim="happy")                  # wrap, the default
         calls = []
         compose = st._compose
         st._compose = lambda width: calls.append(width) or compose(width)
-        st.frame(30, 40)
-        first = list(calls)
-        self.assertIn(None, first)                    # the natural drawing, to decide
         for _ in range(3):
-            st.key(".")
             st.frame(30, 40)
-        self.assertEqual(calls[len(first):].count(None), 0 if st.placing == "wrap" else 3)
-        st.key("]")                                   # another run: decided afresh
+            st.key(".")
+        st.key("]")
         st.frame(30, 40)
-        self.assertIn(None, calls[len(first) + 3:])
+        self.assertNotIn(None, calls)                 # fitted only: nothing to decide
 
     def test_start_on_a_scenario(self):
         st = self.state(ORDERS, sim="Payments:fails")

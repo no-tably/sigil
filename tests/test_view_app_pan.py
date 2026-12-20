@@ -1,5 +1,5 @@
-"""XY pan in the app (view.py): keys and SGR mouse (drag, wheel), the `f` fit
-toggle, clamping, home / centre, input split mid-sequence, exact frame sizes;
+"""XY pan in the app (view.py): keys and SGR mouse (drag, wheel), the layout
+key, clamping, home / centre, input split mid-sequence, exact frame sizes;
 the default layout (campaign B1–B6): the chrome budget and its one hint row,
 auto's pick by what the wrapped drawing costs, a drawing centred across and
 top-aligned, a resize that re-homes unless the reader panned, z across, pan
@@ -99,7 +99,7 @@ class TestParseInput(unittest.TestCase):
         self.assertEqual(list(view.parse_keys("\x1b[200~p\x1b[1;5Am")), ["p", "m"])
 
     def test_keys_unchanged(self):
-        self.assertEqual(list(view.parse_keys("\x1b[Ajq\x1b[6~f")), ["up", "j", "quit", "pgdn", "f"])
+        self.assertEqual(list(view.parse_keys("\x1b[Ajq\x1b[6~o")), ["up", "j", "quit", "pgdn", "o"])
 
     def test_split_mid_sequence_waits_for_the_rest(self):
         data, rest = view.split_input("j\x1b[<0;1")
@@ -112,17 +112,22 @@ class TestParseInput(unittest.TestCase):
 
 
 class TestFitToggle(_Doc):
-    def test_f_toggles_and_the_bar_says_which(self):
+    def test_o_sets_the_layout_and_the_bar_says_which(self):
         st = self.state(SMALL)
         self.assertTrue(st.fit)
-        self.assertIn("· auto→wrap ·", plain(st.frame(100, 30))[0])
-        self.assertTrue(st.key("f"))
+        self.assertIn("· wrap ·", plain(st.frame(100, 30))[0])
+        self.assertTrue(st.key("o"))
         self.assertFalse(st.fit)
         self.assertEqual(st.layout, "pan")
         self.assertIn("· pan ·", plain(st.frame(100, 30))[0])
-        st.key("f")
+        self.assertIn("o layout:pan", "".join(t for t, _ in view.keys_legend(st)))
+        st.key("o")
         self.assertIn("· wrap ·", plain(st.frame(100, 30))[0])
-        self.assertIn("o layout:wrap", "".join(t for t, _ in view.keys_legend(st)))
+
+    def test_f_is_no_key(self):
+        st = self.state(SMALL)
+        self.assertFalse(st.key("f"))                  # o is the layout's one key
+        self.assertEqual(st.layout, "wrap")
 
     def test_o_cycles_the_layout(self):
         st = self.state(SMALL)
@@ -130,34 +135,28 @@ class TestFitToggle(_Doc):
         for _ in view.LAYOUTS:
             self.assertTrue(st.key("o"))
             seen.append(st.layout)
-        self.assertEqual(seen, ["auto", "wrap", "pan", "auto"])
+        self.assertEqual(seen, ["wrap", "pan", "wrap"])
         legend = view.keys_legend(st)
         at = next(i for i, (t, _) in enumerate(legend) if t == "o")
-        self.assertEqual(legend[at + 1][0].strip(), "layout:auto")
+        self.assertEqual(legend[at + 1][0].strip(), "layout:wrap")
         self.assertFalse(legend[at + 1][1][2])        # the default: not bright
         st.key("o")
         self.assertTrue(view.keys_legend(st)[at + 1][1][2])
 
-    def test_auto_picks_by_what_wrapping_costs(self):
-        pick = view.pick_layout
-        self.assertEqual(pick((80, 500), (80, 500), 100, 40), "wrap")      # it fits across
-        self.assertEqual(pick((164, 222), (144, 223), 144, 37), "wrap")   # wrap fits, as tall
-        self.assertEqual(pick((220, 447), (140, 466), 144, 37), "wrap")
-        self.assertEqual(pick((120, 400), (100, 600), 100, 40), "wrap")   # 1.5× exactly
-        self.assertEqual(pick((120, 400), (100, 601), 100, 40), "pan")    # grows too tall
-        self.assertEqual(pick((200, 10), (100, 30), 100, 40), "wrap")     # taller, still fits
-        self.assertEqual(pick((200, 50), (130, 60), 100, 40), "pan")      # wrap can't fit
+    def test_the_default_always_fits(self):
+        self.assertEqual(view.LAYOUTS[0], "wrap")
+        self.assertEqual(view.layout_of("auto"), "wrap")   # the old default
+        self.assertEqual(view.layout_of(None), "wrap")
         st = self.state(WIDE, payloads=True)
-        st.frame(40, 60)                                  # wide and short: wrapped
-        self.assertEqual(st.placing, "wrap")
-        st.frame(40, 3)                                   # a sliver of a window: tall overflow
-        self.assertEqual(st.placing, "pan")
-        self.assertIn("auto→pan", plain(st.frame(40, 3))[0])
+        for cols, rows in ((40, 60), (40, 3), (200, 60)):
+            st.frame(cols, rows)
+            self.assertEqual(st.placing, "wrap", (cols, rows))
+        self.assertEqual(self.state(WIDE, layout="auto").layout, "wrap")
 
     def test_natural_layout_is_not_rearranged(self):
         st = self.state(WIDE, payloads=True)
         fitted = plain(st.frame(40, 60))
-        st.key("f")
+        st.fit = False
         natural = plain(st.frame(40, 60))
         self.assertNotEqual(fitted, natural)
         self.assertGreater(st._width, 40)              # the natural drawing overflows
@@ -181,7 +180,7 @@ class TestFitToggle(_Doc):
 class TestPan(_Doc):
     def test_free_pan_moves_both_axes_even_when_it_fits(self):
         st = self.state(SMALL)
-        st.key("f")
+        st.fit = False
         st.frame(100, 30)
         x0, y0 = st.sx, st.sy
         st.key("left")
@@ -201,7 +200,7 @@ class TestPan(_Doc):
     def test_pan_is_clamped_in_both_modes(self):
         for tree in (False, True):
             st = self.state(TALL, tree=tree)
-            st.key("f")
+            st.fit = False
             for _ in range(500):
                 st.key("down")
                 st.key("right")
@@ -215,12 +214,12 @@ class TestPan(_Doc):
 
     def test_home_and_centre(self):
         st = self.state(TALL)
-        st.key("f")
+        st.fit = False
         st.frame(60, 20)
         self.assertEqual(st.sy, 0)
         self.assertIn("[N0]", "\n".join(plain(st.frame(60, 20))))
         st = self.state(WIDE, payloads=True)          # wider than 40: z has room across
-        st.key("f")
+        st.fit = False
         st.frame(40, 12)
         for _ in range(3):
             st.key("down")
@@ -246,7 +245,7 @@ class TestPan(_Doc):
 class TestMouse(_Doc):
     def test_drag_pans_with_the_pointer(self):
         st = self.state(TALL)
-        st.key("f")
+        st.fit = False
         st.frame(60, 20)
         x0, y0 = st.sx, st.sy
         self.assertFalse(st.mouse(view.Mouse(0, 30, 10, False)))     # press
@@ -269,7 +268,7 @@ class TestMouse(_Doc):
         self.assertTrue(st.mouse(view.Mouse(65, 5, 5, False)))
         st.frame(60, 20)
         self.assertEqual(st.sy, view.WHEEL_Y)
-        st.key("f")
+        st.fit = False
         x0 = st.sx
         st.mouse(view.Mouse(66, 5, 5, False))
         st.frame(60, 20)
@@ -335,9 +334,9 @@ class TestDefaultLayout(_Doc):
             self.assertEqual(drawn[0].strip(), plain(body)[0].strip(), layout)
 
     def test_a_resize_re_homes_unless_panned(self):
-        # An hc view's first attach: drawn headless at 200x120 (it wraps, at
-        # column 0), then at the reader's size (it pans, opening on the entry).
-        for layout in ("auto", "pan"):
+        # An hc view's first attach: drawn headless at 200x120 (at column 0),
+        # then at the reader's size (panned, it opens on the entry).
+        for layout in ("pan",):
             st = self.state(ENTRY, layout=layout)
             st.frame(200, 120)
             self.assertEqual(st.sx, 0, layout)
@@ -359,16 +358,16 @@ class TestDefaultLayout(_Doc):
         st.frame(60, 12)                                # home again: re-homed
         self.assertEqual(st.sy, 0)
 
-    def test_o_and_f_re_home_unless_panned(self):
+    def test_o_re_homes_unless_panned(self):
         st = self.state(TALL, layout="pan")
         st.frame(60, 20)
-        st.key("f")
+        st.key("o")
         st.frame(60, 20)
         self.assertEqual(st.sy, 0)
         for _ in range(5):
             st.key("down")
         st.frame(60, 20)
-        st.key("f")
+        st.key("o")
         st.frame(60, 20)
         self.assertGreater(st.sy, 0)                   # panned: kept
 

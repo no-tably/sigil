@@ -83,31 +83,30 @@ describe('the layout command', () => {
   test('layout and its value are words of their own, never a file', () => {
     expect(parseLayoutArgs('layout')).toEqual({})
     expect(parseLayoutArgs(' layout  pan ')).toEqual({ choice: 'pan' })
-    expect(parseLayoutArgs('layout side')).toEqual({ error: 'layout must be one of auto, wrap, pan (got "side")' })
-    expect(parseLayoutArgs('layout pan tree')).toEqual({ error: 'layout takes one value: auto, wrap, pan' })
+    expect(parseLayoutArgs('layout side')).toEqual({ error: 'layout must be one of wrap, pan (got "side")' })
+    expect(parseLayoutArgs('layout pan tree')).toEqual({ error: 'layout takes one value: wrap, pan' })
     expect(parseLayoutArgs('display mod')).toBeNull()
     expect(parseCommandArgs('a.sigil layout tree')).toEqual({ file: 'a.sigil', layout: '', view: 'tree' })
     expect(parseCommandArgs('layout wrap')).toEqual({ layout: 'wrap' })
   })
-  test('anything but a layout is auto; the reply says what auto drew', () => {
+  test('anything but a layout (auto, the old default, too) is wrap', () => {
     expect(layoutOf('pan')).toBe('pan')
-    expect(layoutOf(undefined)).toBe('auto')
-    expect(layoutOf('sideways')).toBe('auto')
-    expect(pickLayout([['--sigil-layout', undefined], ['SIGIL_LAYOUT', 'wrap']], 'default'))
-      .toEqual({ choice: 'wrap', source: 'SIGIL_LAYOUT' })
-    expect(pickLayout([], 'default')).toEqual({ choice: 'auto', source: 'default' })
-    expect(layoutReport('auto', 'X', 'pan')).toBe('layout: auto → pan (the drawing shown) · from X')
-    expect(layoutReport('auto', 'X')).toBe('layout: auto · from X')
-    expect(layoutReport('wrap', 'X', 'wrap')).toBe('layout: wrap · from X')
+    expect(layoutOf(undefined)).toBe('wrap')
+    expect(layoutOf('auto')).toBe('wrap')
+    expect(layoutOf('sideways')).toBe('wrap')
+    expect(pickLayout([['--sigil-layout', undefined], ['SIGIL_LAYOUT', 'pan']], 'default'))
+      .toEqual({ choice: 'pan', source: 'SIGIL_LAYOUT' })
+    expect(pickLayout([], 'default')).toEqual({ choice: 'wrap', source: 'default' })
+    expect(layoutReport('wrap', 'X')).toBe('layout: wrap · from X')
   })
-  test('sigil frames and sigil view are told the layout; auto is their own default', () => {
+  test('sigil frames and sigil view are told the layout; wrap is their own default', () => {
     const req = { file: '/d/a.sigil', view: 'flow' as const, depth: 1 }
     expect(drawArgv('/s/bin/sigil', req, 80)).toEqual(['python3', '/s/bin/sigil', 'frames', 'draw', '/d/a.sigil', '--view', 'flow', '--depth', '1', '--width', '80'])
     expect(drawArgv('p.py', req, 80, { layout: 'pan' }).slice(-2)).toEqual(['--layout', 'pan'])
-    expect(drawArgv('p.py', req, 80, { layout: 'auto', height: 30 }).slice(-2)).toEqual(['--height', '30'])
+    expect(drawArgv('p.py', req, 80, { layout: 'wrap', height: 30 }).slice(-2)).toEqual(['--height', '30'])
     expect(drawArgv('p.py', req, 80)).not.toContain('--layout')
-    expect(viewArgv(req, 'wrap')).toEqual(['/d/a.sigil', '--depth', '1', '--layout', 'wrap'])
-    expect(viewArgv(req, 'auto')).toEqual(['/d/a.sigil', '--depth', '1'])
+    expect(viewArgv(req, 'pan')).toEqual(['/d/a.sigil', '--depth', '1', '--layout', 'pan'])
+    expect(viewArgv(req, 'wrap')).toEqual(['/d/a.sigil', '--depth', '1'])
   })
   test('a panned drawing is cropped to its window, kept within the drawing', () => {
     const rows = [[['abc', 0], ['defg', 1]], [['xy', 2]]] as [string, number][][]
@@ -201,9 +200,9 @@ describe('commands', () => {
     expect(splitStart({ request: req })).toEqual({ frame: -1, play: false })
     expect(splitStart({ request: req, play: true })).toEqual({ frame: 0, play: true })
     expect(splitStart({ request: req, frame: 4, play: false })).toEqual({ frame: 4, play: false })
-    expect(viewArgv(req, 'auto', { frame: -1, play: false }).slice(-4)).toEqual(['--sim', 'happy', '--frame', 'last'])
-    expect(viewArgv(req, 'auto', { frame: 3, play: true }).slice(-3)).toEqual(['--frame', '3', '--play'])
-    expect(viewArgv({ ...req, scenario: undefined }, 'auto', { frame: 3, play: true })).toEqual(['/d/a.sigil', '--depth', '1', '--graph'])
+    expect(viewArgv(req, 'wrap', { frame: -1, play: false }).slice(-4)).toEqual(['--sim', 'happy', '--frame', 'last'])
+    expect(viewArgv(req, 'wrap', { frame: 3, play: true }).slice(-3)).toEqual(['--frame', '3', '--play'])
+    expect(viewArgv({ ...req, scenario: undefined }, 'wrap', { frame: 3, play: true })).toEqual(['/d/a.sigil', '--depth', '1', '--graph'])
   })
   test('a split per multiplexer', () => {
     const follow = followArgv('/s/bin/sigil', '/tmp/c.json')

@@ -512,7 +512,7 @@ class DriveMixin:
 
     def test_layout_is_said_saved_and_a_panned_drawing_pans(self):
         level, text = self.note("layout default")
-        self.assertTrue(text.startswith("layout: auto"), text)
+        self.assertTrue(text.startswith("layout: wrap"), text)
         self.assertTrue(text.endswith("· from the default"), text)
         level, text = self.note("layout set pan")
         self.assertTrue(text.startswith(f"layout: pan · from {self.settings}"), text)
@@ -521,7 +521,7 @@ class DriveMixin:
         self.assertTrue(any(ln.startswith("/sigil-pane left · right") for ln in panned["lines"]))
         self.assertNotEqual(panned["lines"][1:5], moved["lines"][1:5])   # the drawing moved across
         self.assertEqual(self.note("layout bad"),
-                         ["error", 'sigil: layout must be one of auto, wrap, pan (got "side")'])
+                         ["error", 'sigil: layout must be one of wrap, pan (got "side")'])
 
 
 @unittest.skipUnless(STRIPS, "node with TypeScript type stripping not on PATH")

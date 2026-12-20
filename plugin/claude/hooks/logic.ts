@@ -122,33 +122,33 @@ export function parseDisplayArgs(args: string): { choice?: DisplayChoice } | { e
   return choiceArgs('display', DISPLAYS, args)
 }
 
-/** The `layout` values a person sets (the viewer's --layout): wrap fits the
- * drawing to the pane and lets it grow down, pan keeps its natural layout and
- * pans across, auto picks whichever overflows less (the viewer's pick_layout). */
-export const LAYOUTS = ['auto', 'wrap', 'pan'] as const
+/** The `layout` values a person sets (the viewer's --layout): wrap, the
+ * default, fits the drawing to the pane and lets it grow down; pan keeps its
+ * natural layout and pans across. */
+export const LAYOUTS = ['wrap', 'pan'] as const
 export type LayoutChoice = (typeof LAYOUTS)[number]
 
 export function isLayoutChoice(value: unknown): value is LayoutChoice {
   return typeof value === 'string' && (LAYOUTS as readonly string[]).includes(value)
 }
 
-/** The `layout` option as it applies: a choice as set, anything else auto. */
+/** The `layout` option as it applies: a choice as set, anything else (unset,
+ * or `auto`, the old default) wrap. */
 export function layoutOf(option: unknown): LayoutChoice {
-  return isLayoutChoice(option) ? option : 'auto'
+  return isLayoutChoice(option) ? option : 'wrap'
 }
 
 /** Where a layout setting stands, as pickDisplay does for display. */
 export function pickLayout(sources: Sources, fallback: string): { choice: LayoutChoice; source: string } {
-  return pickChoice(sources, fallback, layoutOf, 'auto')
+  return pickChoice(sources, fallback, layoutOf, 'wrap')
 }
 
 /** The layout reply every viewer plugin gives (docs/tools.md, the viewer plugin
  * contract): `layout: auto → pan (the drawing shown) · from SOURCE`, or for a
  * value set outright `layout: wrap · from SOURCE`; `shown`: what the drawing on
  * screen was drawn as, when there is one. */
-export function layoutReport(choice: LayoutChoice, source: string, shown?: string): string {
-  const now = choice === 'auto' && shown ? ` → ${shown} (the drawing shown)` : ''
-  return `layout: ${choice}${now} · from ${source}`
+export function layoutReport(choice: LayoutChoice, source: string): string {
+  return `layout: ${choice} · from ${source}`
 }
 
 /** `/sigil-pane layout [VALUE]`: null when the words are not that command;
@@ -267,13 +267,13 @@ export function parseCommandArgs(args: string): Record<string, unknown> {
   return out
 }
 
-/** `python3 bin/sigil frames draw …` for a request at a width; `layout` (auto when
- * left out), the pane's `height`, which auto picks by, and for a run the
+/** `python3 bin/sigil frames draw …` for a request at a width; `layout` (wrap when
+ * left out), the pane's `height`, which a wrapped graph fits its boxes to, and for a run the
  * window's first frame `from` (windowStart; -1: the window that ends the run). */
 export function drawArgv(script: string, request: ViewRequest, width: number,
                          pane: { layout?: LayoutChoice; height?: number; from?: number } = {}): string[] {
   const argv = ['python3', script, 'frames', 'draw', request.file, '--view', request.view, '--depth', String(request.depth), '--width', String(width)]
-  if (pane.layout && pane.layout !== 'auto') argv.push('--layout', pane.layout)
+  if (pane.layout && pane.layout !== 'wrap') argv.push('--layout', pane.layout)
   if (pane.height) argv.push('--height', String(pane.height))
   if (request.scenario) argv.push('--scenario', request.scenario)
   if (request.scenario && pane.from !== undefined && pane.from !== 0) {
@@ -298,13 +298,13 @@ export function splitStart(asked: Asked): { frame: number; play: boolean } {
 }
 
 /** `sigil view`'s own flags for the live view the split runs (`layout`: its
- * --layout, left out for auto, the viewer's own default; `start`: where its run
+ * --layout, left out for wrap, the viewer's own default; `start`: where its run
  * starts (--frame, --play), for a request with a scenario). */
-export function viewArgv(request: ViewRequest, layout: LayoutChoice = 'auto',
+export function viewArgv(request: ViewRequest, layout: LayoutChoice = 'wrap',
                          start?: { frame: number; play: boolean }): string[] {
   const argv = [request.file, '--depth', request.depth >= ALL_DEPTH ? 'all' : String(request.depth)]
   if (request.view !== DEFAULT_VIEW) argv.push(`--${request.view}`)
-  if (layout !== 'auto') argv.push('--layout', layout)
+  if (layout !== 'wrap') argv.push('--layout', layout)
   if (request.scenario) argv.push('--sim', request.scenario)
   if (request.scenario && start) {
     argv.push('--frame', start.frame < 0 ? 'last' : String(start.frame))

@@ -31,6 +31,7 @@ import signal
 import stat
 import subprocess
 import sys
+import textwrap
 import time
 from pathlib import Path, PurePath
 
@@ -351,12 +352,21 @@ def _check(argv: list, dialect) -> int:
 # ---------------------------------------------------------------------------
 
 def _view_parser(dialect, app) -> argparse.ArgumentParser:
+    from sigil.present import hotkeys
     keys = ", ".join(f"{i} {v}" for i, v in enumerate(app.VIEWS, 1))
     ap = argparse.ArgumentParser(
         prog=SAID["view"],
         description="Draw a Sigil document in the terminal and redraw it on every save "
                     "(--once: print it once and exit). Four views, by their keys: "
-                    f"{keys}; it starts in the {app.DEFAULT_VIEW} view.")
+                    f"{keys}; it starts in the {app.DEFAULT_VIEW} view.",
+        epilog="live keys (the keys row, ?, shows the ones that work in the view on "
+               "screen):\n" + "\n".join(hotkeys.help_lines())
+               + "\n\n" + textwrap.fill(
+                   "The live view opens as it was last left: every setting a key changes "
+                   "is saved in the viewer settings file ($XDG_CONFIG_HOME/sigil/viewer.json, "
+                   "else ~/.config/sigil/viewer.json), and a flag given here wins over it "
+                   "for this view. --once never reads it.", 80),
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file", type=Path, help="the Sigil file to draw")
     ap.add_argument("--depth", type=depth_arg, default=None, metavar="N|all",
                     help="how many levels of `X := { … }` expansions to draw "
@@ -378,7 +388,7 @@ def _view_parser(dialect, app) -> argparse.ArgumentParser:
     ap.add_argument("--once", action="store_true",
                     help="print the drawing and the lint once and exit, instead of "
                          "redrawing on every save (exit status 1 on a lint error)")
-    ap.add_argument("--notes", choices=app.NOTE_MODES, default="off",
+    ap.add_argument("--notes", choices=app.NOTE_MODES, default=None,
                     help="the document's comments: off (default), markers (#N on the "
                          "drawing, the notes listed under it) or callouts (tree view: "
                          "boxes in the left margin)")
@@ -429,11 +439,10 @@ def _view_parser(dialect, app) -> argparse.ArgumentParser:
     ap.add_argument("--unroll", type=unroll_arg, default=None, metavar="N|all",
                     help="run view: how many instances of one node to show before the rest "
                          f"fold into one row (default {app.RUN_UNROLL[0]}; all: none fold)")
-    ap.add_argument("--layout", choices=app.LAYOUTS, default=app.LAYOUTS[0],
+    ap.add_argument("--layout", type=app.layout_of, choices=app.LAYOUTS, default=None,
                     help="a drawing wider than the window: wrap (fit the width, grow "
-                         "down), pan (keep its natural shape and scroll sideways) or auto "
-                         "(default: fit the width when the rearranged drawing fits across "
-                         "without growing much taller, else pan; --once: wrap)")
+                         "down, centred; the default) or pan (keep its natural shape and "
+                         "scroll sideways); auto, the old default, reads as wrap")
     ap.add_argument("--width", type=width_arg, default=None, metavar="N",
                     help="--once: fit the drawing to N columns (default: the terminal's "
                          f"width, or {app.ONCE_WIDTH} when the output is not a terminal)")
@@ -884,7 +893,7 @@ def _frames(argv: list, dialect) -> int:
     d.add_argument("--depth", type=_depth, default=1)
     d.add_argument("--width", type=width_arg, default=None)
     d.add_argument("--height", type=int, default=None)
-    d.add_argument("--layout", choices=("auto", "wrap", "pan"), default="auto")
+    d.add_argument("--layout", type=app.layout_of, choices=app.LAYOUTS, default=app.LAYOUTS[0])
     d.add_argument("--scenario", default=None)
     d.add_argument("--from", dest="start", type=_start, default=0)
     d.add_argument("--count", type=int, default=frames.WINDOW)

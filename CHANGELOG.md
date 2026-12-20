@@ -2,6 +2,42 @@
 
 Each release's notes, newest first. The same text is the GitHub release's description.
 
+## Unreleased
+
+The live view's keys come from one registry and say what they do, the view
+opens as it was last left, and the default layout always fits the window.
+
+### Added
+
+- **One place for every key.** `sigil/present/hotkeys.py` holds each key: what
+  it is called, what it does and which views it works in. The view dispatches
+  through it, and the keys row, the sim keys row, the slice picker's hint and
+  `sigil view --help` (which never listed the keys before) are made from it.
+  Tests hold `docs/tools.md` and the skill to it, so a key can't do one thing and
+  say another.
+- **The live view opens as it was last left.** Every setting a key changes is
+  saved when it changes, in the viewer settings file the hosts already share
+  (`~/.config/sigil/viewer.json`), keeping their keys. A flag the view is called
+  with wins over it for that view. `--once` and `sigil frames draw` never read it.
+
+### Changed
+
+- **The layout always fits by default.** Layouts are `wrap` (the default: fit the
+  width, centred, growing down) and `pan`, and `o` switches between them. `auto`,
+  which sometimes opened a drawing panned, is gone from the viewer, `sigil frames
+  draw` and both plugins; a saved or passed `auto` reads as `wrap`.
+- **Keys work where the keys row lists them, and nowhere else.** The row listed
+  the slice keys as one entry, `/ { } F slice:…`, which read as a chord: `/` then
+  `F` typed `F` into the picker's filter. They are now `/ slice:…`, `{ } step` and
+  `F all`, with `F` listed only while there is a slice to clear. In the picker,
+  `0` (nothing typed) shows the whole design. `d` is listed in the run view, which
+  it changes. `s` works only in the tree view, the one it spaces. `e`, `v`, `p`,
+  `m` and `a` do nothing in the run view, which they never changed.
+
+### Removed
+
+- **`f`**, an unlisted key that flipped wrap and pan. `o` does that.
+
 ## 0.8.0 — 2026-12-20
 
 Deep checks of large specs. `sigil check` makes and reads its runs several times
