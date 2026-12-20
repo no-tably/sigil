@@ -50,11 +50,19 @@ them, and two that run at once (an entry given a start tick) may race. Runs are
 deterministic and the analysis does not depend on the scheduler, so no
 interleaving search is needed (the overlap runs search start ticks, not orders).
 
-Memory. An exploration keeps each run compact (compact_run): what the rules
-read off its events (RunFacts, one walk as the run is made) in place of the
-event list and log, which `Run.events` makes again by replaying the run when
-asked. The clocks are copied only at the events the rules read (reads_clock),
-and repeats are found by a digest of each run's signature (Seen).
+Memory and time. Every rule here reports, per key (a machine, a wire, a join,
+a limit), the first run that shows it. So the check's exploration keeps no run:
+as each is made, what the rules read off it (notes_of: its Notes, a few small
+lists) is folded into the first witnesses (Fold), and the run is dropped;
+repeats are found by a 20-byte digest of each run's signature. Memory stays
+flat however many runs there are (`--budget all` on a large spec makes
+hundreds of thousands). The runs are made where runner puts them — worker
+processes, a forked copy continuing a shared prefix — and read back in order,
+so the findings do not depend on where. A caller that wants the runs
+themselves (TraceFacts.runs, explore's keep) gets them compact (compact_run):
+their RunFacts in place of the event list and log, which `Run.events` makes
+again by replaying the run when asked. The clocks are copied only at the events
+the rules read (reads_clock).
 
 Trace caps (catalog §1.2): a rule's trace findings cap at warn until every
 simulator fix it relies on is in FIXED; a fix joins FIXED only with a passing
@@ -73,10 +81,12 @@ Standard library only; deterministic (written, event and scenario order).
 
 from __future__ import annotations
 
+import itertools
 import weakref
-from dataclasses import replace
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import Callable, NamedTuple, Optional
+from typing import Callable, Iterator, NamedTuple, Optional
 
 from sigil.core import graph as core_graph
 from sigil.analyse.rules import state as state_rules   # the shared static facts
@@ -87,9 +97,10 @@ BOUNDING_MODS = ("timeout", "fallback")
 # Frames of overlap runs one exploration may simulate, per run of the budget (at
 # least the default budget's, sim.Limits().budget): the sweep is bounded by work as well as by runs, since a large
 # design's runs are long (its frames limit grows with it, sim.sized) and the sweep
-# would make every one of them. 400 × 256 keeps every overlap run of a small
-# document (the corpus's most, tests/fixtures/coverage.sigil, is about 70k frames)
-# and stops a large one's after a few dozen seconds.
+# would make every one of them. 400 × 2048 (about 820k frames) keeps every overlap
+# run of a small document (the corpus's most, tests/fixtures/coverage.sigil, is
+# about 70k frames) and stops a large one's after a few dozen seconds (a 74 KB
+# spec's runs are about 5k frames, 0.1 s each). `--budget all` has no cap.
 WORK_PER_RUN = 400
 
 
@@ -162,46 +173,286 @@ class Explored(NamedTuple):
     work_cut: bool = False
     states_left_out: int = 0
     state_starts: tuple = ()
+    fold: Optional["Fold"] = None    # what the rules read off the runs (explore's notes)
 
 
-def explore(sim, sc, k: int, budget: int, limits, overlaps="all",
-            states: bool = False) -> Explored:
-    """The runs of up to k deviations at once (sim.combinations), then — with
-    `states` — the state starts (sim.state_starts: a machine begun in a later
-    state, `Owner=State`, on the default choices), then the overlap runs
+def explore(sim, sc, k: int, budget: Optional[int], limits, overlaps="all",
+            states: bool = False, *, notes: Optional[Callable] = None, keep: bool = True,
+            jobs: int = 1, checkpoint=None, key: str = "") -> Explored:
+    """The runs of up to k deviations at once (sim.combination_levels), then —
+    with `states` — the state starts (sim.state_starts: a machine begun in a
+    later state, `Owner=State`, on the default choices), then the overlap runs
     (overlap_scenarios) `overlaps` asks for — "off" none, "listed" the listed
     starts alone and with each deviation, "all" those then the sweep, a number N
     the first N of "all" (those past N are not asked for, so not counted as
-    unrun) — at most `budget` runs in all (the happy run
-    aside), the overlap runs stopping too once their frames reach
-    work_cap(budget), each under `limits` (a sim.Limits). The state starts are
-    listed runs, one per machine state with a way out, so like the deviations
-    only the budget bounds them. A run that repeats an earlier one's log and
-    outcome is dropped."""
-    simulate = lambda s: sim.simulate(sc, s, limits=limits, keep=False)
-    replay = lambda s: (lambda: simulate(s).end.get("events", []))
-    seen = Seen()
+    unrun) — at most `budget` runs in all (the happy run aside), the overlap
+    runs stopping too once their frames reach work_cap(budget), each under
+    `limits` (a sim.Limits). The state starts are listed runs, one per machine
+    state with a way out, so like the deviations only the budget bounds them. A
+    run that repeats an earlier one's log and outcome is dropped.
 
-    def kept(t) -> Run:
-        run = Run(t.scenario, t.end, t.outcome)
-        seen.add(signature(run))
-        return compact_run(run, replay(t.scenario))
+    `budget` None runs it all: every combination, state start and overlap run,
+    every start tick of every window (no `window` cap, no work cap), the overlap
+    runs by their base run then tick (so runs that share a prefix come
+    together: runner.shared), not round-robin.
 
-    ex = sim.combinations(sc, k, limits=limits, budget=budget, keep_happy=False, record=kept)
-    runs = tuple(ex.traces)
-    room = budget - (len(ex.traces) - 1 + ex.duplicates)
-    keep = lambda run: compact_run(run, replay(run.scenario))
-    machines = sim.state_starts(sc) if states else []
-    st = run_new(simulate, machines, room, seen, keep=keep)
-    room -= len(machines) - st.left
-    starts = ([] if overlaps == "off" else
-              overlap_scenarios(sim, sc, runs[1:], limits, sweep=overlaps != "listed"))
-    if not isinstance(overlaps, str):
-        starts = starts[:overlaps]     # --overlaps N runs these; the rest are not unrun
-    ran = run_new(simulate, starts, room, seen, work_cap(budget), keep=keep)
-    return Explored(runs + st.runs + ran.runs, ex.left_out, k, budget, sim.sized(limits, sc),
-                    ran.left, ran.work, ran.work_cut, st.left,
-                    tuple(s.name for s in machines[:len(machines) - st.left]))
+    How: `notes(run)`, when given, is what the rules read off each kept run
+    (notes_of), folded in order into Explored.fold; `keep` keeps the runs
+    themselves too (compact: compact_run) in Explored.runs — off, memory stays
+    flat however many runs there are. `jobs` worker processes make the runs
+    (runner.ordered); the result does not depend on it. `checkpoint`
+    (runner.Checkpoint) saves the exploration's state now and then under `key`,
+    and resumes from what it saved; it is removed once the exploration ends."""
+    plan = Plan(sim, sc, k, budget, limits, overlaps, states, notes, keep, jobs)
+    state = checkpoint.load(key) if checkpoint is not None else None
+    explorer = Explorer(plan, state or Exploring(fold=Fold() if notes else None))
+
+    def save(st) -> None:
+        if checkpoint is not None and checkpoint.due():
+            checkpoint.save(key, st)
+
+    from sigil.analyse import runner
+    with runner.few_collections():
+        explorer.run(save)
+    if checkpoint is not None:
+        checkpoint.clear()
+    return explorer.explored()
+
+
+class Plan(NamedTuple):
+    """What one exploration runs and keeps (explore's arguments)."""
+    sim: object
+    sc: object
+    k: int
+    budget: Optional[int]     # None: run it all
+    limits: object
+    overlaps: object
+    states: bool
+    notes: Optional[Callable]
+    keep: bool
+    jobs: int
+
+
+class Made(NamedTuple):
+    """One run as the exploration reads it back from where it was made (made_of):
+    its signature's digest (repeats are dropped by it), its frames (the work cap
+    counts them), the deviations' choice points it met after its first deviation
+    (combination_levels grows the next level by them; empty for a run no level
+    grows from), what the rules read off it, and the
+    compact run when the exploration keeps runs (no replay yet: explore adds it)."""
+    scenario: object
+    digest: bytes
+    frames: int
+    met: frozenset
+    notes: object
+    run: Optional["Run"]
+
+
+def made_of(trace, notes: Optional[Callable], keep: bool,
+            grows: Optional[frozenset] = None) -> Made:
+    """What the exploration reads back of one run's Trace (made where the run is).
+    `grows`: the deviations' choice points, when the next combination level
+    grows from this run (its met is those it met; otherwise empty: a run keeps
+    some 250 choice ids, and a level of a thousand runs would hold them all)."""
+    from sigil.model.sim.scenarios import met_after_deviation, signature_digest
+    run = Run(trace.scenario, trace.end, trace.outcome)
+    facts = run_facts(run.events)
+    full = run._replace(facts=facts)
+    compact = compact_run(full) if keep else None
+    return Made(trace.scenario, signature_digest(signature(run)), facts.frames,
+                met_after_deviation(trace) & grows
+                if grows is not None and trace.scenario.choices else frozenset(),
+                notes(full) if notes is not None else None, compact)
+
+
+@dataclass
+class Exploring:
+    """Where an exploration is and what it has found: everything a checkpoint
+    saves. `phase` is happy, combinations, states, overlaps or done; `mets` the
+    met lists of the combination levels finished, `level_met` the current one's
+    so far; `pos` how far into the state starts or overlap runs it is; `made`
+    the runs made (the budget counts them; the happy run aside); `seen` the
+    digests of the runs kept; `deviated` the kept combinations' scenarios (the
+    overlap runs take their choices)."""
+    fold: Optional["Fold"] = None
+    phase: str = "happy"
+    mets: list = field(default_factory=list)
+    level_met: list = field(default_factory=list)
+    pos: int = 0
+    made: int = 0
+    left_out: int = 0
+    states_left_out: int = 0
+    state_names: list = field(default_factory=list)
+    overlaps_left_out: int = 0
+    work: int = 0
+    work_cut: bool = False
+    seen: set = field(default_factory=set)
+    deviated: list = field(default_factory=list)
+    runs: list = field(default_factory=list)
+
+
+class Explorer:
+    """One exploration, phase by phase (explore): makes each phase's runs in
+    order (runner.ordered over runner.shared) and reads each back into its
+    Exploring, which save(exploring) may write after any run."""
+
+    def __init__(self, plan: Plan, state: Exploring):
+        self.plan, self.state = plan, state
+        sim, sc, limits = plan.sim, plan.sc, plan.limits
+        self.prog = sim._program_of(sc.graph)
+        self.simulate = lambda s: sim.simulate(sc, s, limits=limits, keep=False)
+        self.start = lambda s: sim.Stepper(sc, s, limits=limits)
+
+    # -- making runs -------------------------------------------------------
+
+    def made(self, scenarios: list, grows: Optional[frozenset] = None):
+        """made_of each scenario's run, in order (`grows`: made_of's)."""
+        from sigil.analyse import runner
+        plan, simulate, start = self.plan, self.simulate, self.start
+
+        def make(part: list) -> list:
+            return runner.shared(part, start,
+                                 lambda t: made_of(t, plan.notes, plan.keep, grows), simulate)
+        return runner.ordered(scenarios, make, plan.jobs)
+
+    def take(self, m: Made) -> bool:
+        """Read one made run back: False for a repeat of a kept one; else it is
+        kept (its digest, its notes folded, the run itself when kept)."""
+        st = self.state
+        if m.digest in st.seen:
+            return False
+        st.seen.add(m.digest)
+        if st.fold is not None:
+            st.fold.see(m.notes)
+        if m.run is not None:
+            sim, sc, limits = self.plan.sim, self.plan.sc, self.plan.limits
+            replay = lambda s=m.scenario: sim.simulate(sc, s, limits=limits,
+                                                       keep=False).end.get("events", [])
+            st.runs.append(m.run._replace(replay=replay))
+        return True
+
+    def room(self) -> Optional[int]:
+        """Runs the budget has left (None: no budget)."""
+        b = self.plan.budget
+        return None if b is None else max(0, b - self.state.made)
+
+    # -- the phases --------------------------------------------------------
+
+    def run(self, save: Callable) -> None:
+        st = self.state
+        if st.phase == "happy":
+            happy = self.plan.sim.Scenario("happy", (), "every default: the happy path")
+            for m in self.made([happy]):
+                self.take(m)
+            st.phase = "combinations"
+        if st.phase == "combinations":
+            self.combinations(save)
+            st.phase, st.pos = "states", 0
+        if st.phase == "states":
+            self.state_starts(save)
+            st.phase, st.pos = "overlaps", 0
+        if st.phase == "overlaps":
+            self.overlap_runs(save)
+            st.phase = "done"
+
+    def combinations(self, save: Callable) -> None:
+        sim, st = self.plan.sim, self.state
+        levels = sim.combination_levels(self.prog, self.plan.k, self.plan.limits)
+        points = frozenset(d.cid for d in sim.deviations(self.prog, self.plan.limits))
+        level = next(levels, None)
+        for met in st.mets:                  # the levels a checkpoint finished
+            level = sim.next_level(levels, met)
+        while level is not None:
+            todo = level[len(st.level_met):]
+            room = self.room()
+            last = len(st.mets) + 1 >= self.plan.k      # no level grows from this one
+            made = self.made(todo if room is None else todo[:room],
+                             None if last else points)
+            for m in made:
+                st.made += 1
+                kept = self.take(m)
+                st.level_met.append(m.met if kept else None)
+                if kept:
+                    st.deviated.append(m.scenario)
+                save(st)
+            if room is not None and room < len(todo):
+                st.left_out = len(todo) - room
+                levels.close()
+                return
+            st.mets.append(st.level_met)
+            st.level_met = []
+            level = sim.next_level(levels, st.mets[-1])
+
+    def state_starts(self, save: Callable) -> None:
+        st = self.state
+        machines = self.plan.sim.state_starts(self.plan.sc) if self.plan.states else []
+        todo = machines[st.pos:]
+        room = self.room()
+        for m in self.made(todo if room is None else todo[:room]):
+            st.made += 1
+            st.pos += 1
+            st.state_names.append(m.scenario.name)
+            self.take(m)
+            save(st)
+        st.states_left_out = len(machines) - st.pos
+
+    def overlap_runs(self, save: Callable) -> None:
+        st, plan = self.state, self.plan
+        starts = self.overlap_list()
+        room = self.room()
+        cap = None if plan.budget is None else work_cap(plan.budget)
+        end = len(starts) if room is None else st.pos + room
+        made = self.made(list(itertools.islice(starts, st.pos, end)))
+        for m in made:
+            if cap is not None and st.work >= cap:
+                made.close()
+                st.work_cut = True
+                break
+            st.made += 1
+            st.pos += 1
+            st.work += m.frames
+            self.take(m)
+            save(st)
+        st.overlaps_left_out = len(starts) - st.pos
+
+    def overlap_list(self) -> Sequence:
+        """The overlap runs this exploration asks for (explore): an OverlapPlan,
+        made as it is read, or with no budget every one, by base then tick."""
+        plan = self.plan
+        if plan.overlaps == "off":
+            return []
+        sim, sc, limits = plan.sim, plan.sc, plan.limits
+        if plan.budget is None:
+            limits = limits._replace(window=every_tick(sim.overlap_windows(sc, limits=limits)))
+        deviated = [Run(s, {}, "") for s in self.state.deviated]
+        starts = overlap_scenarios(sim, sc, deviated, limits, sweep=plan.overlaps != "listed")
+        if not isinstance(plan.overlaps, str):
+            starts = starts.first(plan.overlaps)   # --overlaps N runs these; the rest are not unrun
+        return by_base_then_tick(list(starts)) if plan.budget is None else starts
+
+    def explored(self) -> Explored:
+        st, plan = self.state, self.plan
+        return Explored(tuple(st.runs), st.left_out, plan.k, plan.budget,
+                        plan.sim.sized(plan.limits, plan.sc), st.overlaps_left_out, st.work,
+                        st.work_cut, st.states_left_out, tuple(st.state_names), st.fold)
+
+
+def every_tick(windows: list) -> int:
+    """A `window` limit that tries every start tick of each of `windows`."""
+    return max((w.end - w.start + 1 for w in windows), default=1)
+
+
+def by_base_then_tick(starts: list) -> list:
+    """`starts` grouped by the run each starts late from (its choices, entries and
+    machines), groups in the order they first appear, each by start tick: the
+    order in which runs that share a prefix come together."""
+    rank, keyed = {}, []
+    for i, s in enumerate(starts):
+        base = (s.choices, s.entries, s.machines)
+        r = rank.setdefault(base, len(rank))
+        tick = s.starts[0][1] if len(s.starts) == 1 else -1
+        keyed.append(((r, tick, i), s))
+    return [s for _key, s in sorted(keyed, key=lambda pair: pair[0])]
 
 
 # ---------------------------------------------------------------------------
@@ -215,8 +466,9 @@ def with_deviation(start, s):
                           label=" + ".join(x for x in (s.label, start.label) if x))
 
 
-def overlap_scenarios(sim, sc, deviated: tuple, limits, sweep: bool = True) -> list:
-    """What the checks run beyond the deviations, most likely race first, each
+def overlap_scenarios(sim, sc, deviated: tuple, limits, sweep: bool = True) -> "OverlapPlan":
+    """What the checks run beyond the deviations (an OverlapPlan: a
+    sequence made as it is read), most likely race first, each
     name once: the listed overlap starts on the default choices (sim.overlaps:
     the moments a race could happen), then each deviated run's choices with
     them, then the sweep — every start tick of each later entry inside each
@@ -224,14 +476,60 @@ def overlap_scenarios(sim, sc, deviated: tuple, limits, sweep: bool = True) -> l
     window) taken round-robin over the windows (each window's first tick, then
     each one's second, …), so a small budget still reaches every window; with
     `sweep` false, the listed starts and their deviations only."""
-    listed = sim.overlaps(sc, limits=limits)
+    listed = unique_names(sim.overlaps(sc, limits=limits))
     ticks = []
     if sweep:
         windows = sim.overlap_windows(sc, limits=limits)
         ticks = round_robin(by_window(windows, sim.overlap_runs(sc, limits=limits)))
-    return unique_names(listed
-                        + [with_deviation(s, run.scenario) for run in deviated for s in listed]
-                        + ticks)
+    named = {s.name for s in listed}
+    return OverlapPlan(tuple(listed), tuple(unique_names(run.scenario for run in deviated)),
+                       tuple(s for s in unique_names(ticks) if s.name not in named))
+
+
+class OverlapPlan(Sequence):
+    """The overlap scenarios: `listed`, then each of `deviated` (scenarios) with
+    each of `listed` (with_deviation), then `ticks` — names all distinct (a
+    deviated one's holds a `+`, which no start's name does). Its length is
+    known and each is made only when read: the middle part, every kept
+    deviation times every listed start, runs to a hundred thousand scenarios on
+    a large spec, of which a budget reads a few hundred."""
+
+    def __init__(self, listed: tuple, deviated: tuple, ticks: tuple, limit: Optional[int] = None):
+        self.listed, self.deviated, self.ticks = listed, deviated, ticks
+        whole = len(listed) * (1 + len(deviated)) + len(ticks)
+        self._len = whole if limit is None else min(limit, whole)
+
+    def first(self, n: int) -> "OverlapPlan":
+        """The first n only."""
+        return OverlapPlan(self.listed, self.deviated, self.ticks, min(n, self._len))
+
+    def __len__(self) -> int:
+        return self._len
+
+    def __iter__(self) -> Iterator:
+        return itertools.islice(self._all(), self._len)
+
+    def _all(self) -> Iterator:
+        yield from self.listed
+        for s in self.deviated:
+            for start in self.listed:
+                yield with_deviation(start, s)
+        yield from self.ticks
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return list(itertools.islice(self, *i.indices(self._len)))
+        if i < 0:
+            i += self._len
+        if not 0 <= i < self._len:
+            raise IndexError(i)
+        n = len(self.listed)
+        if i < n:
+            return self.listed[i]
+        i -= n
+        if i < n * len(self.deviated):
+            return with_deviation(self.listed[i % n], self.deviated[i // n])
+        return self.ticks[i - n * len(self.deviated)]
 
 
 def by_window(windows: list, starts: list) -> list:
@@ -271,60 +569,11 @@ def signature(run: Run) -> tuple:
     return run.outcome, tuple(run.end.get("log", ()))
 
 
-class Seen:
-    """A set of run signatures that holds each as its digest
-    (sim.signature_digest), not as the run's whole log."""
-
-    def __init__(self):
-        from sigil.model.sim.scenarios import signature_digest
-        self._digest = signature_digest
-        self._digests = set()
-
-    def add(self, sig: tuple) -> None:
-        self._digests.add(self._digest(sig))
-
-    def __contains__(self, sig: tuple) -> bool:
-        return self._digest(sig) in self._digests
-
-    def __len__(self) -> int:
-        return len(self._digests)
-
-
-class Ran(NamedTuple):
-    """What run_new made: the new Runs, how many scenarios it left unrun, the
-    frames its runs made, and whether the work cap (not the budget) stopped it."""
-    runs: tuple
-    left: int
-    work: int = 0
-    work_cut: bool = False
-
-
 def frames_of(run: Run) -> int:
     """The frames a run made: its last event's tick, plus one (none: 0)."""
     if run.facts is not None:
         return run.facts.frames
     return max((e["t"] for e in run.events), default=-1) + 1
-
-
-def run_new(simulate: Callable, scenarios: list, budget: int, seen: set,
-            work: Optional[int] = None, keep: Callable = lambda run: run) -> Ran:
-    """The Runs of `scenarios` whose signature `seen` lacks, in order: at most
-    `budget` runs are made, and none once their frames reach `work` (None: no
-    cap; a repeated run's frames count too). `seen` grows. Each new run is
-    kept as keep(run) (explore: compact_run)."""
-    out, spent = [], 0
-    for n, s in enumerate(scenarios):
-        capped = work is not None and spent >= work
-        if n >= budget or capped:
-            return Ran(tuple(out), len(scenarios) - n, spent, capped and n < budget)
-        t = simulate(s)
-        run = Run(t.scenario, t.end, t.outcome)
-        spent += frames_of(run)
-        sig = signature(run)
-        if sig not in seen:
-            seen.add(sig)
-            out.append(keep(run))
-    return Ran(tuple(out), 0, spent)
 
 
 # ---------------------------------------------------------------------------
@@ -478,10 +727,8 @@ def step(m, state: str, label: str) -> tuple:
     transition written from the state beats a `_` one (catalog §6 NG6); at `$` only its
     self-loops and the `+` transitions apply (MachineView.outgoing); with no
     transition the event is dropped."""
-    for t in m.outgoing(state):
-        if t.label == label:
-            return t.dst, False
-    return state, True
+    dst = m.take(state, label)
+    return (state, True) if dst is None else (dst, False)
 
 
 def outcome_of(m, state: str, labels: tuple) -> tuple:
@@ -506,12 +753,43 @@ class Reorder(NamedTuple):
     second: Delivery
 
 
-def reorders(m, ds: list) -> list:
+class Reorders:
     """The unordered pairs of one machine's deliveries (in taken order) whose
-    order matters, judged from the state the first one met."""
-    return [Reorder(a, b) for i, a in enumerate(ds) for b in ds[i + 1:]
-            if a.label != b.label and unordered(a, b) and order_matters(m, a.state, a.label,
-                                                                        b.label)]
+    order matters, judged from the state the first one met — found only as far
+    as asked: the first pair (SGC205 reports one) and whether a delivery is in
+    any (a drop a reordering explains). The diamond check depends only on
+    (state, a, b), so each is judged once, and before the clocks, which cost
+    more."""
+
+    def __init__(self, m, ds: list):
+        self.m, self.ds = m, ds
+        self.index = {id(d): i for i, d in enumerate(ds)}
+        self.matters: dict = {}
+        self._first: Optional[tuple] = None
+
+    def pair(self, a: Delivery, b: Delivery) -> bool:
+        """a, taken before b, and b reorder."""
+        if a.label == b.label:
+            return False
+        key = (a.state, a.label, b.label)
+        if key not in self.matters:
+            self.matters[key] = order_matters(self.m, *key)
+        return self.matters[key] and unordered(a, b)
+
+    def first(self) -> Optional[Reorder]:
+        """The first pair in taken order (None: none)."""
+        if self._first is None:
+            ds = self.ds
+            found = next((Reorder(a, b) for i, a in enumerate(ds) for b in ds[i + 1:]
+                          if self.pair(a, b)), None)
+            self._first = (found,)
+        return self._first[0]
+
+    def explains(self, d: Delivery) -> bool:
+        """d is in a pair."""
+        k = self.index[id(d)]
+        return (any(self.pair(a, d) for a in self.ds[:k])
+                or any(self.pair(d, b) for b in self.ds[k + 1:]))
 
 
 def in_flight(d: Delivery, ds: list) -> list:
@@ -540,13 +818,12 @@ class Drops(NamedTuple):
     always: list             # dropped in every order (no reordering explains it)
 
 
-def drops(m, ds: list, pairs: list) -> Drops:
+def drops(m, ds: list, pairs: Reorders) -> Drops:
     """The machine's own drops of its deliveries (machine_drops), split. A drop
     that a reordering explains is the reordering's."""
-    explained = {id(d) for p in pairs for d in p}
     dropped = [d for d in ds if machine_drops(m, d, ds)]
     return Drops([d for d in dropped if d.state in m.start],
-                 [d for d in dropped if d.state not in m.start and id(d) not in explained])
+                 [d for d in dropped if d.state not in m.start and not pairs.explains(d)])
 
 
 # ---------------------------------------------------------------------------
@@ -612,16 +889,36 @@ def clashes(acc: list, self_concurrent: frozenset, together: frozenset = frozens
     clocks, in one episode or in two episodes running together (`together`,
     running_together), plus each write of an episode whose entry runs
     concurrently with itself (`(User)×N`, RFC 0003 Q10) against its own copy."""
-    out = []
-    for i, a in enumerate(acc):
+    return list(iter_clashes(acc, self_concurrent, together))
+
+
+def iter_clashes(acc: list, self_concurrent: frozenset, together: frozenset = frozenset(),
+                 wanted: Callable = lambda c: True):
+    """clashes, in order, as they are found, keeping only those `wanted(clash)`
+    takes; a pair it refuses is not compared by its clocks (the costly part)."""
+    by_store, taken = by_store_of(acc), {}
+    for a in acc:
         if a.mode in WRITES and a.episode in self_concurrent:
-            out.append(clash(a, a))
-        for b in acc[i + 1:]:
-            if a.task != b.task and concurrent(a.clock, b.clock) and (
+            c = clash(a, a)
+            if wanted(c):
+                yield c
+        mine = by_store[a.store]
+        k = taken[a.store] = taken.get(a.store, -1) + 1
+        for j in range(k + 1, len(mine)):
+            b = mine[j]
+            if (a.mode in WRITES or b.mode in WRITES) and a.task != b.task and (
                     a.episode == b.episode or frozenset((a.episode, b.episode)) in together):
-                found = clash(a, b)
-                if found is not None:
-                    out.append(found)
+                c = clash(a, b)
+                if wanted(c) and concurrent(a.clock, b.clock):
+                    yield c
+
+
+def by_store_of(acc: list) -> dict:
+    """{store: its accesses, in order}: an access can clash only with a later
+    one in its own store's list (clash)."""
+    out = {}
+    for a in acc:
+        out.setdefault(a.store, []).append(a)
     return out
 
 
@@ -691,45 +988,205 @@ def compact_run(run: Run, replay: Optional[Callable] = None) -> Run:
 
 
 # ---------------------------------------------------------------------------
+# What one run shows the rules (notes_of), folded run by run (Fold)
+# ---------------------------------------------------------------------------
+
+# The limits a run is cut at (cut_cause): the rest stop a node, not the run.
+RUN_LIMITS = ("activations", "stack", "frames")
+
+
+class RunRef(NamedTuple):
+    """A run as a finding names it: its scenario (the witness), its outcome and
+    its last tick. A Run is one too (trace_hit and in_run read only these)."""
+    scenario: object
+    outcome: str
+    last: Optional[int]
+
+    @property
+    def k(self) -> int:
+        return len(self.scenario.choices)
+
+
+class Notes(NamedTuple):
+    """What the trace rules read off one run (notes_of): small, so a worker
+    process sends it back and the exploration keeps no run. Each list is in
+    the order the rules met it in the run.
+      ignored   (owner, Delivery): SGC203's drops — no reordering explains them,
+                not a state start's replay — the first per (event, state)
+      ordering  (owner, first Reorder or None, first drop in `+` or None): SGC205,
+                per machine whose order is not stated that shows either
+      races     (wire ident, Clash): SGC204, each writing wire's first clash
+                that its store's declarations leave open
+      joins     OpenJoin: SGC206, every join the run left open
+      limits    (limit event, the entry running then): SGC090's causes and the
+                SGC151 / SGC152 witnesses
+      escapes   failure origins whose failure stopped a task's root unrouted
+                (SGC201's witness)
+      quiet     route wire idents whose guarded call failed while the route
+                did not fire (SGC202's witness)"""
+    run: RunRef
+    ignored: tuple
+    ordering: tuple
+    races: tuple
+    joins: tuple
+    limits: tuple
+    escapes: tuple
+    quiet: tuple
+
+
+def notes_of(tf: "TraceFacts", run: Run) -> Notes:
+    """The Notes of one run under one document's static facts (TraceFacts)."""
+    rf = facts_of_run(run)
+    ref = RunRef(run.scenario, run.outcome, rf.last)
+    ignored, ordering = machine_notes(tf, rf.deliveries)
+    return Notes(ref, ignored, ordering, race_notes(tf, rf),
+                 tuple(open_joins(run, *tf.join_context)) if tf.may_stall else (),
+                 rf.limits,
+                 tuple(o for o, i in rf.first_fail.items() if rf.last_escape >= i),
+                 tuple(ident for ident, origins in tf.quiet_guards.items()
+                       if not origins.isdisjoint(rf.first_fail) and ident not in rf.routes))
+
+
+def machine_notes(tf: "TraceFacts", ds: tuple) -> tuple:
+    """(ignored, ordering) of Notes over one run's deliveries, machine by machine
+    in the order the run first delivers to each."""
+    ignored, ordering = [], []
+    for owner in dict.fromkeys(d.owner for d in ds):
+        m = tf.machines.get(owner)
+        if m is None:
+            continue
+        mine = [d for d in ds if d.owner == owner]
+        pairs = Reorders(m, mine)
+        split = drops(m, mine, pairs)
+        seen = set()
+        for d in split.always:
+            if not d.replayed and (d.label, d.state) not in seen:
+                seen.add((d.label, d.state))
+                ignored.append((owner, d))
+        if not tf.ordering_declared(owner):
+            first = pairs.first()
+            if first is not None or split.early:
+                ordering.append((owner, first, split.early[0] if split.early else None))
+    return tuple(ignored), tuple(ordering)
+
+
+def race_notes(tf: "TraceFacts", rf: RunFacts) -> tuple:
+    """races of Notes: each writing wire's first open clash in the run. A pair
+    whose writing wire has one already is not compared by its clocks."""
+    st, f, found = state_rules, tf.state, {}
+
+    def open_one(c: Clash) -> bool:
+        ident = c.writer.wire
+        return (ident in tf.wires and c.other.wire in tf.wires and ident not in found
+                and not resolved(st, f, c))
+
+    for c in iter_clashes(rf.accesses, tf.episodes_self_concurrent(rf), rf.together, open_one):
+        found[c.writer.wire] = c
+    return tuple(found.items())
+
+
+class Fold:
+    """The first witness of each finding the trace rules make, read off the runs'
+    Notes one run at a time, in the exploration's order: what the rules report
+    (each in the order it was first met), so no run need be kept. Every rule
+    here reports, per key, the first run that shows it; `i` numbers the runs, so
+    a finding over several keys (a cycle's members) takes the earliest."""
+
+    def __init__(self):
+        self.runs = 0
+        self.ignored: dict = {}      # (owner, event, state) → (owner, RunRef, Delivery)
+        self.ordering: dict = {}     # owner → (RunRef, Reorder or None, Delivery or None)
+        self.races: dict = {}        # wire ident → (RunRef, Clash)
+        self.joins: dict = {}        # join key → (OpenJoin, RunRef)
+        self.cut: dict = {}          # limit name → (RunRef, event, entry)
+        self.limit_at: dict = {}     # (limit name, node) → (i, RunRef, event)
+        self.escapes: dict = {}      # failure origin → (i, RunRef)
+        self.quiet: dict = {}        # route wire ident → (i, RunRef)
+
+    def see(self, n: Notes) -> None:
+        i, run = self.runs, n.run
+        self.runs += 1
+        for owner, d in n.ignored:
+            self.ignored.setdefault((owner, d.label, d.state), (owner, run, d))
+        for owner, first, early in n.ordering:
+            self.ordering.setdefault(owner, (run, first, early))
+        for ident, c in n.races:
+            self.races.setdefault(ident, (run, c))
+        for oj in n.joins:
+            self.joins.setdefault(oj.key, (oj, run))
+        for e, entry in n.limits:
+            if run.outcome == "cut" and e["name"] in RUN_LIMITS:
+                self.cut.setdefault(e["name"], (run, e, entry))
+            if e.get("node"):
+                self.limit_at.setdefault((e["name"], e["node"]), (i, run, e))
+        for origin in n.escapes:
+            self.escapes.setdefault(origin, (i, run))
+        for ident in n.quiet:
+            self.quiet.setdefault(ident, (i, run))
+
+    def first_limit(self, name: str, nodes) -> Optional[RunRef]:
+        """The first run that hits limit `name` at any of `nodes`."""
+        hits = [self.limit_at[(name, n)] for n in nodes if (name, n) in self.limit_at]
+        return min(hits, key=lambda h: h[0])[1] if hits else None
+
+
+# ---------------------------------------------------------------------------
 # What one document's runs show, computed once
 # ---------------------------------------------------------------------------
 
 class TraceFacts:
-    """The exploration of one document and the per-run facts the rules share.
-    `state` is rules.state.Facts (store, machine and arrival facts); `budget`
-    and `limits` bound the exploration (the document's: `doc.budget`,
-    `doc.limits`, which --json reports)."""
+    """The exploration of one document and the static facts the rules read its
+    runs with. `state` is rules.state.Facts (store, machine and arrival facts);
+    `budget` (None: run it all) and `limits` bound the exploration (the
+    document's: `doc.budget`, `doc.limits`, which --json reports). The rules
+    read `explored.fold`: the exploration keeps no runs (memory stays flat
+    however many it makes); `runs` makes them again, kept, for a caller that
+    wants them."""
 
-    def __init__(self, doc, state, budget: int, limits):
+    def __init__(self, doc, state, budget: Optional[int], limits, jobs: int = 1,
+                 checkpoint=None, key: str = ""):
         self.doc = doc
         self.state = state
         self.budget = budget
         self.limits = limits
+        self.jobs = jobs
+        self.checkpoint = checkpoint
+        self.key = key
+
+    def _explore(self, **kw) -> Explored:
+        return explore(self.doc.sim, self.doc.sc, self.doc.k, self.budget, self.limits,
+                       getattr(self.doc, "overlaps", "all"),
+                       getattr(self.doc, "state_starts", False), **kw)
 
     @cached_property
     def explored(self) -> Explored:
-        """The exploration; the state starts it ran and left unrun are told to the
-        document (doc.state_runs, which --json reports) when it lists any."""
-        ex = explore(self.doc.sim, self.doc.sc, self.doc.k, self.budget, self.limits,
-                     getattr(self.doc, "overlaps", "all"),
-                     getattr(self.doc, "state_starts", False))
+        """The exploration, its runs folded (Fold) and not kept; the state starts
+        it ran and left unrun are told to the document (doc.state_runs, which
+        --json reports) when it lists any."""
+        self.prepare()
+        ex = self._explore(notes=lambda run: notes_of(self, run), keep=False, jobs=self.jobs,
+                           checkpoint=self.checkpoint, key=self.key)
         if ex.state_starts or ex.states_left_out:
             self.doc.state_runs = (ex.state_starts, ex.states_left_out)
         return ex
 
+    def prepare(self) -> None:
+        """Read the static facts the notes use before any worker is forked, so
+        each worker has them and none reads them again."""
+        for name in ("machines", "wires", "may_stall", "quiet_guards", "join_context",
+                     "_ordering_declared"):
+            getattr(self, name)
+        self.doc.sim.sized(self.limits, self.doc.sc)
+
     @property
+    def fold(self) -> "Fold":
+        return self.explored.fold
+
+    @cached_property
     def runs(self) -> tuple:
-        return self.explored.runs
-
-    @property
-    def deliveries(self) -> list:
-        """Each run's deliveries (kept with the run: RunFacts)."""
-        return [facts_of_run(r).deliveries for r in self.runs]
-
-    @property
-    def accesses(self) -> list:
-        """Each run's accesses (kept with the run: RunFacts)."""
-        return [facts_of_run(r).accesses for r in self.runs]
+        """The exploration's runs, kept (compact: compact_run): made again, for a
+        caller that reads runs; the rules read the fold."""
+        return self._explore(keep=True).runs
 
     @cached_property
     def wires(self) -> dict:
@@ -739,9 +1196,37 @@ class TraceFacts:
     def machines(self) -> dict:
         return {m.owner: m for m in self.state.machines}
 
+    @cached_property
+    def _ordering_declared(self) -> dict:
+        st, f = state_rules, self.state
+        return {owner: ordering_declared(st, f, m) for owner, m in self.machines.items()}
+
+    def ordering_declared(self, owner: str) -> bool:
+        """The machine's order is stated (SGC205 asks nothing of it)."""
+        return self._ordering_declared[owner]
+
+    @cached_property
+    def may_stall(self) -> bool:
+        return may_hold_joins(self.doc.graphs)
+
+    @cached_property
+    def join_context(self) -> tuple:
+        """(units, wires, call_policy): what open_joins reads besides a run."""
+        return self.doc.prog.units, self.doc.sc.wires, self.doc.scene.call_policy
+
+    @cached_property
+    def quiet_guards(self) -> dict:
+        """{route wire ident: the failure origins of the calls it guards}, for the
+        routes whose guard is a set of calls (SGC202)."""
+        return {ident: frozenset(("call", c) for _k, c in g[1])
+                for ident, g in route_guards(self.doc.prog).items() if g and g[0] == "calls"}
+
     def self_concurrent(self, run: Run) -> frozenset:
         """The episodes of a run whose entry has concurrent callers (RFC 0003 Q10)."""
-        return frozenset(ep for ep, node in facts_of_run(run).entries.items()
+        return self.episodes_self_concurrent(facts_of_run(run))
+
+    def episodes_self_concurrent(self, rf: RunFacts) -> frozenset:
+        return frozenset(ep for ep, node in rf.entries.items()
                          if node is not None and self.state.many_callers(node))
 
     def principal(self, w) -> str:
@@ -756,8 +1241,10 @@ def trace_facts(ck, doc) -> TraceFacts:
     """The TraceFacts of a document, built once, under the document's own bounds."""
     found = _FACTS.get(doc)
     if found is None:
-        found = _FACTS[doc] = TraceFacts(doc, state_rules.facts_of(doc),
-                                         budget=doc.budget, limits=doc.limits)
+        found = _FACTS[doc] = TraceFacts(
+            doc, state_rules.facts_of(doc), budget=doc.exploration_budget, limits=doc.limits,
+            jobs=doc.jobs, checkpoint=doc.checkpoint,
+            key=doc.exploration_key if doc.checkpoint is not None else "")
     return found
 
 
@@ -788,19 +1275,6 @@ def machine_line(m) -> int:
     return min((t.line for t in m.transitions), default=0)
 
 
-def per_machine(tf: TraceFacts):
-    """(machine view, run, its deliveries in taken order, their reorderings) for
-    every machine every run delivers to, in run then machine order."""
-    for run in tf.runs:
-        ds = facts_of_run(run).deliveries
-        for owner in dict.fromkeys(d.owner for d in ds):
-            m = tf.machines.get(owner)
-            if m is None:
-                continue
-            mine = [d for d in ds if d.owner == owner]
-            yield m, run, mine, reorders(m, mine)
-
-
 def ignored_hit(ck, st, m, run: Run, d: Delivery):
     o, s = m.owner_glyph, m.name(d.state)
     return trace_hit(
@@ -821,15 +1295,8 @@ def events_ignored(ck, doc):
     on the machine's way to its start state is the replay (the run marks it by
     sim.replayed, the one replay rule, as its narration says it), not one."""
     tf = trace_facts(ck, doc)
-    st, seen = state_rules, set()
-    for m, run, ds, pairs in per_machine(tf):
-        for d in drops(m, ds, pairs).always:
-            if d.replayed:
-                continue
-            key = (m.owner, d.label, d.state)
-            if key not in seen:
-                seen.add(key)
-                yield ignored_hit(ck, st, m, run, d)
+    for owner, run, d in tf.fold.ignored.values():
+        yield ignored_hit(ck, state_rules, tf.machines[owner], run, d)
 
 
 def ordering_declared(st, f, m) -> bool:
@@ -873,17 +1340,12 @@ def ordering_hits(ck, doc):
     """SGC205 (trace): per machine with no stated order, its first reordering
     or drop in `+`, with its first witness."""
     tf = trace_facts(ck, doc)
-    st, f, seen = state_rules, tf.state, set()
-    for m, run, ds, pairs in per_machine(tf):
-        if m.owner in seen or ordering_declared(st, f, m):
-            continue
-        early = drops(m, ds, pairs).early
-        if not pairs and not early:
-            continue
-        seen.add(m.owner)
-        statement, ask = (reorder_text(m, run, pairs[0]) if pairs
-                          else early_text(m, run, early[0]))
-        shows = pairs[0].second if pairs else early[0]
+    st = state_rules
+    for owner, (run, first, early) in tf.fold.ordering.items():
+        m = tf.machines[owner]
+        statement, ask = (reorder_text(m, run, first) if first is not None
+                          else early_text(m, run, early))
+        shows = first.second if first is not None else early
         yield trace_hit(ck, run, machine_line(m), statement, ask,
                         anchor=("machine", m.owner), scopes=st.machine_scopes(m),
                         at=shows.t,
@@ -936,22 +1398,16 @@ def race_text(f, tf: TraceFacts, run: Run, c: Clash) -> tuple:
 def race_hits(ck, doc):
     """SGC204 (trace): one hit per writing wire, with its first witness."""
     tf = trace_facts(ck, doc)
-    st, f, seen = state_rules, tf.state, set()
-    for run in tf.runs:
-        rf = facts_of_run(run)
-        for c in clashes(list(rf.accesses), tf.self_concurrent(run), rf.together):
-            w = tf.wires.get(c.writer.wire)
-            if w is None or c.other.wire not in tf.wires or w.ident in seen \
-                    or resolved(st, f, c):
-                continue
-            seen.add(w.ident)
-            statement, ask, fix = race_text(f, tf, run, c)
-            guessed = any(f.heuristic(tf.wires[a.wire]) for a in (c.writer, c.other)
-                          if a.mode in WRITES)
-            yield trace_hit(ck, run, w.line, statement, ask, anchor=("wire", w.ident),
-                            scopes=st.store_scopes(c.writer.store, tf.principal(w)), fix=fix,
-                            at=max(c.writer.t, c.other.t),
-                            guess="the write is read off its op verb" if guessed else "")
+    st, f = state_rules, tf.state
+    for ident, (run, c) in tf.fold.races.items():
+        w = tf.wires[ident]
+        statement, ask, fix = race_text(f, tf, run, c)
+        guessed = any(f.heuristic(tf.wires[a.wire]) for a in (c.writer, c.other)
+                      if a.mode in WRITES)
+        yield trace_hit(ck, run, w.line, statement, ask, anchor=("wire", w.ident),
+                        scopes=st.store_scopes(c.writer.store, tf.principal(w)), fix=fix,
+                        at=max(c.writer.t, c.other.t),
+                        guess="the write is read off its op verb" if guessed else "")
 
 
 # ---------------------------------------------------------------------------
@@ -1020,17 +1476,6 @@ def open_joins(run: Run, units: list, wires: list, call_policy) -> list:
     return deposits + waiting
 
 
-def first_witnesses(runs: list, joins_of) -> list:
-    """(OpenJoin, Run) for each distinct join, with the first run that shows it."""
-    seen, out = set(), []
-    for run in runs:
-        for oj in joins_of(run):
-            if oj.key not in seen:
-                seen.add(oj.key)
-                out.append((oj, run))
-    return out
-
-
 def stall_text(oj: OpenJoin, run: Run, label) -> tuple:
     """(statement, ask) for an open join seen in a run."""
     where = in_run(run)
@@ -1046,10 +1491,10 @@ def stall_text(oj: OpenJoin, run: Run, label) -> tuple:
             f"`{waiter}` is still waiting {where}. What if a member never finishes?")
 
 
-def stall_hit(ck, oj: OpenJoin, run: Run, label):
+def stall_hit(ck, oj: OpenJoin, run: RunRef, label):
     statement, ask = stall_text(oj, run, label)
     return trace_hit(ck, run, oj.line, statement, ask, anchor=("node", oj.waiter),
-                     scopes=(("join", ":".join(map(str, oj.key))),), at=facts_of_run(run).last)
+                     scopes=(("join", ":".join(map(str, oj.key))),), at=run.last)
 
 
 def node_namer(sc, node_label):
@@ -1064,11 +1509,8 @@ def stalled_joins(ck, doc):
     """SGC206: the joins the explored runs leave open, unbounded, one per join."""
     if not may_hold_joins(doc.graphs):
         return
-    runs = trace_facts(ck, doc).runs
-    units, wires = doc.prog.units, doc.sc.wires
-    joins_of = lambda run: open_joins(run, units, wires, doc.scene.call_policy)
     label = node_namer(doc.sc, core_graph.node_label)
-    for oj, run in first_witnesses(runs, joins_of):
+    for oj, run in trace_facts(ck, doc).fold.joins.values():
         if not oj.bounded:
             yield stall_hit(ck, oj, run, label)
 
@@ -1303,48 +1745,38 @@ def cut_cause(ck):
     """A run the simulator cut at a limit: one finding per limit. A hint, but a
     warn in spec mode, so a spec whose runs never finished does not pass the spec
     check or the export gate unless acknowledged (on the entry's line)."""
-    run_limits = ("activations", "stack", "frames")
-
     def match(doc):
-        tf, seen = trace_facts(ck, doc), set()
-        for run in tf.runs:
-            if run.outcome != "cut":
-                continue
-            for e, entry in facts_of_run(run).limits:
-                if e["name"] not in run_limits or e["name"] in seen:
-                    continue
-                seen.add(e["name"])
-                line = (tf.state.line_of(entry) if entry else 0) or first_line(doc)
-                limits = limits_text(tf.explored.limits, run_limits)
-                yield trace_hit(ck, run, line,
-                                f"the simulator cut a run at its {e['name']} limit "
-                                f"{in_run(run)} ({limits})",
-                                f"The simulator stopped {in_run(run)} at its {e['name']} "
-                                "limit. A cut run blocks a spec: raise the limit on the "
-                                "`#%` line.",
-                                anchor=("limit", e["name"]), at=e["t"],
-                                fix=cut_limit_fix(e["name"]),
-                                acknowledgeable=True, severity_in=(("spec", "warn"),))
+        tf = trace_facts(ck, doc)
+        for run, e, entry in tf.fold.cut.values():
+            line = (tf.state.line_of(entry) if entry else 0) or first_line(doc)
+            limits = limits_text(tf.explored.limits, RUN_LIMITS)
+            yield trace_hit(ck, run, line,
+                            f"the simulator cut a run at its {e['name']} limit "
+                            f"{in_run(run)} ({limits})",
+                            f"The simulator stopped {in_run(run)} at its {e['name']} "
+                            "limit. A cut run blocks a spec: raise the limit on the "
+                            "`#%` line.",
+                            anchor=("limit", e["name"]), at=e["t"],
+                            fix=cut_limit_fix(e["name"]),
+                            acknowledgeable=True, severity_in=(("spec", "warn"),))
     return match
 
 
 def spawn_cause(ck):
     """A spawn ceiling the runs hit (SGC167's witness): one finding per node."""
     def match(doc):
-        tf, seen = trace_facts(ck, doc), set()
-        for run in tf.runs:
-            for e, _entry in facts_of_run(run).limits:
-                if e["name"] == "spawns" and e["node"] not in seen:
-                    seen.add(e["node"])
-                    g = tf.state.g(e["node"])
-                    limits = limits_text(tf.explored.limits, ("spawn", "spawns"))
-                    yield trace_hit(ck, run, tf.state.line_of(e["node"]) or first_line(doc),
-                                    f"the simulator stopped spawning `{g}` at its ceiling "
-                                    f"{in_run(run)} ({limits})",
-                                    f"The simulator stopped spawning `{g}` at its ceiling. "
-                                    "This does not block the export gate.",
-                                    anchor=("node", e["node"]), at=e["t"],
-                                    fix=limit_fix("spawns"))
+        tf = trace_facts(ck, doc)
+        for (name, _node), (_i, run, e) in tf.fold.limit_at.items():
+            if name == "spawns":
+                g = tf.state.g(e["node"])
+                limits = limits_text(tf.explored.limits, ("spawn", "spawns"))
+                yield trace_hit(ck, run, tf.state.line_of(e["node"]) or first_line(doc),
+                                f"the simulator stopped spawning `{g}` at its ceiling "
+                                f"{in_run(run)} ({limits})",
+                                f"The simulator stopped spawning `{g}` at its ceiling. "
+                                "This does not block the export gate.",
+                                anchor=("node", e["node"]), at=e["t"],
+                                fix=limit_fix("spawns"))
     return match
 
 
@@ -1367,28 +1799,23 @@ def bound_cause(ck):
     """A declared bound beyond the limit the simulator stopped the node at:
     "bounded by design (N) vs simulator (depth 3)" (catalog §1 CG4)."""
     def match(doc):
-        tf, seen = trace_facts(ck, doc), set()
-        for run in tf.runs:
-            for e, _entry in facts_of_run(run).limits:
-                if not e.get("node"):
+        tf = trace_facts(ck, doc)
+        for (name, _node), (_i, run, e) in tf.fold.limit_at.items():
+            for head, limit, event in BOUND_LIMITS:
+                n = declared_bound(tf.state, e["node"], head)
+                sim_n = getattr(tf.explored.limits, limit)
+                if name != event or n is None or n <= sim_n:
                     continue
-                for head, limit, event in BOUND_LIMITS:
-                    n = declared_bound(tf.state, e["node"], head)
-                    sim_n = getattr(tf.explored.limits, limit)
-                    key = (e["node"], head)
-                    if e["name"] != event or n is None or n <= sim_n or key in seen:
-                        continue
-                    seen.add(key)
-                    g = tf.state.g(e["node"])
-                    yield trace_hit(ck, run, tf.state.line_of(e["node"]) or first_line(doc),
-                                    f"`{g}` is bounded by design ({head} <= {n}) vs the "
-                                    f"simulator ({limit} {sim_n}), so the runs stop it "
-                                    f"early ({limits_text(tf.explored.limits, (limit,))})",
-                                    f"The simulator ran `{g}` to {limit} {sim_n} of its "
-                                    f"declared {n}. This does not block the export gate; "
-                                    "the declared bound stands.",
-                                    anchor=("node", e["node"]), at=e["t"],
-                                    fix=limit_fix(limit))
+                g = tf.state.g(e["node"])
+                yield trace_hit(ck, run, tf.state.line_of(e["node"]) or first_line(doc),
+                                f"`{g}` is bounded by design ({head} <= {n}) vs the "
+                                f"simulator ({limit} {sim_n}), so the runs stop it "
+                                f"early ({limits_text(tf.explored.limits, (limit,))})",
+                                f"The simulator ran `{g}` to {limit} {sim_n} of its "
+                                f"declared {n}. This does not block the export gate; "
+                                "the declared bound stands.",
+                                anchor=("node", e["node"]), at=e["t"],
+                                fix=limit_fix(limit))
     return match
 
 
@@ -1400,28 +1827,24 @@ def exploration_causes(ck) -> list:
 # Witnesses for the static rules (SGC151, SGC152, SGC201, SGC202)
 # ---------------------------------------------------------------------------
 
-def witnessed(hits: list, runs, shows_hit: Callable) -> list:
-    """The hits with the first run that shows each (`shows_hit(hit)` builds the
-    run predicate; None: no run can). A static finding stays static: it gets a
-    witness name, never a deviation count or a trace cap."""
+def witnessed(hits: list, find: Callable) -> list:
+    """The hits with the first run that shows each (`find(hit)`: that run, read
+    off the fold; None when none does). A static finding stays static: it gets
+    a witness name, never a deviation count or a trace cap."""
     out = []
     for h in hits:
-        shows = None if h.witness else shows_hit(h)
-        run = next((r for r in runs if shows(r)), None) if shows else None
+        run = None if h.witness else find(h)
         out.append(replace(h, witness=run.scenario.name) if run else h)
     return out
 
 
-def limit_at_cycle(name: str) -> Callable:
-    """SGC151 / SGC152: a run that hits `name` (depth / visits) at a node of the
-    finding's cycle (its "scc" scope)."""
-    def shows_hit(h):
+def limit_at_cycle(fold: Fold, name: str) -> Callable:
+    """SGC151 / SGC152: the first run that hits `name` (depth / visits) at a
+    node of the finding's cycle (its "scc" scope)."""
+    def find(h):
         members = set(dict(h.scopes).get("scc", "").split("|")) - {""}
-        if not members:
-            return None
-        return lambda run: any(e["name"] == name and e.get("node") in members
-                               for e, _entry in facts_of_run(run).limits)
-    return shows_hit
+        return fold.first_limit(name, members) if members else None
+    return find
 
 
 def origin_of(anchor: tuple) -> Optional[tuple]:
@@ -1430,18 +1853,13 @@ def origin_of(anchor: tuple) -> Optional[tuple]:
     return ("call", ident) if kind == "wire" else ("node", ident) if kind == "node" else None
 
 
-def failure_escapes(h):
-    """SGC201: a run where the anchored call or node fails and the failure stops
-    a task's root unrouted (its episode, or an unawaited task)."""
-    origin = origin_of(h.anchor)
-    if origin is None:
-        return None
-
-    def shows(run):
-        rf = facts_of_run(run)
-        first = rf.first_fail.get(origin)
-        return first is not None and rf.last_escape >= first
-    return shows
+def failure_escapes(fold: Fold) -> Callable:
+    """SGC201: the first run where the anchored call or node fails and the
+    failure stops a task's root unrouted (its episode, or an unawaited task)."""
+    def find(h):
+        found = fold.escapes.get(origin_of(h.anchor))
+        return found[1] if found else None
+    return find
 
 
 def route_guards(prog) -> dict:
@@ -1449,18 +1867,13 @@ def route_guards(prog) -> dict:
     return {w.ident: g for routes in prog.routes.values() for w, g in routes}
 
 
-def route_stays_quiet(guards: dict):
-    """SGC202: a run where a call the route guards fails and the route does not
-    fire (a `~>` send's failure, for one)."""
-    def shows_hit(h):
-        g = guards.get(h.anchor[1]) if h.anchor[0] == "wire" else None
-        if not g or g[0] != "calls":
-            return None
-        origins = {("call", ident) for _c, ident in g[1]}
-        ident = h.anchor[1]
-        return lambda run: (not origins.isdisjoint(facts_of_run(run).first_fail)
-                            and ident not in facts_of_run(run).routes)
-    return shows_hit
+def route_stays_quiet(fold: Fold) -> Callable:
+    """SGC202: the first run where a call the route guards fails and the route
+    does not fire (a `~>` send's failure, for one)."""
+    def find(h):
+        found = fold.quiet.get(h.anchor[1]) if h.anchor[0] == "wire" else None
+        return found[1] if found else None
+    return find
 
 
 # ---------------------------------------------------------------------------
@@ -1515,18 +1928,16 @@ def by_anchor(h) -> tuple:
 
 def extensions(ck) -> list:
     """The trace halves and witnesses this module adds, by rule id."""
-    runs = lambda doc: trace_facts(ck, doc).runs
+    fold = lambda doc: trace_facts(ck, doc).fold
     return [
-        Extension("SGC151", lambda doc, hits: witnessed(hits, runs(doc),
-                                                        limit_at_cycle("depth")),
+        Extension("SGC151", lambda doc, hits: witnessed(hits, limit_at_cycle(fold(doc), "depth")),
                   warn_only("SGC151")),
-        Extension("SGC152", lambda doc, hits: witnessed(hits, runs(doc),
-                                                        limit_at_cycle("visits")),
+        Extension("SGC152", lambda doc, hits: witnessed(hits, limit_at_cycle(fold(doc), "visits")),
                   warn_only("SGC152")),
-        Extension("SGC201", lambda doc, hits: witnessed(hits, runs(doc), failure_escapes),
+        Extension("SGC201", lambda doc, hits: witnessed(hits, failure_escapes(fold(doc))),
                   warn_only("SGC201")),
-        Extension("SGC202", lambda doc, hits: witnessed(
-            hits, runs(doc), route_stays_quiet(route_guards(doc.prog))), warn_only("SGC202")),
+        Extension("SGC202", lambda doc, hits: witnessed(hits, route_stays_quiet(fold(doc))),
+                  warn_only("SGC202")),
         Extension("SGC204", lambda doc, hits: merged(hits, list(race_hits(ck, doc)),
                                                      by_node_store), warn_only("SGC204")),
         Extension("SGC205", lambda doc, hits: merged(hits, list(ordering_hits(ck, doc)),

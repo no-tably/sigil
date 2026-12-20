@@ -69,7 +69,7 @@ guess paths.
 | Task | Command | Result |
 | --- | --- | --- |
 | Validate | `python3 scripts/bin/sigil lint FILE` | one `severity:line:rule: message` per issue; exit 0 clean, 1 warnings, 2 errors |
-| Check the design | `python3 scripts/bin/sigil check FILE [--mode sketch\|craft\|spec] [--k N] [--overlaps off\|listed\|all\|N] [--budget N] [--export] [--json] [--all]` | composition findings, one `severity:line:SGCnnn: name: message` each (in craft the message is a question), then `accepted:line:SGCnnn: name: reason` per acknowledged one; `--json` adds each rule's why and the declaration that satisfies it; `--rules` lists the rules; `--overlaps` picks the overlap runs (default `all` in spec, `off` in sketch and craft; see **simulate**); `--budget N` (an unrun budget is info, never a gate; a document may set `#% budget=N`); `--export` adds the export readiness rules (see **export**); exit codes as lint |
+| Check the design | `python3 scripts/bin/sigil check FILE [--mode sketch\|craft\|spec] [--k N] [--overlaps off\|listed\|all\|N] [--budget N\|all] [--jobs N] [--checkpoint FILE] [--export] [--json] [--all]` | composition findings, one `severity:line:SGCnnn: name: message` each (in craft the message is a question), then `accepted:line:SGCnnn: name: reason` per acknowledged one; `--json` adds each rule's why and the declaration that satisfies it; `--rules` lists the rules; `--overlaps` picks the overlap runs (default `all` in spec, `off` in sketch and craft; see **simulate**); `--budget N` (default 2048; an unrun budget is info, never a gate; a document may set `#% budget=N`); `--budget all` runs everything, for a deep check the user asks for (hours on a large spec: run it in a background terminal with `--checkpoint FILE`, which resumes it if stopped); `--jobs N` sets the worker processes (default one per CPU); `--export` adds the export readiness rules (see **export**); exit codes as lint |
 | Both at once | `python3 scripts/bin/sigil lint FILE --deep` | lint diagnostics and check findings merged by line, acknowledged findings last; exits with the worse of the two codes |
 | Draw in the terminal | `python3 scripts/bin/sigil view FILE --once --graph [--depth N\|all] [--payloads] [--mods] [--access] [--no-lint]` | box-drawing graph, its legend (the `arrows …` rows; `--no-legend` drops it) + lint summary; exit 1 on lint error; control blocks as titled frames, joins as bars, sections as dividers; `--mods` modifier chips, `--access` the permission graph (`r` / `w` / `b` heads, `1w` / `Nw` writer badges) |
 | Show comments | `python3 scripts/bin/sigil view FILE --once --notes markers` (`--notes callouts` in `--tree`) | commented nodes tagged `#N`, notes listed (or drawn as margin boxes) |
@@ -408,7 +408,8 @@ any domain or language.
      takes much longer, at the default budget. If it takes more than a minute, run
      it in a named background terminal (see **Where am I?**) and keep working. An
      SGC090 budget hint (info) does not block; raise `--budget` only to chase one
-     race the user asks about, never as a promotion gate. A cut run (warn in spec)
+     race the user asks about, and `--budget all` only when the user asks for an
+     exhaustive check, never as a promotion gate. A cut run (warn in spec)
      does block: raise the limit on the `#%` line. A change that adds or removes no
      part, flow, state, route or payload field needs no spec check.
    - Compare the happy run's frames, the failure rows and the structure summary

@@ -1103,7 +1103,7 @@ def deviations(prog: Program, limits: Limits = Limits()) -> list:
             for opt, nm, label in zip(p.options[1:], p.names[1:], p.labels[1:])]
 
 
-def combinations(sc, k: int, *, limits: Limits = Limits(), budget: int = 256,
+def combinations(sc, k: int, *, limits: Limits = Limits(), budget: int = Limits().budget,
                  keep_happy: bool = True, record=None) -> Exploration:
     """The runs of up to k deviations at once, built from choice ids (never by
     name). Level 1 is every deviation; a combination grows by a deviation its
@@ -1112,7 +1112,8 @@ def combinations(sc, k: int, *, limits: Limits = Limits(), budget: int = 256,
     deviated path, or the deviation enabled it: machine state, gates and spawn
     counts outlive an episode). A run whose log and outcome repeat an earlier one's
     is dropped; at most `budget` runs are made (the happy run aside), and what
-    the budget cut is counted in left_out. Pure and deterministic.
+    the budget cut is counted in left_out. Pure and deterministic. Built on
+    combination_levels, which a caller that makes the runs itself drives.
 
     What it keeps, not what it runs: `keep_happy` false keeps only the happy
     run's last frame too; `record(trace)`, when given, is stored for each kept
@@ -1120,30 +1121,63 @@ def combinations(sc, k: int, *, limits: Limits = Limits(), budget: int = 256,
     so a caller can keep a compact form; repeats are found by a digest of each
     run's signature, not by its whole log."""
     prog = _program_of(sc.graph)
-    devs = deviations(prog, limits)
     keep = record or (lambda trace: trace)
     happy = _simulate(prog, Scenario("happy", (), "every default: the happy path"), limits,
                       keep_happy)
     seen, kept = {signature_digest(_signature(happy))}, [keep(happy)]
-    level = [(i,) for i in range(len(devs))] if k >= 1 else []
-    runs = duplicates = 0
-    for depth in range(1, k + 1):
-        grown = []
-        for n, combo in enumerate(level):
+    levels, runs, duplicates = combination_levels(prog, k, limits), 0, 0
+    level = next(levels, None)
+    while level is not None:
+        met = []
+        for n, scenario in enumerate(level):
             if runs >= budget:
+                levels.close()
                 return Exploration(tuple(kept), duplicates, len(level) - n)
             runs += 1
-            trace = _simulate(prog, _combined(devs, combo), limits, keep=False)
+            trace = _simulate(prog, scenario, limits, keep=False)
             sig = signature_digest(_signature(trace))
             if sig in seen:
                 duplicates += 1
+                met.append(None)
                 continue
             seen.add(sig)
-            if depth < k:
-                grown += _grown(devs, combo, trace)
+            met.append(met_after_deviation(trace))
             kept.append(keep(trace))
-        level = list(dict.fromkeys(grown))
+        level = next_level(levels, met)
     return Exploration(tuple(kept), duplicates, 0)
+
+
+def next_level(levels, met: list):
+    """combination_levels' next level, sent `met` for the one before (None: no
+    more)."""
+    try:
+        return levels.send(met)
+    except StopIteration:
+        return None
+
+
+def combination_levels(prog: Program, k: int, limits: Limits = Limits()):
+    """The scenarios of combinations, a level at a time, for a caller that makes
+    the runs: a generator that yields each level's scenarios (up to k deviations;
+    level 1 is every deviation) and is sent back, for each, the choice ids its
+    run met after its first deviation (met_after_deviation, of which only the
+    deviations' choice points are read; None for a run not kept: a repeat of an
+    earlier one) — the next level grows from those; the last level's are not
+    read. It
+    stops after level k, or when a level is empty."""
+    devs = deviations(prog, limits)
+    level = [(i,) for i in range(len(devs))] if k >= 1 else []
+    for depth in range(1, k + 1):
+        if not level:
+            return
+        met = yield [_combined(devs, combo) for combo in level]
+        if depth == k:
+            return
+        grown = []
+        for combo, cids in zip(level, met):
+            if cids is not None:
+                grown += _grown(devs, combo, cids)
+        level = list(dict.fromkeys(grown))
 
 
 def _combined(devs: list, combo: tuple) -> Scenario:
@@ -1170,13 +1204,20 @@ def signature_digest(sig: tuple) -> bytes:
     return h.digest()
 
 
-def _grown(devs: list, combo: tuple, trace: Trace) -> list:
-    """combo plus each deviation (of another choice point) its run depends on, as
-    sorted index tuples."""
+def _grown(devs: list, combo: tuple, met: frozenset) -> list:
+    """combo plus each deviation (of another choice point) its run depends on —
+    one its run met after its first deviation (`met`) — as sorted index tuples."""
     cids = {devs[i].cid for i in combo}
-    met = _met_after_deviation(trace.end["events"], cids)
     return [tuple(sorted(combo + (j,))) for j, d in enumerate(devs)
             if d.cid not in cids and d.cid in met]
+
+
+def met_after_deviation(trace: Trace) -> frozenset:
+    """The choice ids a deviated run consulted at or after its first deviation
+    (_met_after_deviation over the scenario's own choices): what
+    combination_levels grows its combination by."""
+    cids = {cid for cid, _option in trace.scenario.choices}
+    return frozenset(_met_after_deviation(trace.end["events"], cids))
 
 
 def _met_after_deviation(events: list, cids: set) -> set:

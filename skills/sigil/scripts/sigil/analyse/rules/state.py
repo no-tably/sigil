@@ -324,14 +324,21 @@ class MachineView(NamedTuple):
     any: frozenset           # `_` ids
     end: frozenset           # `$` ids
     transitions: tuple
+    moves: dict              # {state: {label: dst}}: moves_of, for every state it names
     mods: tuple = ()         # (name, arg) written after the machine's `}`
 
     def outgoing(self, s: str) -> list:
         """Transitions that leave s: its own, then the wildcards (`_`); at `$` its
         own self-loops, then the `+` ones (a new record begins), never `_`."""
-        own = [t for t in self.transitions if t.src == s]
-        after = self.start if s in self.end else self.any
-        return own + [t for t in self.transitions if t.src in after]
+        return outgoing(self.transitions, self.start, self.any, self.end, s)
+
+    def take(self, s: str, label: str) -> Optional[str]:
+        """Where `label` takes the machine from s: the first of outgoing(s) it
+        labels (None: no transition, the event is dropped)."""
+        table = self.moves.get(s)
+        if table is None:
+            table = first_by_label(self.outgoing(s))
+        return table.get(label)
 
     def specific(self, s: str) -> list:
         return [t for t in self.transitions if t.src == s]
@@ -370,6 +377,31 @@ class MachineView(NamedTuple):
         return f"{self.name(t.src)} -{t.label}-> {self.name(t.dst)}"
 
 
+def outgoing(transitions: tuple, start: frozenset, any_: frozenset, end: frozenset,
+             s: str) -> list:
+    """MachineView.outgoing over the machine's parts."""
+    own = [t for t in transitions if t.src == s]
+    after = start if s in end else any_
+    return own + [t for t in transitions if t.src in after]
+
+
+def first_by_label(ts: list) -> dict:
+    """{label: dst} of the first transition of `ts` with each label."""
+    out = {}
+    for t in ts:
+        out.setdefault(t.label, t.dst)
+    return out
+
+
+def moves_of(transitions: tuple, start: frozenset, any_: frozenset, end: frozenset,
+             states) -> dict:
+    """{state: first_by_label(outgoing(state))} for every state the machine names:
+    the named states, the pseudo states and every transition's ends."""
+    sids = (set(states) | start | any_ | end
+            | {t.src for t in transitions} | {t.dst for t in transitions})
+    return {s: first_by_label(outgoing(transitions, start, any_, end, s)) for s in sids}
+
+
 def machine_view(owner: str, owner_node, graph) -> MachineView:
     states, pseudo = {}, {"start": set(), "any": set(), "end": set()}
     for nid, n in graph.nodes.items():
@@ -380,9 +412,10 @@ def machine_view(owner: str, owner_node, graph) -> MachineView:
             states[nid] = n.name
     trans = tuple(Transition(e.src, e.dst, e.label or "", e.line, tuple(e.mods))
                   for e in graph.edges)
+    start, any_, end = (frozenset(pseudo[k]) for k in ("start", "any", "end"))
     return MachineView(owner, glyph(owner_node), getattr(owner_node, "kind", "") == "data",
-                       states, frozenset(pseudo["start"]), frozenset(pseudo["any"]),
-                       frozenset(pseudo["end"]), trans, tuple(graph.mods))
+                       states, start, any_, end, trans,
+                       moves_of(trans, start, any_, end, states), tuple(graph.mods))
 
 
 # ---------------------------------------------------------------------------
@@ -504,7 +537,16 @@ class Facts:
         return out
 
     def store_heads(self, sid: str) -> frozenset:
-        """The @inv heads declared about a store: on it, or naming it anywhere."""
+        """The @inv heads declared about a store: on it, or naming it anywhere
+        (each store's read once: heads_by_store)."""
+        found = self.heads_by_store.get(sid)
+        return found if found is not None else self.read_store_heads(sid)
+
+    @cached_property
+    def heads_by_store(self) -> dict:
+        return {sid: self.read_store_heads(sid) for sid in self.stores}
+
+    def read_store_heads(self, sid: str) -> frozenset:
         name = self.nodes[sid].name
         out = set(self.heads(sid))
         for _where, arg in self.all_inv:
@@ -591,7 +633,17 @@ class Facts:
                 if a.store == sid and a.mode == mode]
 
     def resolution(self, sid: str) -> Optional[str]:
-        """How a plain store's concurrent writes are resolved, as written; None."""
+        """How a plain store's concurrent writes are resolved, as written; None
+        (each store's read once: resolution_by_store)."""
+        if sid in self.resolution_by_store:
+            return self.resolution_by_store[sid]
+        return self.read_resolution(sid)
+
+    @cached_property
+    def resolution_by_store(self) -> dict:
+        return {sid: self.read_resolution(sid) for sid in self.stores}
+
+    def read_resolution(self, sid: str) -> Optional[str]:
         owners = {self.role(p) for p, srcs in self.writers(sid).items() if "owns" in srcs}
         if len(owners) == 1:
             return f"owned by {next(iter(owners))}"

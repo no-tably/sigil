@@ -26,7 +26,10 @@ code: it reads sigil.model.scene (and through it the parsed model) only.
 The package, part by part (program ← engine ← scenarios / narration):
 
     program     the records, the Scene compiled into a Program, static facts
-    engine      one run: simulate(scene, scenario) → Trace
+    engine      one run: simulate(scene, scenario) → Trace; Stepper(scene, scenario)
+                makes it a tick at a time, and late_start(`B@t`) continues it, at
+                tick t, as the run that starts entry B there (the same ticks until
+                t: an exploration shares that prefix)
     scenarios   failure flow, choice points, scenarios, overlaps, exploration
     narration   timeline, project, narrate / hops
 
@@ -145,7 +148,10 @@ combinations(scene, k, budget=…) explores up to k deviations at once: a
 combination grows only by a deviation its own run meets after its first
 deviation took effect; runs that repeat an earlier one are dropped; the budget
 caps the runs and says how many it left out (Exploration). deviations(prog)
-lists the single ones.
+lists the single ones. A caller that makes the runs itself (in parallel, say)
+drives combination_levels(prog, k): a generator that yields each level's
+scenarios and is sent each kept run's met_after_deviation (None for a repeat);
+next_level sends it and reads the next.
 
 STATIC FACTS (pure, over program(canonical(graph)); no run changes)
 
@@ -306,11 +312,11 @@ from sigil.model.sim.program import (  # noqa: F401  (the package's API)
     limits_from, loop_count, usable_limits, mod, program, replayed, resilient, returned,
     route_guard, scaled, selected_routes, sized,
     _flat, _program_of)        # read by the flow rules and the run view through the package
-from sigil.model.sim.engine import CONVENTIONS, simulate  # noqa: F401
+from sigil.model.sim.engine import CONVENTIONS, Stepper, simulate  # noqa: F401
 from sigil.model.sim.scenarios import (  # noqa: F401
     ChoicePoint, Deviation, Exploration, FailureFlow, OverlapWindow, choice_points,
-    combinations, deviations, failure_analysis, failure_flow, overlap_runs, overlap_windows,
-    overlaps, reachable, scenario, scenarios, state_starts)
+    combination_levels, combinations, deviations, failure_analysis, failure_flow, overlap_runs, overlap_windows,
+    met_after_deviation, next_level, overlaps, reachable, scenario, scenarios, state_starts)
 from sigil.model.sim.narration import (  # noqa: F401
     FOLD, RUN_SHOW, Beat, Hop, Iteration, Lane, Mark, Move, Span, Timeline, change_ticks,
     folded_details, folded_hosts, folded_wire, host_map, hops, ident_map, narrate, project,

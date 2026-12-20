@@ -1150,7 +1150,7 @@ written at its default (`iterations=2`): it changes nothing. The names are the
 simulator's (`hop`, `iterations`, `depth`, `spawn`, `spawns`, `visits`,
 `activations`, `stack`, `frames`, `scenarios`, `overlaps`, `pair_overlaps`,
 `window`, and `budget` — the runs one `sigil check` exploration may make: deviation
-combinations, state starts, overlap runs; default 256; it bounds no run; the same
+combinations, state starts, overlap runs; default 2048; it bounds no run; the same
 as `sigil check --budget N`; see `--limit` under
 `sigil view` in [`docs/tools.md`](./docs/tools.md)) and N is at least 1. A design
 that needs longer runs than the defaults says so once, in the document, so every
@@ -1274,7 +1274,12 @@ cut does not pass the spec check or the export gate until the limit is raised (o
 the `#%` line, or with `--limit`) or the cut is acknowledged on the line of the entry whose episode was cut. SGC090 also
 says, as info that never blocks a spec or the export gate, when the budget
 (`--budget`, `#% budget=N`) or the overlap sweep's work cap left runs unrun
-(failure combinations, state starts or overlap runs).
+(failure combinations, state starts or overlap runs). `sigil check --budget all`
+runs everything instead: every combination up to `--k`, every state start, and
+every start tick of every overlap window, with no work cap. It can take hours on
+a large design: `--jobs N` makes the runs in N processes (default: one per CPU),
+and `--checkpoint FILE` saves its progress so an interrupted run resumes where it
+stopped. Neither changes the findings.
 
 **A finding is resolved in one of two ways only:**
 
