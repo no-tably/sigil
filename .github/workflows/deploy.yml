@@ -34,7 +34,7 @@ jobs:
       - name: Package and push image
         run: |
           curl -fsSL https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz | tar xz crane
-          echo "${{ secrets.GITHUB_TOKEN }}" | ./crane auth login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
+          echo "${{ secrets.REGISTRY_TOKEN }}" | ./crane auth login "$REGISTRY" -u no-tably --password-stdin
           mkdir -p layer/usr/share/nginx/html && cp -r _site/. layer/usr/share/nginx/html/
           tar -C layer --owner=0 --group=0 --mode='a+rX' -cf site.tar .
           TAG="${{ github.run_number }}-${GITHUB_SHA::7}"
