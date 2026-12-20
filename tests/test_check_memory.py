@@ -82,6 +82,22 @@ class TestCompactRuns(unittest.TestCase):
         self.assertEqual(ct.frames_of(run), ct.frames_of(ct.compact_run(run)))
 
 
+class TestMetSets(unittest.TestCase):
+    def test_only_a_level_that_grows_keeps_what_its_runs_met(self):
+        # the next level grows by the deviations' choice points a run met; the
+        # last level's runs keep none (a large spec's would be ~30 KB a run)
+        d = make_doc("trace-205-booking.sigil")
+        ex = ct.Explorer(ct.Plan(sim, d.sc, 2, None, d.limits, "off", False, None, False, 1),
+                         ct.Exploring())
+        ex.run(lambda st: None)
+        first, last = ex.state.mets
+        points = {dv.cid for dv in sim.deviations(ex.prog, d.limits)}
+        self.assertTrue(any(first))
+        self.assertTrue(all(m <= points for m in first if m is not None))
+        self.assertTrue(last)
+        self.assertFalse(any(last))
+
+
 class TestCombinationsKeep(unittest.TestCase):
     def test_record_and_keep_happy(self):
         d = make_doc("trace-205-flagged.sigil")
@@ -93,14 +109,18 @@ class TestCombinationsKeep(unittest.TestCase):
         self.assertGreater(len(plain.traces[0].frames), 1)
         self.assertEqual((lean.duplicates, lean.left_out), (plain.duplicates, plain.left_out))
 
-    def test_seen_holds_digests(self):
-        seen = ct.Seen()
-        seen.add(("ok", ("line a", "last b")))
-        self.assertIn(("ok", ("line a", "last b")), seen)
-        self.assertNotIn(("ok", ("line a", "last bx")), seen)
-        self.assertNotIn(("ok", ("line alast b",)), seen)
-        self.assertNotIn(("failed", ("line a", "last b")), seen)
-        self.assertEqual(len(seen), 1)
+    def test_an_exploration_keeps_digests_not_logs(self):
+        d = make_doc("trace-204-overlap.sigil")
+        tf = ct.trace_facts(ck, d)
+        ex = tf.explored
+        self.assertEqual(ex.runs, ())                         # the rules read the fold
+        self.assertGreater(ex.fold.runs, 1)
+        state = ct.Exploring()
+        explorer = ct.Explorer(ct.Plan(sim, d.sc, 1, 50, d.limits, "all", False, None, False, 1),
+                               state)
+        explorer.run(lambda st: None)
+        self.assertTrue(state.seen)
+        self.assertTrue(all(isinstance(x, bytes) and len(x) == 20 for x in state.seen))
 
 
 if __name__ == "__main__":

@@ -55,7 +55,7 @@ class _Cut(Exception):
         self.limit = limit
 
 
-@dataclass
+@dataclass(slots=True)
 class _Flight:
     wire: tuple
     back: bool
@@ -70,7 +70,7 @@ class _Flight:
     land: Optional[dict] = None    # its `land` event, once it has one
 
 
-@dataclass
+@dataclass(slots=True)
 class _Act:
     node: str
     ui: int
@@ -80,7 +80,7 @@ class _Act:
     level: int = 1             # activations of node on its task's stack, itself included
 
 
-@dataclass
+@dataclass(slots=True)
 class _Task:
     id: int
     gen: object = None
@@ -138,6 +138,8 @@ class _Run:
         self.owned = _owned_stores(prog)
         self.modes: dict = {}
         self.events: list = []
+        self._names = prog.labels.setdefault("node", {})
+        self._wtexts = prog.labels.setdefault("wire", {})
         self.lines, self.log_all = [], []
         self.failed_episode = self.aborted = False
         self.cut: list = []
@@ -146,26 +148,38 @@ class _Run:
 
     # ---- scheduler -------------------------------------------------------
 
-    def tick(self) -> Optional[Frame]:
-        """One tick; its Frame, or None when the run keeps only its last one."""
+    def tick(self, until: Optional[int] = None) -> Optional[Frame]:
+        """One tick; its Frame, or None when the run keeps only its last one. A
+        run that keeps no frames then skips the idle ticks after it (_next_busy),
+        never past `until`."""
         t = self.t
         if t == 0:
             self._log(CONVENTIONS)
             self._log_setup()
-        due = set(_due(self.entries, t, self.start_next, opening=not self.begun))
-        begin = [e for i, e in enumerate(self.entries) if i in due]
-        self.entries = [e for i, e in enumerate(self.entries) if i not in due]
-        for entry in begin:                     # written order
-            self._begin_episode(entry)
+        if self.entries:
+            due = set(_due(self.entries, t, self.start_next, opening=not self.begun))
+            if due:
+                begin = [e for i, e in enumerate(self.entries) if i in due]
+                self.entries = [e for i, e in enumerate(self.entries) if i not in due]
+                for entry in begin:                     # written order
+                    self._begin_episode(entry)
         self.start_next = False
         k = 0
-        while k < len(self.alive) and not self.done:
-            task = self.alive[k]
+        alive = self.alive
+        advance = self._advance
+        while k < len(alive) and not self.done:
+            task = alive[k]
             k += 1
-            if not task.ended and task.resume == t:
-                self._advance(task)
-        self._wake()
-        pending = any(not x.ended and x.resume is not None for x in self.alive)
+            if task.resume == t and not task.ended:
+                advance(task)
+        pending = False
+        woken_at = t + 1
+        for x in alive:
+            if not x.ended:
+                if x.wait is not None and x.wait():
+                    x.wait, x.resume = None, woken_at
+                if x.resume is not None:
+                    pending = True
         if not self.done and not pending:
             if not self.quiet:
                 self.quiet = True
@@ -182,8 +196,31 @@ class _Run:
         frame = self._snapshot() if self.keep or self.done else None
         self.t += 1
         self.alive = [x for x in self.alive if not x.ended]
-        self.changed, self.lit_now, self.ghosts, self.lines = set(), set(), [], []
+        if frame is None and not self.start_next:
+            self.t = self._next_busy(until)
+        if self.changed or self.lit_now or self.ghosts or self.lines:
+            self.changed, self.lit_now, self.ghosts, self.lines = set(), set(), [], []
         return frame
+
+    def _next_busy(self, until: Optional[int]) -> int:
+        """The next tick at which anything can happen: a task resumes, an entry
+        starts, or the episode reaches its frames limit. Every tick before it is
+        idle (no task runs; a waiting task's predicate reads only other tasks,
+        which do not move), so a run that keeps no frames goes straight there.
+        Never past `until`, the tick a Stepper is asked to reach (late_start
+        continues a run only at its next tick); this tick when nothing resumes
+        (the run goes quiet or ends here)."""
+        t = self.t
+        nxt = min((x.resume for x in self.alive if x.resume is not None), default=None)
+        if nxt is None or nxt <= t:
+            return t
+        for e in self.entries:
+            if e.start is not None:
+                nxt = min(nxt, e.start)
+        nxt = min(nxt, self.episode_t + self.limits.frames - 1)
+        if until is not None:
+            nxt = min(nxt, until)
+        return max(nxt, t)
 
     def _begin_episode(self, entry: _Entry) -> None:
         ui, nid = entry.ui, entry.node
@@ -204,7 +241,8 @@ class _Run:
         task = _Task(len(self.tasks) + 1, resume=self.t, entry=why == "entry",
                      episode=parent.episode if parent is not None else self.episode)
         if parent is not None:
-            task.scopes = Counter(+parent.scopes)
+            if parent.scopes:
+                task.scopes = Counter(+parent.scopes)
             task.origin = self._sender(parent)
         self.tasks.append(task)
         self.alive.append(task)
@@ -274,11 +312,6 @@ class _Run:
     def _end(self, task: _Task, failed: bool) -> None:
         task.ended, task.failed, task.resume = True, failed, None
         self._event("end", task, how="failed" if failed else "ok")
-
-    def _wake(self) -> None:
-        for task in self.alive:
-            if not task.ended and task.wait is not None and task.wait():
-                task.wait, task.resume = None, self.t + 1
 
     def _cancel(self, task: _Task) -> None:
         if task.ended:
@@ -377,6 +410,13 @@ class _Run:
             self._log(f"starts: {self._name(owner)} in {self._state_name(state)}")
 
     def _name(self, nid: str) -> str:
+        try:
+            return self._names[nid]
+        except KeyError:
+            v = self._names[nid] = self._name0(nid)
+            return v
+
+    def _name0(self, nid: str) -> str:
         sn = self.prog.scene.nodes.get(nid)
         if sn is None:
             dec = self.prog.decisions.get(nid)
@@ -386,6 +426,13 @@ class _Run:
         return node_label(sn.node)
 
     def _wire_text(self, w) -> str:
+        try:
+            return self._wtexts[id(w)]
+        except KeyError:
+            v = self._wtexts[id(w)] = self._wire_text0(w)
+            return v
+
+    def _wire_text0(self, w) -> str:
         text = f"{self._name(w.src)} {w.kind} {self._name(w.dst)}"
         what = carried(w)
         return f"{text} : {what}" if what else text
@@ -457,7 +504,10 @@ class _Run:
         if task.stack:
             self.status[task.stack[-1].node] = "waiting"
         self.acts += 1
-        level = 1 + sum(1 for a in task.stack if a.node == nid)
+        level = 1
+        for a in task.stack:
+            if a.node == nid:
+                level += 1
         act = _Act(nid, ui, cause, self.acts, self._act_lanes(nid, cause, caller), level)
         fl, hop = task.flight, None
         if (cause is not None and fl is not None and fl.wire == cause and fl.land is not None
@@ -494,7 +544,10 @@ class _Run:
         episode against Limits.activations too: past it the run is cut there
         (`[B] -> [B]` written n times would otherwise make n base cases for each
         of its deepest activations)."""
-        n = sum(1 for a in task.stack if a.node == nid)
+        n = 0
+        for a in task.stack:
+            if a.node == nid:
+                n += 1
         if n >= self.limits.depth:
             self.bases[task.episode] += 1
             if self.bases[task.episode] > self.limits.activations:
@@ -562,7 +615,7 @@ class _Run:
             return
         store = w.dst if self._kind(w.dst) == "store" else w.src
         held = sorted({n for key, k in task.scopes.items() if k > 0
-                       for n in self.owned.get(key, ())})
+                       for n in self.owned.get(key, ())}) if task.scopes else []
         self._event("access", task, store=store, mode=mode, wire=w.ident, held=held,
                     outcome=outcome)
 
@@ -1344,3 +1397,68 @@ def _simulate(prog: Program, scenario: Scenario, limits: Limits, keep: bool = Tr
         if frame.done:
             break
     return Trace(scenario, tuple(frames), run.outcome(), run.end(), prog.scene)
+
+
+class Stepper:
+    """One run of a scenario made a tick at a time, keeping only its last frame
+    (simulate's keep=False): what an exploration uses to share a prefix. A run
+    whose only difference from another is a later entry's start tick
+    (Scenario.starts: `B@t`) makes the same ticks as that other run until t, so
+    the other run can be stepped to t and continued as it (late_start). `t` is
+    the next tick to make; `done` once the last is made; trace() is the Trace,
+    once done, as simulate gives it."""
+
+    def __init__(self, sc, scenario: Scenario, *, limits: Limits = Limits()):
+        self.prog = _program_of(sc.graph)
+        self.scenario = scenario
+        self._run = _Run(self.prog, scenario, limits, keep=False)
+        self._last: Optional[Frame] = None
+
+    @property
+    def t(self) -> int:
+        return self._run.t
+
+    @property
+    def done(self) -> bool:
+        return self._last is not None
+
+    def step(self, until: Optional[int] = None) -> None:
+        """Make the next tick, and skip the idle ones after it up to `until`
+        (None: as far as they go)."""
+        frame = self._run.tick(until)
+        if frame is not None:
+            self._last = frame
+
+    def run_out(self) -> Trace:
+        """Make every tick left; the trace."""
+        while self._last is None:
+            self.step()
+        return self.trace()
+
+    def trace(self) -> Trace:
+        if self._last is None:
+            raise ValueError("the run is not done")
+        run = self._run
+        return Trace(self.scenario, (self._last,), run.outcome(), run.end(), self.prog.scene)
+
+    def late_start(self, scenario: Scenario) -> bool:
+        """Continue this run as `scenario` — this run's scenario with one entry
+        given a start at the tick about to be made (`starts` ((node, t),), t ==
+        self.t) — when every tick made so far is one that scenario's own run makes
+        too: the entry is still waiting with no start of its own, and the run is
+        not about to begin the next waiting entry (it went quiet: that entry may
+        be this one, which `scenario` begins only at t). True when it continues;
+        False leaves the run as it was (simulate `scenario` from the start)."""
+        run, base = self._run, self.scenario
+        if (base.starts or scenario.choices != base.choices
+                or scenario.machines != base.machines or scenario.entries != base.entries
+                or len(scenario.starts) != 1 or self.done):
+            return False
+        node, t = scenario.starts[0]
+        if t != run.t or (t > 0 and run.start_next):
+            return False
+        if not any(e.node == node and e.start is None for e in run.entries):
+            return False
+        run.entries = [e._replace(start=t) if e.node == node else e for e in run.entries]
+        self.scenario = scenario
+        return True

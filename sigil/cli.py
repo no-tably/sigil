@@ -1,7 +1,7 @@
 """The `sigil` command: one entry point, a subcommand per tool.
 
     sigil lint FILE|- [--deep] [--dialect D]
-    sigil check [FILE|-] [--mode M] [--k N] [--budget N] [--limit NAME=N] [--overlaps …] [--json] [--export] [--all-rules] [--rules]
+    sigil check [FILE|-] [--mode M] [--k N] [--budget N|all] [--jobs N|auto] [--checkpoint FILE] [--limit NAME=N] [--overlaps …] [--json] [--export] [--all-rules] [--rules]
     sigil view FILE [--once] [--graph|--tree|--flow|--run] [--sim S] …
     sigil view FILE --structure [--json]
     sigil view FILE --slices [--json]
@@ -122,6 +122,24 @@ def overlaps_arg(value: str):
                                      "number of runs (at least 1)")
 
 
+def budget_arg(value: str):
+    """--budget: N runs (at least 1), or all (run everything)."""
+    if value == "all":
+        return value
+    if value.isdigit() and int(value) >= 1:
+        return int(value)
+    raise argparse.ArgumentTypeError(f"{value!r}: a number of runs (at least 1), or all")
+
+
+def jobs_arg(value: str):
+    """--jobs: N worker processes (at least 1), or auto (one per CPU: None)."""
+    if value == "auto":
+        return None
+    if value.isdigit() and int(value) >= 1:
+        return int(value)
+    raise argparse.ArgumentTypeError(f"{value!r}: a number of processes (at least 1), or auto")
+
+
 def width_arg(text: str) -> int:
     try:
         width = int(text)
@@ -233,11 +251,20 @@ def _check_parser(dialect, check) -> argparse.ArgumentParser:
     ap.add_argument("file", nargs="?", help="a .sigil file, or - for stdin")
     ap.add_argument("--mode", choices=check.MODES, help="check as this mode")
     ap.add_argument("--k", type=int, help="failure combinations per scenario")
-    ap.add_argument("--budget", type=int,
+    ap.add_argument("--budget", type=budget_arg, metavar="N|all",
                     help="runs one exploration may make (deviations, then in spec the "
-                         "state starts, then overlap runs; default 256, or the "
-                         "document's `#%% budget=N`). What it leaves unrun is info "
-                         "and never blocks a spec or the export")
+                         f"state starts, then overlap runs; default {_default_budget()}, "
+                         "or the document's `#%% budget=N`). What it leaves unrun is "
+                         "info and never blocks a spec or the export. all runs "
+                         "everything: every combination up to --k, every state start, "
+                         "every start tick of every overlap window")
+    ap.add_argument("--jobs", type=jobs_arg, metavar="N|auto",
+                    help="worker processes that make the runs (default auto: one per "
+                         "CPU); the findings are the same whatever the number")
+    ap.add_argument("--checkpoint", metavar="FILE",
+                    help="save the exploration's progress to FILE every 30 seconds and "
+                         "resume from it when run again with the same document and "
+                         "options; removed once the exploration ends")
     ap.add_argument("--overlaps", type=overlaps_arg, metavar="off|listed|all|N",
                     help="overlap runs to make: none, the listed starts, every start "
                          "tick, or every tick but at most N runs (default: all in spec, "
@@ -259,6 +286,11 @@ def _check_parser(dialect, check) -> argparse.ArgumentParser:
     return ap
 
 
+def _default_budget() -> int:
+    from sigil.model.sim.program import Limits
+    return Limits().budget
+
+
 def _limits(pairs: list) -> tuple:
     """--limit's NAME=N pairs, checked (sim.limits_from raises ValueError for one
     it refuses), as given: each command lays them over the document's own `#%`
@@ -274,8 +306,6 @@ def _check(argv: list, dialect) -> int:
     a = ap.parse_args(argv)
     if a.k is not None and a.k < 1:
         ap.error("--k must be at least 1")
-    if a.budget is not None and a.budget < 1:
-        ap.error("--budget must be at least 1")
     if not (a.rules or a.file):
         ap.error("a file is required (or --rules)")
     try:
@@ -296,9 +326,17 @@ def _check(argv: list, dialect) -> int:
     if a.rules:
         print("\n".join(check.registry_lines(registry)))
         return 0
-    report = check.check(text, mode=a.mode, k=a.k, dialect=loaded, registry=registry,
-                         pack=pack, budget=a.budget, limits=limits, overlaps=a.overlaps,
-                         export=a.export, all_rules=a.all_rules)
+    from sigil import __version__
+    from sigil.analyse import runner
+    saved = runner.Checkpoint(a.checkpoint, version=__version__) if a.checkpoint else None
+    try:
+        report = check.check(text, mode=a.mode, k=a.k, dialect=loaded, registry=registry,
+                             pack=pack, budget=a.budget, limits=limits, overlaps=a.overlaps,
+                             export=a.export, all_rules=a.all_rules, jobs=a.jobs,
+                             checkpoint=saved)
+    except runner.CheckpointMismatch as exc:
+        say("check", str(exc))
+        return 2
     if a.json:
         print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
     else:

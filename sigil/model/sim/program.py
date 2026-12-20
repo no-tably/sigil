@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NamedTuple, Optional
 
 from sigil.core.graph import ALL_DEPTH, header_only, matching_occurrences, occurrences
@@ -72,7 +72,7 @@ class Limits(NamedTuple):
     overlaps: int = 12         # overlap scenarios listed (scenarios())
     pair_overlaps: int = 3     # overlap scenarios listed per pair of entries
     window: int = 64           # start ticks tried per pair of entries (overlap_runs)
-    budget: int = 256          # runs one check exploration may make (rules.trace)
+    budget: int = 2048         # runs one check exploration may make (rules.trace)
 
 
 # The most a document's `#%` line may set each limit to (usable_limits clamps a
@@ -421,6 +421,9 @@ class Program:
     access: object             # scene.access_index of the document
     summaries: dict = None     # summary wire ident → its detail wire idents (_summaries)
     home: dict = None          # node id → the unit its own work is written in (_homes)
+    labels: dict = field(default_factory=dict, compare=False, repr=False)
+                               # the log's names, made once for all the program's runs:
+                               # "node": node id → name, "wire": id(wire) → its text
 
 
 def canonical(graph):
@@ -1183,7 +1186,8 @@ _LAST_PROGRAM: list = [None, None]     # [graph, its Program]: the last one buil
 def _program_of(graph) -> Program:
     """program(canonical(graph)), built once for a run of calls on one document
     (each scenario of `sigil view --sim all`, a scenario list then its runs). A
-    Program is never changed once built, so sharing it is safe."""
+    Program is never changed once built (its labels only fill in), so sharing it
+    is safe."""
     if _LAST_PROGRAM[0] is not graph:
         _LAST_PROGRAM[:] = [graph, program(canonical(graph))]
     return _LAST_PROGRAM[1]

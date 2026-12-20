@@ -11,8 +11,8 @@ a reasoned acknowledgement:
     [API] -> [Payments] : charge(total) ×3   # accepts: retry-without-idempotency — an upsert
 
 Usage:
-    sigil check <file.sigil> [--mode sketch|craft|spec] [--k N] [--budget N]
-                [--overlaps off|listed|all|N]
+    sigil check <file.sigil> [--mode sketch|craft|spec] [--k N] [--budget N|all]
+                [--jobs N|auto] [--checkpoint FILE] [--overlaps off|listed|all|N]
                 [--limit NAME=N ...] [--json] [--all] [--export]
     sigil check --rules
     cat doc.sigil | sigil check -
@@ -27,7 +27,16 @@ Options:
                  would); the overlap runs also stop once their frames reach
                  rules.trace.work_cap (WORK_PER_RUN frames per run of the
                  budget, at least the default budget's). What it leaves unrun is an
-                 SGC090 hint: it never blocks a spec or the export gate
+                 SGC090 hint: it never blocks a spec or the export gate. all runs
+                 everything: every combination up to k, state start and overlap
+                 run, every start tick of every window, no work cap
+                 (rules.trace.explore; --json prints budget and window as "all")
+    --jobs N|auto  worker processes that make the runs (analyse.runner; default
+                 auto, one per CPU; one where os.fork is missing); the findings
+                 do not depend on it
+    --checkpoint FILE  save the exploration's state to FILE now and then
+                 (analyse.runner.Checkpoint) and resume from it when the same check
+                 (document, mode, bounds, version) runs again; removed when it ends
     --overlaps off|listed|all|N  overlap runs (a later entry started while an
                  earlier one's episode runs) to make: none; the listed starts
                  (sim.overlaps), alone and with each deviation; those, then every
@@ -96,6 +105,7 @@ Standard library only. Deterministic: no clock, no randomness, no set-order outp
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import re
 from dataclasses import dataclass, field
@@ -112,6 +122,12 @@ from sigil.core.comments import (  # noqa: F401  (re-exported)
 
 
 _RULES = Path(__file__).resolve().parent / "rules"      # the rule modules
+
+
+def _runner():
+    """analyse.runner (worker processes, checkpoints), on first use."""
+    from sigil.analyse import runner
+    return runner
 
 
 def _sim():
@@ -419,7 +435,7 @@ class Doc:
                  read_verbs: tuple = (), policy_words: tuple = (),
                  inv_heads: frozenset = frozenset(),
                  limits=None, rule_ids: Optional[dict] = None, overlaps=None, walk=None,
-                 graph=None):
+                 graph=None, jobs: int = 1, checkpoint=None, exhaustive: bool = False):
         self.text = text
         if walk is not None:         # the reading a caller made already (see walk)
             self.__dict__["walk"] = walk
@@ -442,6 +458,9 @@ class Doc:
         self.off = {}                # rule id → the `#%` words that turned it off
         self.state_runs = None       # (names ran, number left unrun): the state starts
                                      # the trace rules' exploration walked, if it listed any
+        self.jobs = jobs             # worker processes that make the exploration's runs
+        self.checkpoint = checkpoint  # analyse.runner.Checkpoint for a long exploration, or None
+        self.exhaustive = exhaustive  # --budget all: the exploration runs everything
 
     def id_of(self, name: str) -> str:
         """The id of the rule named `name` ("" when no rule has it)."""
@@ -452,6 +471,21 @@ class Doc:
         """Runs one exploration may make: the `budget` limit (--budget, the `#%`
         line's `budget=N`, or the default)."""
         return self.limits.budget
+
+    @property
+    def exploration_budget(self) -> Optional[int]:
+        """The runs the trace rules' exploration may make: `budget`, or None
+        (no cap) when it runs everything (--budget all)."""
+        return None if self.exhaustive else self.budget
+
+    @cached_property
+    def exploration_key(self) -> str:
+        """What the exploration is of, as a checkpoint is keyed: the text, the
+        mode, k, the bounds and which runs it makes (the checkpoint adds the
+        version of sigil the command is: analyse.runner.Checkpoint)."""
+        what = repr((self.text, self.mode, self.k, tuple(self.limits),
+                     self.overlaps, self.state_starts, self.exhaustive))
+        return hashlib.sha256(what.encode("utf-8", "surrogatepass")).hexdigest()
 
     @property
     def overlaps(self):
@@ -1124,6 +1158,8 @@ def limits_of(doc: Doc) -> dict:
     defaults grown to the document's size, sim.sized, so `--limit frames=N`
     starts from the printed N; the trace budget among them) and k (catalog §1.3)."""
     out = dict(doc.sim.sized(doc.limits, doc.sc)._asdict())
+    if doc.exhaustive:               # --budget all: no cap on runs, every start tick
+        out["budget"] = out["window"] = "all"
     out["k"] = doc.k
     out["overlap_runs"] = doc.overlaps      # --overlaps (sim.Limits has its own "overlaps")
     return out
@@ -1141,15 +1177,21 @@ def with_budget(limits, budget: Optional[int]):
 
 def check(text: str, mode: Optional[str] = None, k: Optional[int] = None,
           dialect=None, registry: Optional[dict] = None, pack=None,
-          budget: Optional[int] = None, limits=None, overlaps=None,
-          export: bool = False, walk=None, graph=None, all_rules: bool = False) -> Report:
+          budget=None, limits=None, overlaps=None,
+          export: bool = False, walk=None, graph=None, all_rules: bool = False,
+          jobs: Optional[int] = None, checkpoint=None) -> Report:
     """Check a document. `mode` overrides its mode line; `pack` defaults to the
     dialect's rule pack (dialect_pack), whose read verbs, policy words and
     `@inv` heads the rules read; `registry` defaults to the core rules, every rule module beside
     this file and the pack's rules. `limits` bound the simulator: --limit's
     "name=N" pairs, laid over the document's own (its `#%` line's) and the
     defaults (sim.limits_for), or a sim.Limits used as it is; `budget` (runs per
-    exploration, --budget) is the `budget` limit given as a flag (with_budget);
+    exploration, --budget) is the `budget` limit given as a flag (with_budget),
+    or "all": the exploration runs everything (every combination up to k, state
+    start and overlap run, every start tick of every window: rules.trace.explore);
+    `jobs` worker processes make its runs (None: one per CPU; the findings do not
+    depend on it); `checkpoint` (analyse.runner.Checkpoint) saves a long
+    exploration's state and resumes it;
     `overlaps` (OVERLAPS or a number of runs)
     says which overlap runs it makes; None takes the defaults. `export` adds the
     export readiness rules to the default registry (a given `registry` runs as
@@ -1160,7 +1202,8 @@ def check(text: str, mode: Optional[str] = None, k: Optional[int] = None,
     kind line turns rule groups off (RULE_GROUPS; a `deterministic` kind makes no
     overlap runs unless `overlaps` is given); `all_rules` runs them anyway."""
     pack = dialect_pack(dialect) if pack is None else pack
-    limits = with_budget(limits, budget)
+    exhaustive = budget == "all"
+    limits = with_budget(limits, None if exhaustive else budget)
     registry = default_registry(pack.rules, export) if registry is None else registry
     lines = split_lines(text)
     mode = mode or read_mode(lines)
@@ -1179,7 +1222,8 @@ def check(text: str, mode: Optional[str] = None, k: Optional[int] = None,
     doc = Doc(text, mode, k, known, dialect, read_verbs=pack.read_verbs,
               policy_words=pack.policy_words, inv_heads=pack.inv_heads,
               limits=limits, overlaps=overlaps,
-              rule_ids={r.id: r.name for r in registry.values()}, walk=walk, graph=graph)
+              rule_ids={r.id: r.name for r in registry.values()}, walk=walk, graph=graph,
+              jobs=_runner().jobs_for(jobs), checkpoint=checkpoint, exhaustive=exhaustive)
     doc.off = dict.fromkeys(off, kind.text)
     first = [r for r in registry.values() if not r.after_acks]
     findings = run_rules(doc, first)

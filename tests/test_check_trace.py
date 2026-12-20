@@ -19,6 +19,7 @@ Run:  python3 -m unittest discover tests
 from __future__ import annotations
 
 import os
+import random
 import re
 import subprocess
 import sys
@@ -425,6 +426,72 @@ class Races(unittest.TestCase):
         self.assertTrue(ct.clash(a._replace(mode="write"), b))
 
 
+class FastPaths(unittest.TestCase):
+    """Each shortcut the trace rules take gives what the plain reading gives:
+    the move table what outgoing() offers, the clashes by store the all-pairs
+    scan, Reorders what the all-pairs list says."""
+
+    MACHINE = ("state {X} {\n  + -<Start>-> A\n  _ -<Go>-> Weird\n  A -<Go>-> B\n"
+               "  B -<Back>-> A\n  $ -<Go>-> $\n  B -<Done>-> $\n}\n")
+
+    def test_take_is_the_first_outgoing_move(self):
+        m = cs.facts_of(make_doc(self.MACHINE)).machines[0]
+        labels = {t.label for t in m.transitions} | {"<None>"}
+        for s in set(m.moves) | {"unnamed"}:
+            for label in labels:
+                want = next((t.dst for t in m.outgoing(s) if t.label == label), None)
+                self.assertEqual(m.take(s, label), want, (s, label))
+
+    @staticmethod
+    def all_pairs_clashes(acc, self_concurrent, together):
+        out = []
+        for i, a in enumerate(acc):
+            if a.mode in ct.WRITES and a.episode in self_concurrent:
+                out.append(ct.clash(a, a))
+            for b in acc[i + 1:]:
+                if a.task != b.task and ct.concurrent(a.clock, b.clock) and (
+                        a.episode == b.episode or frozenset((a.episode, b.episode)) in together):
+                    found = ct.clash(a, b)
+                    if found is not None:
+                        out.append(found)
+        return out
+
+    def test_clashes_by_store_match_every_pair(self):
+        rnd = random.Random(7)
+        for _ in range(200):
+            acc = [ct.Access(rnd.randint(1, 4), rnd.randint(1, 3), rnd.choice("STU"),
+                             rnd.choice(("read", "write", "rw")), ("w", i), frozenset(),
+                             {t: rnd.randint(0, 3) for t in range(1, 5) if rnd.random() < .7})
+                   for i in range(rnd.randint(0, 12))]
+            self_conc = frozenset(e for e in (1, 2, 3) if rnd.random() < .3)
+            together = frozenset({frozenset({1, 2})}) if rnd.random() < .5 else frozenset()
+            self.assertEqual(ct.clashes(acc, self_conc, together),
+                             self.all_pairs_clashes(acc, self_conc, together))
+
+    def test_a_refused_clash_is_never_timed(self):
+        a = ct.Access(1, 1, "S", "write", ("w",), frozenset(), None)    # no clock to compare
+        b = ct.Access(2, 1, "S", "write", ("w",), frozenset(), None)
+        self.assertEqual(list(ct.iter_clashes([a, b], frozenset(), wanted=lambda c: False)), [])
+
+    def test_reorders_match_every_pair(self):
+        m = cs.facts_of(make_doc(self.MACHINE)).machines[0]
+        states = sorted(m.moves)
+        labels = sorted({t.label for t in m.transitions})
+        rnd = random.Random(11)
+        for _ in range(200):
+            ds = [ct.Delivery(m.owner, rnd.choice(labels),
+                              {t: rnd.randint(0, 3) for t in (1, 2, 3) if rnd.random() < .7},
+                              rnd.randint(1, 3), i, i, rnd.choice(states), True, False)
+                  for i in range(rnd.randint(0, 9))]
+            pairs = [(a, b) for i, a in enumerate(ds) for b in ds[i + 1:]
+                     if a.label != b.label and ct.unordered(a, b)
+                     and ct.order_matters(m, a.state, a.label, b.label)]
+            r = ct.Reorders(m, ds)
+            self.assertEqual(r.first(), ct.Reorder(*pairs[0]) if pairs else None)
+            for d in ds:
+                self.assertEqual(r.explains(d), any(d is x for p in pairs for x in p))
+
+
 # ---------------------------------------------------------------------------
 # 6. SGC206 stalled-join
 # ---------------------------------------------------------------------------
@@ -542,9 +609,12 @@ class OpenJoins(unittest.TestCase):
         self.assertEqual(self.joins(self.d, self.end(stalled=["S_service"]), "cut"), [])
 
     def test_first_witness_wins(self):
-        a, b = ct.Run("a", {}, "ok"), ct.Run("b", {}, "ok")
         oj = ct.OpenJoin(("waiting", "X"), 1, "X", (), False)
-        self.assertEqual(ct.first_witnesses([a, b], lambda r: [oj]), [(oj, a)])
+        a, b = (ct.RunRef(sim.Scenario(n), "ok", 0) for n in "ab")
+        fold = ct.Fold()
+        for run in (a, b):
+            fold.see(ct.Notes(run, (), (), (), (oj,), (), (), ()))
+        self.assertEqual(list(fold.joins.values()), [(oj, a)])
 
 
 # ---------------------------------------------------------------------------
@@ -669,6 +739,24 @@ class Exploration(unittest.TestCase):
         self.assertEqual(got[len(listed)].choices, (("cid", "fail"),))
         self.assertEqual(got[len(listed)].starts, listed[0].starts)
 
+    def test_the_plan_is_made_as_it_is_read(self):
+        # an index, a slice and the walk give the same scenarios, the list the
+        # parts would make; first(n) keeps n
+        d = make_doc(fixture("trace-204-overlap.sigil"))
+        deviated = tuple(ct.Run(sim.Scenario(f"X{i}.f:fails", ((f"c{i}", "fail"),)), {}, "ok")
+                         for i in range(3))
+        plan = ct.overlap_scenarios(sim, d.sc, deviated, d.limits)
+        listed = sim.overlaps(d.sc, limits=d.limits)
+        ticks = sim.overlap_runs(d.sc, limits=d.limits)
+        eager = ct.unique_names(listed + [ct.with_deviation(s, r.scenario)
+                                          for r in deviated for s in listed] + ticks)
+        self.assertEqual(list(plan), eager)
+        self.assertEqual([plan[i] for i in range(len(plan))], eager)
+        self.assertEqual((plan[-1], plan[2:7]), (eager[-1], eager[2:7]))
+        self.assertEqual(list(plan.first(5)), eager[:5])
+        with self.assertRaises(IndexError):
+            plan[len(plan)]
+
     def test_the_sweep_takes_the_windows_round_robin(self):
         w = [sim.OverlapWindow("A", "B", 0, 9), sim.OverlapWindow("A", "C", 0, 9)]
         start = lambda e, t: sim.Scenario(f"{e}@{t}", starts=((e, t),))
@@ -685,24 +773,17 @@ class Exploration(unittest.TestCase):
         d = make_doc(text)
         listed = [s.name for s in sim.overlaps(d.sc, limits=d.limits)]
         self.assertGreater(len(listed), 3)
-        made = []
-
-        class Recording:
-            def __getattr__(self, name):
-                return getattr(sim, name)
-
-            def simulate(self, sc, s, **kw):
-                made.append(s)
-                return sim.simulate(sc, s, **kw)
-
         combos = sim.combinations(d.sc, 0, limits=d.limits, budget=10)
-        budget = len(combos.traces) - 1 + combos.duplicates + len(listed) + 4
-        ex = ct.explore(Recording(), d.sc, 0, budget, d.limits)
-        overlap = [s.name for s in made if s.starts]
-        self.assertEqual(overlap[:len(listed)], listed)
-        swept = {s.starts[0][0] for s in made[len(listed):] if s.starts}
+        room = len(listed) + 4
+        budget = len(combos.traces) - 1 + combos.duplicates + room
+        planned = ct.overlap_scenarios(sim, d.sc, (), d.limits)
+        self.assertEqual([s.name for s in planned[:len(listed)]], listed)
+        ex = ct.explore(sim, d.sc, 0, budget, d.limits)
+        ran = {r.scenario.name for r in ex.runs if r.scenario.starts}
+        self.assertLessEqual(ran, {s.name for s in planned[:room]})   # the first `room` only
+        swept = {s.starts[0][0] for s in planned[len(listed):room]}
         self.assertGreater(len(swept), 1)
-        self.assertGreater(ex.overlaps_left_out, 0)
+        self.assertEqual(ex.overlaps_left_out, len(planned) - room)
 
     def test_a_deviated_overlap_run_reads_back_by_name(self):
         text = fixture("trace-204-overlap.sigil") + "[Sync] -> (Ext) : op x.put() @timeout(1s)\n"
@@ -716,36 +797,13 @@ class Exploration(unittest.TestCase):
                 self.assertEqual((back.choices, back.starts),
                                  (r.scenario.choices, r.scenario.starts))
 
-    def test_run_new_drops_repeats_and_stops_at_the_budget(self):
-        logs = {"a": ["x"], "b": ["x"], "c": ["y"], "d": ["z"]}
-        made = []
-
-        def simulate(s):
-            made.append(s.name)
-            return sim.Trace(s, (), "ok", {"log": logs[s.name]})
-        scen = [sim.Scenario(n) for n in "abcd"]
-        ran = ct.run_new(simulate, scen, 3, {("ok", ())})
-        self.assertEqual(([r.scenario.name for r in ran.runs], ran.left), (["a", "c"], 1))
-        self.assertFalse(ran.work_cut)
-        self.assertEqual(made, ["a", "b", "c"])
-
-    def test_run_new_stops_once_the_runs_frames_reach_the_work_cap(self):
-        # each run's frames: its last event's tick plus one (repeats count too)
-        ticks = {"a": 5, "b": 5, "c": 3, "d": 1}
-
-        def simulate(s):
-            end = {"log": [s.name], "events": [{"kind": "end", "t": ticks[s.name] - 1}]}
-            return sim.Trace(s, (), "ok", end)
-        scen = [sim.Scenario(n) for n in "abcd"]
-        ran = ct.run_new(simulate, scen, 10, set(), work=10)
-        self.assertEqual(([r.scenario.name for r in ran.runs], ran.left, ran.work,
-                          ran.work_cut), (["a", "b"], 2, 10, True))
-        ran = ct.run_new(simulate, scen, 10, set(), work=11)
-        self.assertEqual((len(ran.runs), ran.left, ran.work, ran.work_cut), (3, 1, 13, True))
-        ran = ct.run_new(simulate, scen, 2, set(), work=10)       # the budget stops it first
-        self.assertEqual((ran.left, ran.work_cut), (2, False))
-        self.assertEqual(ct.run_new(simulate, scen, 10, set()).left, 0)   # no cap
-        self.assertEqual(ct.frames_of(ct.Run(scen[0], {}, "ok")), 0)
+    def test_repeats_are_dropped_and_the_budget_counts_them(self):
+        d = make_doc(COVERAGE.read_text(encoding="utf-8"))
+        ex = ct.explore(sim, d.sc, 1, 30, d.limits)
+        sigs = [ct.signature(r._replace(end=sim.simulate(d.sc, r.scenario, limits=d.limits,
+                                                           keep=False).end)) for r in ex.runs]
+        self.assertEqual(len(sigs), len(set(sigs)))          # no run repeats a kept one
+        self.assertLessEqual(len(ex.runs), 31)               # the happy run, then 30 at most
 
     def test_the_work_cap_grows_with_a_larger_budget_only(self):
         default = sim.Limits().budget
@@ -761,19 +819,21 @@ class Exploration(unittest.TestCase):
         self.assertEqual((whole.overlaps_left_out, whole.work_cut), (0, False))
         self.assertGreater(whole.work, 0)
         self.assertEqual(cause_of(ck.check(text, registry=REGISTRY), "exploration budget"), [])
-        with mock.patch.object(ct, "WORK_PER_RUN", 1):           # a cap of the default budget's frames
+        per_run = 32 / sim.Limits().budget                        # a cap of 32 frames
+        with mock.patch.object(ct, "WORK_PER_RUN", per_run):
+            cap = ct.work_cap(sim.Limits().budget)
             cut = ct.explore(sim, d.sc, 1, sim.Limits().budget, d.limits)
             (f,) = cause_of(ck.check(text, registry=REGISTRY), "exploration budget")
         self.assertTrue(cut.work_cut)
         self.assertGreater(cut.overlaps_left_out, 0)
-        self.assertGreaterEqual(cut.work, sim.Limits().budget)
+        self.assertGreaterEqual(cut.work, cap)
         self.assertLess(sum(1 for r in cut.runs if r.scenario.starts),
                         sum(1 for r in whole.runs if r.scenario.starts))
         self.assertIn(f"left {cut.overlaps_left_out} overlap runs (an entry started while an "
                       f"earlier one runs; their frames reached the work cap: {cut.work} of "
-                      f"{sim.Limits().budget}) unrun", f.hit.statement)
+                      f"{cap}) unrun", f.hit.statement)
         self.assertIn("no budget is known to run it all (the overlap runs stopped at "
-                      "the work cap (1 frames a run", f.hit.fix)
+                      f"the work cap ({per_run} frames a run", f.hit.fix)
         self.assertIn("--overlaps listed", f.hit.fix)
 
     def test_the_overlap_runs_follow_the_deviation_runs(self):
@@ -802,7 +862,7 @@ class Exploration(unittest.TestCase):
                                   capture_output=True, text=True).stdout
         out = cli(str(COVERAGE), "--mode", "spec", "--budget", "1")
         self.assertIn("budget=1 runs", out)
-        self.assertNotIn("budget=256", out)
+        self.assertNotIn(f"budget={sim.Limits().budget}", out)
         self.assertIn("frames=10", cli(str(COVERAGE), "--mode", "spec", "--limit", "frames=10"))
         bound = str(ROOT / "tests" / "fixtures" / "checks" / "trace-090-bound.sigil")
         self.assertIn("SGC090", cli(bound))

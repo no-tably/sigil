@@ -11,6 +11,52 @@ Each release's notes, newest first. The same text is the GitHub release's descri
   installs it from git (`@pi` follows the latest). CI's `pi-branch` job commits it
   from the release's own `sigil-pi` archive with `tools/pi_branch.py`; 0.7.2 was
   published there by hand.
+- **`sigil check --budget all`** runs everything: every combination up to `--k`,
+  every state start, and every start tick of every overlap window, with no work
+  cap. It is meant for a deep check of a large spec, which can take hours, and it
+  replaces hand-written sweep scripts. `--json` prints `budget` and `window` as
+  `"all"`.
+- **`--jobs N|auto`** makes the exploration's runs in worker processes (default
+  auto: one per CPU, one where `os.fork` is missing). The findings are the same
+  whatever the number: runs come back in order.
+- **`--checkpoint FILE`** saves the exploration's progress every 30 seconds and
+  resumes from it when the same check (document, mode, bounds, version) runs
+  again. The file is removed once the exploration ends.
+- **`sim.Stepper`** makes a run a tick at a time. `late_start(B@t)` continues it,
+  at tick t, as the run that starts entry B there, which makes the same ticks up
+  to t. `sim.combination_levels` yields the combinations a level at a time, for a
+  caller that makes the runs itself.
+
+### Changed
+
+- **The default exploration budget is 2048 runs** (was 256). Agents kept raising
+  it by flag; the faster checks below pay for it.
+- **`sigil check` reads its runs several times faster**, with the same findings
+  byte for byte. A machine's moves are one lookup. Its reorderings are found only
+  as far as SGC203 and SGC205 ask. A race compares clocks only for a pair it could
+  still report. A store's declarations are read once. On a 74 KB spec the rules'
+  share of a run fell from about 0.7 s to 15–40 ms.
+- **The simulator makes a run about a third faster**, with the same runs: a run
+  that keeps only its last frame (as `check` does) goes straight past the ticks
+  where nothing happens, its records use slots, names in its log are made once
+  per document, and an exploration runs with the garbage collector's first
+  threshold raised (most of what a run drops is not in a cycle).
+- **The exploration keeps no runs.** Each trace rule reports the first run that
+  shows each finding, so as each run is made the rules' notes on it are folded
+  into those first witnesses and the run is dropped. A combination run keeps
+  what it met only when a further level grows from it, and only the choice
+  points that growth reads; the overlap runs are planned as a sequence made as
+  it is read, not a list of every deviation times every listed start. A 2048-run
+  check of a 74 KB spec peaks at 46 MB (0.7.2: about 1 GB). An overlap run that
+  differs from another only by when an entry starts is continued from that run's
+  shared prefix in a forked copy, not made from tick 0.
+- **Python API.** `rules.trace.run_new`, `Ran`, `Seen` and `first_witnesses` are
+  removed, and `TraceFacts` no longer has `per_machine`, `deliveries` or
+  `accesses`: the rules read `TraceFacts.fold`. `explore` takes `notes`, `keep`,
+  `jobs` and `checkpoint`; `Explored` has a last field, `fold`, the first
+  witnesses. `overlap_scenarios` returns an `OverlapPlan`, a sequence made as it
+  is read. A script that built an `Explored` by hand to run the rules over its
+  own runs should use `sigil check --budget all` instead.
 
 ## 0.7.2 — 2026-12-15
 

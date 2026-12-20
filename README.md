@@ -429,10 +429,16 @@ between two entries — two writers from two episodes, an event landing in a sta
 that exists only mid-episode — is found, and its witness names the run
 (`SGC204: race: … holds it too in the Bob@0 run`) for `--sim Bob@0` to replay.
 This sweep is the exhaustive check before a spec is final. It stops at a work cap
-(400 frames a run × the budget), so a large spec still checks in seconds; when the
-cap stops it, the SGC090 hint says how many overlap runs were left. That hint is
-info and never blocks a spec or the export: raise `--budget` (or `#% budget=N`) only
-to look for a specific race. In sketch and craft it
+(400 frames a run × the budget, 2048 runs by default), so a large spec still
+checks in a minute or so; when the cap stops it, the SGC090 hint says how many
+overlap runs were left. That hint is info and never blocks a spec or the export:
+raise `--budget` (or `#% budget=N`) only to look for a specific race.
+`--budget all` runs everything (every combination, state start and start tick,
+no cap) for a deep check of a large design that can take hours: the runs are
+made in one process per CPU (`--jobs N` to choose), a run that differs from
+another only by when an entry starts is continued from that run's shared
+prefix, the rules read each run as it is made and keep none (memory stays flat),
+and `--checkpoint FILE` lets an interrupted run resume. In sketch and craft it
 is off, so checks stay quick while you draft; `--overlaps listed` tries just the
 listed runs, and `--overlaps N` caps the sweep at N runs. A spec check also walks
 the state starts (before the overlap runs, within `--budget`), so an event that
