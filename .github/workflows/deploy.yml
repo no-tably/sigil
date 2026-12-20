@@ -1,0 +1,45 @@
+name: deploy
+
+# Gitea only: builds the site into an nginx image, pushes it to Gitea's registry, and pings
+# Flux on eager-battalion, which rolls it out (see no-tably/fleet apps/sigil). Skipped on GitHub.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    if: ${{ !startsWith(github.server_url, 'https://github.com') }}
+    runs-on: ubuntu-latest
+    env:
+      REGISTRY: pompous-tea.mulard-spectrum.ts.net
+      IMAGE: pompous-tea.mulard-spectrum.ts.net/no-tably/sigil
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install cure at the lock's commit into the store
+        run: |
+          commit=$(sed -n 's/^commit: //p' sigil/vendor/cure.lock)
+          source=$(sed -n 's/^source: //p' sigil/vendor/cure.lock)
+          python sigil/vendor/supply/store.py install "$commit" --from "$source"
+      - name: Build site
+        run: python site/build_site.py --out _site
+      - name: Package and push image
+        run: |
+          curl -fsSL https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz | tar xz crane
+          echo "${{ secrets.GITHUB_TOKEN }}" | ./crane auth login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
+          mkdir -p layer/usr/share/nginx/html && cp -r _site/. layer/usr/share/nginx/html/
+          tar -C layer --owner=0 --group=0 --mode='a+rX' -cf site.tar .
+          TAG="${{ github.run_number }}-${GITHUB_SHA::7}"
+          ./crane append --platform linux/amd64 -b nginxinc/nginx-unprivileged:alpine -f site.tar -t "$IMAGE:$TAG"
+          ./crane tag "$IMAGE:$TAG" latest
+          echo "pushed $IMAGE:$TAG"
+      - name: Tell Flux
+        run: curl -fsS -X POST "${{ secrets.FLUX_SIGIL_HOOK }}"
