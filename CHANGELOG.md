@@ -2,7 +2,14 @@
 
 Each release's notes, newest first. The same text is the GitHub release's description.
 
-## Unreleased
+## 0.8.0 — 2026-12-20
+
+Deep checks of large specs. `sigil check` makes and reads its runs several times
+faster, with the same findings byte for byte, and keeps none of them, so memory
+stays small however many it makes. `--budget all` runs everything (and replaces
+hand-written sweep scripts), `--jobs` spreads the runs over the CPUs, and
+`--checkpoint` lets a run of hours stop and resume. The default budget is now
+2048 runs. The exploration's Python API changed (below).
 
 ### Added
 
