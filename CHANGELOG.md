@@ -2,7 +2,7 @@
 
 Each release's notes, newest first. The same text is the GitHub release's description.
 
-## Unreleased
+## 0.8.1 — 2026-12-20
 
 The live view's keys come from one registry and say what they do, the view
 opens as it was last left, and the default layout always fits the window.
