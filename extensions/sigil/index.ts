@@ -368,13 +368,13 @@ export default function sigil(pi: Pi): void {
    * the rows it picks by. */
   const drawKey = (req: ViewRequest, width: number) => {
     const layout = layoutSetting().choice
-    return JSON.stringify([req, width, layout, layout === 'auto' ? bodyRows() : 0])
+    return JSON.stringify([req, width, layout, layout === 'wrap' ? bodyRows() : 0])
   }
 
   /** `/sigil-pane layout [VALUE]`: the setting in words, or saved to the file. */
   async function layoutCommand(choice: LayoutChoice | undefined): Promise<string> {
     const now = layoutSetting()
-    if (choice === undefined) return layoutReport(now.choice, now.source, drawing?.layout)
+    if (choice === undefined) return layoutReport(now.choice, now.source)
     const path = settingsPath()
     await saveSetting(path, 'layout', choice)
     const after = layoutSetting()
@@ -383,7 +383,7 @@ export default function sigil(pi: Pi): void {
       return `${said}\nBut ${after.source} (${after.choice}) wins in this session; the file applies once it is unset.`
     }
     if (request !== null && tui !== null) await redraw(request, drawing?.width ?? columns())
-    return `${said}\nThe next drawing is laid out ${choice === 'auto' ? 'as fits the widget best' : `to ${choice}`}.`
+    return `${said}\nThe next drawing is laid out to ${choice}.`
   }
 
   /** `/sigil-pane placement [VALUE]`: the setting in words, or saved to the file. */
@@ -443,7 +443,7 @@ export default function sigil(pi: Pi): void {
   /** `sigil frames`' drawing of the request at `width`; a run's window from `from` (windowStart). */
   async function runPane(req: ViewRequest, width: number, from: number): Promise<Drawing | { error: string }> {
     const layout = layoutSetting().choice
-    const argv = drawArgv(SIGIL, req, width, { layout, from, ...(layout === 'auto' ? { height: bodyRows() } : {}) })
+    const argv = drawArgv(SIGIL, req, width, { layout, from, ...(layout === 'wrap' ? { height: bodyRows() } : {}) })
     const ran = await pi.exec(argv[0] ?? 'python3', argv.slice(1), { timeout: 60000 })
       .catch((err: unknown) => ({ code: 1, stdout: '', stderr: String(err) }))
     if (ran.code !== 0) return { error: ran.stderr.trim().split('\n').pop() || 'sigil frames failed' }
@@ -751,9 +751,9 @@ export default function sigil(pi: Pi): void {
     type: 'string',
   })
   pi.registerFlag(LAYOUT_FLAG, {
-    description: 'How the sigil viewer fits a drawing wider than the widget: wrap (fit the width, grow down), '
-      + 'pan (keep the natural layout; /sigil-pane left and right pan it) or auto (whichever overflows less). '
-      + `Unset: SIGIL_LAYOUT, then ${settingsPath()} (/${COMMAND} layout sets it), then auto.`,
+    description: 'How the sigil viewer fits a drawing wider than the widget: wrap (fit the width, grow down, centred) '
+      + 'or pan (keep the natural layout; /sigil-pane left and right pan it). '
+      + `Unset: SIGIL_LAYOUT, then ${settingsPath()} (/${COMMAND} layout sets it), then wrap.`,
     type: 'string',
   })
   pi.registerFlag(PLACEMENT_FLAG, {

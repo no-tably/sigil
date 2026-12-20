@@ -67,13 +67,10 @@ Options:
                      boxes in a left margin tied to their rows).
     --width N        --once: the columns to fit (default: the terminal's width,
                      else 100). See "Fitting" below.
-    --layout MODE    auto | wrap | pan: how a drawing wider than the window is
-                     shown. wrap fits it to the width and lets it grow down; pan
-                     keeps its natural layout and pans across; auto (the default)
-                     fits the pane: the natural drawing when it fits, else the
-                     drawing rearranged to the width when that fits across and
-                     grows at most half again as tall, else pan.
-                     --once prints scroll freely down, so auto wraps there.
+    --layout MODE    wrap | pan: how a drawing wider than the window is shown.
+                     wrap (the default) fits it to the width, centred, and lets
+                     it grow down; pan keeps its natural layout and pans across.
+                     auto, the old default, reads as wrap.
     --mods           Show modifiers as compact chips: an edge's (`@timeout 30s ×3`,
                      `!`, `?`) after its payload on its chip, a node's (`@sla …`,
                      `^10k drop`, `@loc …`) after its label. Off by default.
@@ -119,31 +116,9 @@ Options:
                      in two units; writers per store. --json: the same as data.
                      Any mode, exit status 0.
 
-Keys (live view):
-    d  cycle depth (0 → 1 → all)   p  payloads   m  modifiers   a  access
-    l  lint panel (collapsed to a count by default)   ?  keys and legend   r  reload
-    1 2 3 4  the view: graph / tree / flow / run   t  the next view (graph → tree →
-       flow → run → …)
-    e  triggers (event ⇢ the state it drives)
-    s  spacing between units      v  events: where they land / as nodes (per view)
-    b  graph: boxes auto → compact → full (the status bar says auto→compact /
-       auto→full); tree: wires auto → bundle → quiet → off → all
-    n  notes: off → #N markers + list → margin callouts (tree view); in the run
-       view its own: run notes → the design's notes on each lane's node → off
-    u  the run view: instances shown before folding, 3 → 8 → all
-    o  layout: auto → wrap → pan (the status bar says what is shown: wrap, pan,
-       or auto→wrap / auto→pan)   f  flip between wrap and pan
-    c  checks: the composition checks overlay (sigil check) and the findings panel
-    arrows / h j k L pan   pgup / pgdn / space page   g home (the entry, top)
-       z  centre across   q  quit
-    mouse: drag to pan; wheel scrolls (shift+wheel or a sideways wheel: across)
-    x  sim mode: play the chosen scenario's run over the drawing (every view plays
-       the same run). In sim mode: space play / pause   , .  a frame back / on
-       < >  the previous / next event (a frame where something happens)
-       [ ]  previous / next scenario (named in the status bar; which of how many
-       and what it is in the sim keys row)   - +  speed (¼ ½ 1 2 4 … 32 frames a
-       second, starting at 2; a slow drawing skips frames to keep the pace)
-       w  follow: pan to keep the run's tokens and active nodes in view (on)
+Keys (live view): sigil.present.hotkeys holds every key, what it does and in
+which views; `sigil view --help` lists them, and the keys row (?) shows the
+ones that work in the view on screen.
 
 Zero dependencies: python3 standard library only. The graph comes from
 core's parse_document (the same parse sigil export --mermaid draws), laid out
@@ -155,14 +130,13 @@ modes and handles the signals (resize, Ctrl-Z, TERM / HUP), its Input decodes
 keys and mouse reports, its Clock's Playback times a run, its Layout Viewport
 pans and follows, its Files watch notices a save, and the screen repaints only
 what changed (cure's Display). Wrapped
-(--layout wrap, or auto's pick) it shows the drawing rearranged to the pane's
+(--layout wrap, the default) it shows the drawing rearranged to the pane's
 width (sections side by side when the window is wider), centred across and
-from its top row, scrolled down when taller; panned (pan) it opens on the
-design's entry (home_x) and shows the drawing as --once without --width would,
-panning freely in x and y — keys, mouse drag, the wheel — clamped so part of it
-always stays on screen. A drawing narrower than the window is centred across
-it, top-aligned. auto (the default) decides per drawing and pane size
-(pick_layout) and keeps its choice while a run plays. The status bar says which.
+from its top row, scrolled down when taller; panned (pan, key o) it opens on
+the design's entry (home_x) and shows the drawing as --once without --width
+would, panning freely in x and y — keys, mouse drag, the wheel — clamped so
+part of it always stays on screen. A drawing narrower than the window is
+centred across it, top-aligned. The status bar says which.
 A resize re-fits and re-centres the drawing unless you have panned it (then
 your place is kept). Under the drawing: the kind legend's rule and one hint row
 (`? keys · l lint: OK`, the first lint error under it); ? shows the keys and
@@ -284,6 +258,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import signal
 import sys
@@ -295,7 +270,7 @@ from typing import NamedTuple
 
 from sigil.core import parse
 from sigil.core.lex import SourceError, read_source, visible
-from sigil.present import kit
+from sigil.present import hotkeys, kit, prefs
 from sigil.present.views import graph as vgraph
 from sigil.present.views import tree as vtree
 from sigil.present.views import flow as vflow
@@ -369,27 +344,17 @@ def events_by_view(events: str | None) -> dict:
     return {v: events or d for v, d in DEFAULT_EVENTS.items()}
 
 
-# How a drawing wider than its window is shown (--layout, key o): wrap — fitted to
-# the width, growing down; pan — the natural layout, panned in x and y; auto —
-# fits the pane (pick_layout). The first is the default.
-LAYOUTS = ("auto", "wrap", "pan")
-WRAP_GROWTH = 1.5           # auto wraps a drawing that grows at most this much taller
+# How a drawing wider than its window is shown (--layout, key o): wrap — fitted
+# to the width, growing down, centred across; pan — the natural layout, panned
+# in x and y. The first is the default.
+LAYOUTS = ("wrap", "pan")
 
 
-def pick_layout(natural: tuple[int, int], wrapped: tuple[int, int], cols: int,
-                rows: int) -> str:
-    """auto's choice in a cols × rows window, given the drawing's natural
-    (width, height) and its (width, height) rearranged to `cols` (wrapped):
-    wrap when the natural drawing fits across (they are the same drawing), or
-    when the wrapped one fits across and is no taller than WRAP_GROWTH × the
-    natural height or the window; else pan — the natural layout, rather than
-    a rearranged one that still doesn't fit or grows much taller."""
-    (_nw, nh), (ww, wh) = natural, wrapped
-    if natural[0] <= cols:
-        return "wrap"
-    if ww <= cols and wh <= max(nh * WRAP_GROWTH, rows):
-        return "wrap"
-    return "pan"
+def layout_of(value: str | None) -> str:
+    """A layout name as LAYOUTS writes it: `auto`, the old default (it picked
+    wrap or pan by the drawing), and None read as the default; anything else
+    unchanged (a caller checks it is in LAYOUTS)."""
+    return LAYOUTS[0] if value in (None, "auto") else value
 
 
 ONCE_WIDTH = 100                                # --once width when stdout isn't a tty
@@ -434,14 +399,6 @@ def _rstrip_row(row):
     if row:
         row[-1] = (row[-1][0].rstrip(), row[-1][1])
     return row
-
-
-KEY_LEGEND = (("views", "view"), ("t", "next"), ("x", "sim"), ("c", "checks"),
-              ("n", "notes"), ("u", "unroll"), ("e", "triggers"), ("v", "events"), ("s", "spacing"),
-              ("b", "boxes"), ("o", "layout"),
-              ("d", "depth"), ("p", "payloads"), ("m", "mods"), ("a", "access"),
-              ("/", "slice"), ("l", "lint"), ("z", "centre"), ("g", "home"), ("r", "reload"),
-              ("q", "quit"))
 
 
 def drawn_call_marks(graph, depth: int, payloads: bool) -> frozenset:
@@ -509,55 +466,54 @@ def legend_rows(g, view: str, *, depth: int, payloads: bool, events: str,
     return legend + ([checks_legend()] if checks else [])
 
 
-def keys_legend(state):
-    """The hotkeys row for a ViewState; toggles that are on are shown bright (the
-    events mode: when the active view's differs from its default)."""
-    dim, mid = (kit.GREY["dim"], None, False), (kit.GREY["mid"], None, False)
-    on = {"x": state.sim_on, "c": state.show_checks,
-          "e": state.show_triggers, "s": state.spaced,
-          "p": state.payloads, "l": state.show_lint, "n": state.notes != "off",
-          "m": state.show_mods, "a": state.show_access}
-    row = [("keys   ", dim)]
+def _legend_word(hk, state) -> tuple[str, bool] | None:
+    """(word, bright) for hotkey `hk` in the keys row of a ViewState — the
+    setting it shows (`notes:off`, `layout:wrap`), bright when it is not the
+    default or is on — or None: not listed now."""
     run = state.view == "run"
-    for key, word in KEY_LEGEND:
-        bright = on.get(key)
-        if (key == "u" and not run) or (key in ("v", "d", "p", "m", "a", "e", "s") and run):
-            continue                           # u: the run view's own; the rest: not its
-        if key == "b" and state.view not in ("graph", "tree"):
-            continue                           # b: the graph's boxes, the tree's wires
-        if key == "b":
-            mode = state.boxes if state.view == "graph" else state.wires
-            word = f"{'boxes' if state.view == 'graph' else 'wires'}:{mode}"
-            bright = mode != "auto"
-        if key == "views":                     # 1 2 3 …: one key per view
-            key, word = view_keys(), f"view:{state.view}"
-            bright = state.view != DEFAULT_VIEW
-        elif key == "n":
-            word = f"notes:{state.run_notes if run else state.notes}"
-            bright = (state.run_notes != "off") if run else bright
-        elif key == "u":
-            word = f"unroll:{state.unroll or 'all'}"
-            bright = state.unroll != RUN_UNROLL[0]
-        elif key == "v":
-            word = f"events:{state.events_mode}"
-            bright = state.events_mode != DEFAULT_EVENTS[state.view]
-        elif key == "d":
-            depth = state.drawn_depth
-            word = f"depth:{'all' if depth >= kit.ALL_DEPTH else depth}"
-            bright = depth > 0
-        elif key == "o":
-            word = f"layout:{state.layout}"
-            bright = state.layout != LAYOUTS[0]
-        elif key == "/":                       # / picks a slice, { } step, F clears
-            key, word = "/ { } F", f"slice:{state.slice.name if state.slice else 'all'}"
-            bright = state.slice is not None
-        row += [(key, kit.KEY_STYLE),
+    a = hk.action
+    if a == "view":
+        return f"view:{state.view}", state.view != DEFAULT_VIEW
+    if a == "notes":
+        mode = state.run_notes if run else state.notes
+        return f"notes:{mode}", mode != "off"
+    if a == "unroll":
+        return f"unroll:{state.unroll or 'all'}", state.unroll != RUN_UNROLL[0]
+    if a == "events":
+        return f"events:{state.events_mode}", state.events_mode != DEFAULT_EVENTS[state.view]
+    if a == "boxes":
+        mode = state.boxes if state.view == "graph" else state.wires
+        return f"{'boxes' if state.view == 'graph' else 'wires'}:{mode}", mode != "auto"
+    if a == "depth":
+        depth = state.drawn_depth
+        return f"depth:{'all' if depth >= kit.ALL_DEPTH else depth}", depth > 0
+    if a == "layout":
+        return f"layout:{state.layout}", state.layout != LAYOUTS[0]
+    if a == "pick":
+        return f"slice:{state.slice.name if state.slice else 'all'}", state.slice is not None
+    if a == "clear":
+        return (hk.word, False) if state.focus is not None else None
+    on = {"sim": state.sim_on, "checks": state.show_checks, "triggers": state.show_triggers,
+          "spacing": state.spaced, "payloads": state.payloads, "lint": state.show_lint,
+          "mods": state.show_mods, "access": state.show_access}
+    return hk.word, bool(on.get(a))
+
+
+def keys_legend(state):
+    """The hotkeys row for a ViewState: the view's hotkeys (hotkeys.HOTKEYS)
+    that work in its view, each with the setting it shows; toggles that are
+    on, and settings off their default, are bright."""
+    dim, mid = (kit.GREY["dim"], None, False), (kit.GREY["mid"], None, False)
+    row = [("keys   ", dim)]
+    for hk in hotkeys.of_mode("view"):
+        said = _legend_word(hk, state) if hk.row and hk.works_in(state.view) else None
+        if said is None:
+            continue
+        word, bright = said
+        label = view_keys() if hk.action == "view" else hk.label
+        row += [(label, kit.KEY_STYLE),
                 (f" {word}  ", (kit.GREY["light"], None, bright) if bright else mid)]
     return row
-
-
-SIM_KEYS = (("space", "play/pause"), (", .", "frame"), ("< >", "event"), ("[ ]", "scenario"),
-            ("- +", "speed"), ("w", "follow"))
 
 
 def sim_keys_legend(player=None, follow: bool | None = None):
@@ -568,7 +524,8 @@ def sim_keys_legend(player=None, follow: bool | None = None):
     (`w follow:on`), bright while on."""
     mid = (kit.GREY["mid"], None, False)
     row = [("sim    ", (kit.GREY["dim"], None, False))]
-    for key, word in SIM_KEYS:
+    for hk in hotkeys.of_mode("sim"):
+        key, word = hk.label, hk.word
         style = mid
         if key == "[ ]" and player is not None:
             word = player.choice()
@@ -628,7 +585,6 @@ def path_legend() -> list:
 # running; the views draw a Frame). Pure: the clock comes in as `now`.
 # ---------------------------------------------------------------------------
 
-SIM_KEY_NAMES = (" ", ",", ".", "<", ">", "[", "]", "-", "+", "=", "w")   # = is + without shift
 SIM_SPEEDS = (0.25, 0.5, 1, 2, 4, 8, 16, 32)   # frames per second, - / + steps (cure's
                                                 # Playback SPEEDS; site.js mirrors them)
 SIM_SPEED = 3                                   # the starting speed: 2 frames a second (a hop
@@ -1773,8 +1729,7 @@ def once(path: Path, depth: int | None, payloads: bool, do_lint: bool,
     natural width); the legend wraps at the narrower of that and LEGEND_WIDTH.
     `events`: "land" | "nodes" (None: the view's default, DEFAULT_EVENTS).
     `layout` (LAYOUTS): pan draws the drawing at its natural width whatever
-    `width` (the legend and the lines under it still wrap at it); wrap and auto
-    fit it — a printout grows down freely, so auto always wraps here.
+    `width` (the legend and the lines under it still wrap at it); wrap fits it.
     `sim`: a scenario name — the run's frame `frame` (--frame N|last, as
     frame_index reads it; None: the final frame) is drawn over the view (the
     run view: its playhead there) and its legend, outcome and log printed after
@@ -1974,6 +1929,68 @@ def wheel_step(code: int) -> tuple[int, int]:
     return 0, sign * WHEEL_Y
 
 
+def _valid_events(v) -> bool:
+    return (isinstance(v, dict) and set(v) <= set(DEFAULT_EVENTS)
+            and all(m in EVENT_MODES for m in v.values()))
+
+
+# The live view's settings (sigil.present.prefs): every one a key changes, as
+# ViewState.settings() reads them and apply_settings() sets them. A view opens
+# with the call's flags over the ones saved last over these defaults.
+VIEW_SETTINGS = (
+    prefs.Setting("view", DEFAULT_VIEW, prefs.one_of(*VIEWS)),
+    prefs.Setting("layout", LAYOUTS[0], prefs.one_of(*LAYOUTS)),
+    prefs.Setting("depth", None, lambda v: v is None or prefs.one_of(*DEPTHS)(v)),
+    prefs.Setting("notes", NOTE_MODES[0], prefs.one_of(*NOTE_MODES)),
+    prefs.Setting("run_notes", run_notes_of(NOTE_MODES[0]), prefs.one_of(*RUN_NOTES)),
+    prefs.Setting("unroll", RUN_UNROLL[0], prefs.one_of(*RUN_UNROLL)),
+    prefs.Setting("triggers", True, prefs.is_bool),
+    prefs.Setting("events", dict(DEFAULT_EVENTS), _valid_events),
+    prefs.Setting("spacing", True, prefs.is_bool),
+    prefs.Setting("boxes", vgraph.BOXES[0], prefs.one_of(*vgraph.BOXES)),
+    prefs.Setting("wires", vtree.WIRES[0], prefs.one_of(*vtree.WIRES)),
+    prefs.Setting("payloads", False, prefs.is_bool),
+    prefs.Setting("mods", False, prefs.is_bool),
+    prefs.Setting("access", False, prefs.is_bool),
+    prefs.Setting("checks", False, prefs.is_bool),
+    prefs.Setting("sim", False, prefs.is_bool),
+    prefs.Setting("lint", False, prefs.is_bool),
+    prefs.Setting("keys", False, prefs.is_bool),
+    prefs.Setting("follow", True, prefs.is_bool),
+    prefs.Setting("speed", SIM_SPEEDS[SIM_SPEED], prefs.one_of(*SIM_SPEEDS)),
+)
+
+
+def explicit_settings(a) -> dict:
+    """The settings a `sigil view` call gives by its flags (the parsed args):
+    only those it names, as VIEW_SETTINGS names them."""
+    out = {}
+    view = next((v for v in VIEWS if getattr(a, v, False)), None)
+    if view is not None:
+        out["view"] = view
+    for name, given in (("layout", a.layout), ("depth", a.depth), ("unroll", a.unroll),
+                        ("boxes", getattr(a, "boxes", None)
+                         or ("compact" if getattr(a, "compact", False) else None)),
+                        ("wires", getattr(a, "wires", None))):
+        if given is not None:
+            out[name] = given
+    if a.notes is not None:
+        out["notes"], out["run_notes"] = a.notes, run_notes_of(a.notes)
+    if a.events is not None:
+        out["events"] = events_by_view(a.events)
+    for name, flag in (("payloads", "payloads"), ("access", "access"), ("mods", "mods"),
+                       ("checks", "checks")):
+        if getattr(a, flag, False):
+            out[name] = True
+    if a.no_triggers:
+        out["triggers"] = False
+    if getattr(a, "compact", False):
+        out["spacing"] = False
+    if a.sim is not None:
+        out["sim"] = True
+    return out
+
+
 class ViewState:
     def __init__(self, path: Path, depth: int | None = None, payloads: bool = False,
                  do_lint: bool = True, dialect=None, tree: bool = False,
@@ -1981,10 +1998,12 @@ class ViewState:
                  access: bool = False, mods: bool = False, events: str | None = None,
                  sim: str | None = None, checks: bool = False, limits=None,
                  view: str | None = None, unroll: int | None = None, layout: str = LAYOUTS[0],
-                 focus: str | None = None, boxes: str = "auto", wires: str = "auto"):
-        """`boxes`: the graph view's boxes (vgraph.BOXES; key b there), `wires`
+                 focus: str | None = None, boxes: str = "auto", wires: str = "auto",
+                 remember=None):
+        """`remember`: called with {setting: value} (VIEW_SETTINGS) for each
+        setting a key changes (None: nothing is kept). `boxes`: the graph view's boxes (vgraph.BOXES; key b there), `wires`
         the tree view's lanes (vtree.WIRES; key b there). `layout`: how a drawing wider than the window is shown, a name in
-        LAYOUTS (key o; f flips between wrap and pan). `view`: the view to start
+        LAYOUTS (key o; `auto` read as wrap: layout_of). `view`: the view to start
         in (a name in VIEWS; None: start_view — the tree view when `tree`, else
         DEFAULT_VIEW). `unroll`: the run view's instances shown
         before folding (None: sim.RUN_SHOW; 0: all; key u). `events`: the events mode every view starts
@@ -2024,10 +2043,8 @@ class ViewState:
         self.diags = []
         self.updated = ""
         self.title = ""
-        self.layout = layout           # o: auto | wrap | pan (LAYOUTS)
+        self.layout = layout_of(layout)    # o: wrap | pan (LAYOUTS)
         self.placing = "wrap"          # what the last frame drew: wrap (fitted) | pan (natural)
-        self._auto = None              # ((cols, rows), placing): auto's choice, kept while
-                                       # only the sim frame changes
         self.sx = self.sy = 0          # the origin: drawing cell at the viewport's top-left
         self._place = "home"           # a pending "home" / "centre", resolved by frame()
         self._moved = False            # the reader moved the origin since the last frame
@@ -2045,6 +2062,8 @@ class ViewState:
         self._sim_name = sim           # the scenario that player starts on
         self.sim_start = None          # (frame | None, play): where it starts (--frame, --play)
         self.follow = True             # w: pan to keep the run's focus in view
+        self._speed = SIM_SPEEDS[SIM_SPEED]    # the speed a new player starts at (frames/s)
+        self.remember = remember
         self._followed = None          # what the last follow panned for (see _follow)
         self.show_checks = checks      # c: the checks overlay and its panel
         self.checks = None             # ChecksOverlay of the current text (made while on)
@@ -2061,7 +2080,7 @@ class ViewState:
     def fit(self) -> bool:
         """Whether the last frame drew the drawing fitted (wrap) rather than
         natural (pan); setting it sets the layout to wrap or pan."""
-        return self.placing == "wrap"
+        return self.layout == "wrap"
 
     @fit.setter
     def fit(self, on: bool) -> None:
@@ -2111,6 +2130,40 @@ class ViewState:
         self._resolve_focus()
         self.home()
         self._recompose()
+
+    def settings(self) -> dict:
+        """The view's settings now, as VIEW_SETTINGS names them."""
+        return {"view": self.view, "layout": self.layout, "depth": self._depth,
+                "notes": self.notes, "run_notes": self.run_notes, "unroll": self.unroll,
+                "triggers": self.show_triggers, "events": dict(self.events),
+                "spacing": self.spaced, "boxes": self.boxes, "wires": self.wires,
+                "payloads": self.payloads, "mods": self.show_mods,
+                "access": self.show_access, "checks": self.show_checks,
+                "sim": self.sim_on, "lint": self.show_lint, "keys": self.show_keys,
+                "follow": self.follow,
+                "speed": self.player.fps if self.player is not None else self._speed}
+
+    def apply_settings(self, values: dict) -> None:
+        """Open with `values` (prefs.resolve over VIEW_SETTINGS): before the
+        first frame."""
+        self.view, self.layout, self._depth = values["view"], values["layout"], values["depth"]
+        self.notes, self.run_notes, self.unroll = (values["notes"], values["run_notes"],
+                                                   values["unroll"])
+        self.show_triggers, self.spaced = values["triggers"], values["spacing"]
+        self.events = {**DEFAULT_EVENTS, **values["events"]}
+        self.boxes, self.wires = values["boxes"], values["wires"]
+        self.payloads, self.show_mods = values["payloads"], values["mods"]
+        self.show_access, self.show_checks = values["access"], values["checks"]
+        self.sim_on, self.show_lint, self.show_keys = (values["sim"], values["lint"],
+                                                       values["keys"])
+        self.follow, self._speed = values["follow"], values["speed"]
+
+    def _keep_changed(self, before: dict) -> None:
+        """Hand `remember` the settings that differ from `before`."""
+        after = self.settings()
+        changed = {k: v for k, v in after.items() if before.get(k) != v}
+        if changed:
+            self.remember(changed)
 
     def candidates(self) -> list:
         """The slices of the current graph (sigil.model.slice.candidates)."""
@@ -2186,6 +2239,8 @@ class ViewState:
         except UnknownScenario as exc:  # say so, play `happy`
             self.player = self._sim(SimPlayer, self.graph, None, self.limits)
             self.sim_error = f"sim: {exc}"
+        if self.player is not None and self.player.fps != self._speed:
+            self.player.faster(SIM_SPEEDS.index(self._speed) - SIM_SPEEDS.index(self.player.fps))
         if self.player is not None and self.sim_start is not None:
             (frame, play), self.sim_start = self.sim_start, None
             self.player.start(frame, play, time.monotonic())
@@ -2247,30 +2302,13 @@ class ViewState:
             return self.player.shown(self._scene_options())
         return self.player.shown(self._scene_options(), self.view_graph)
 
-    def _recompose(self, frame: bool = False):
+    def _recompose(self):
         """Something drawn changed: drop the composed drawings (frame() composes
-        the one it shows, natural or fitted, when it needs it). `frame`: only the
-        sim frame moved on — auto keeps its choice (a run plays without
-        switching layout, and without composing the natural drawing each frame)."""
+        the one it shows, natural or fitted, when it needs it)."""
         self._ensure_player()
         self._ensure_checks()
         self._fit = None
         self._natural = None
-        if not frame:
-            self._auto = None
-
-    def placing_for(self, cols: int, rows: int) -> str:
-        """wrap | pan: the layout a cols × rows viewport shows — the preference,
-        or auto's choice (pick_layout on the natural and the fitted drawing),
-        made once per size and drawing."""
-        if self.layout != "auto":
-            return self.layout
-        if self._auto is None or self._auto[0] != (cols, rows):
-            body, w = self.natural()
-            fit, fw = self.fitted(cols) if w > cols else (body, w)
-            self._auto = ((cols, rows), pick_layout((w, len(body)), (fw, len(fit)),
-                                                    cols, rows))
-        return self._auto[1]
 
     def natural(self):
         """(rows, width): the drawing at its natural width; cached until the view
@@ -2281,7 +2319,7 @@ class ViewState:
 
     def _pane_rows(self) -> int | None:
         """The pane's height a graph drawing compacts its boxes to fit (boxes
-        auto, wrap or auto layout): the last frame's viewport; else None."""
+        auto, wrap layout): the last frame's viewport; else None."""
         if self.view == "graph" and self.boxes == "auto" and self.layout != "pan":
             return self._pane
         return None
@@ -2325,115 +2363,155 @@ class ViewState:
     # -- keys ----------------------------------------------------------------
 
     def key(self, k: str, page: int | None = None, now: float = 0.0) -> bool:
-        """Apply a key. Returns True when the view changed. Paging moves by
-        `page` rows (default: the last frame's viewport height). `now`: the
-        monotonic clock, for play (sim mode's keys take precedence)."""
-        page = self._vh if page is None else page
+        """Apply a key: the hotkey it presses (hotkeys.lookup: the picker's
+        while it is open, sim mode's while that is on, then the view's — in
+        the views that key works in). Returns True when the view changed.
+        Paging moves by `page` rows (default: the last frame's viewport
+        height). `now`: the monotonic clock, for play. A setting the key
+        changes is handed to `remember`."""
+        if self.remember is None:
+            return self._apply_key(k, page, now)
+        before = self.settings()
+        changed = self._apply_key(k, page, now)
+        self._keep_changed(before)
+        return changed
+
+    def _apply_key(self, k: str, page: int | None, now: float) -> bool:
         if self.picking is not None:
             return self._pick_key(k)
-        if self.sim_on and self.player is not None and k in SIM_KEY_NAMES:
-            return self._sim_key(k, now)
-        if k == "x":                   # off pauses the run: it resumes paused where it was
-            self.sim_on = not self.sim_on
-            if self.player is not None:
-                self.player.pause()
-            self._recompose()
-        elif k == "c":
-            self.show_checks = not self.show_checks
-            self._recompose()
-        elif k == "d":                 # the next larger depth, wrapping to the first
-            self.depth = next((d for d in DEPTHS if d > self.drawn_depth), DEPTHS[0])
-        elif k == "t" or (k.isdigit() and 1 <= int(k) <= len(VIEWS)):
-            # t: the next view; a digit: that view (1 the first in VIEWS)
-            at = VIEWS.index(self.view)
-            to = VIEWS[(at + 1) % len(VIEWS)] if k == "t" else VIEWS[int(k) - 1]
-            if to == self.view:
-                return False
-            self.view = to
-            self.home()
-            self._recompose()
-        elif k == "n" and self.view == "run":   # the run view's notes: run → design → off
+        if self.sim_on and self.player is not None:
+            hk = hotkeys.lookup(k, "sim", self.view)
+            if hk is not None:
+                return self._sim_key(hk.action, k, now)
+        hk = hotkeys.lookup(k, "view", self.view)
+        if hk is None:
+            return False
+        page = self._vh if page is None else page
+        return getattr(self, f"_key_{hk.action}")(k, page) is not False
+
+    # Each _key_<action> applies its hotkey (hotkeys.HOTKEYS): (the key, a
+    # page's rows); False when nothing changed.
+
+    def _key_view(self, k, _page):     # a digit: that view (1 the first in VIEWS)
+        return self._show_view(VIEWS[int(k) - 1])
+
+    def _key_next_view(self, _k, _page):
+        return self._show_view(VIEWS[(VIEWS.index(self.view) + 1) % len(VIEWS)])
+
+    def _show_view(self, to: str):
+        if to == self.view:
+            return False
+        self.view = to
+        self.home()
+        self._recompose()
+
+    def _key_sim(self, _k, _page):     # off pauses the run: it resumes paused where it was
+        self.sim_on = not self.sim_on
+        if self.player is not None:
+            self.player.pause()
+        self._recompose()
+
+    def _key_checks(self, _k, _page):
+        self.show_checks = not self.show_checks
+        self._recompose()
+
+    def _key_notes(self, _k, _page):   # the run view's own: run → design → off
+        if self.view == "run":
             self.run_notes = RUN_NOTES[(RUN_NOTES.index(self.run_notes) + 1) % len(RUN_NOTES)]
-            self._recompose()
-        elif k == "n":
-            self.notes = NOTE_MODES[(NOTE_MODES.index(self.notes) + 1) % len(NOTE_MODES)]
-            self._recompose()
-        elif k == "u" and self.view == "run":   # instances shown before folding: 3 → 8 → all
-            self.unroll = RUN_UNROLL[(RUN_UNROLL.index(self.unroll) + 1) % len(RUN_UNROLL)
-                                     if self.unroll in RUN_UNROLL else 0]
-            self._recompose()
-        elif k == "v" and self.view == "run":   # the run view draws the run's lanes
-            return False
-        elif k == "v":                 # flips the active view's mode only
-            view = self.view
-            self.events[view] = EVENT_MODES[(EVENT_MODES.index(self.events[view]) + 1)
-                                            % len(EVENT_MODES)]
-            self._recompose()
-        elif k == "e":
-            self.show_triggers = not self.show_triggers
-            self._recompose()
-        elif k == "s":
-            self.spaced = not self.spaced
-            self._recompose()
-        elif k == "b" and self.view == "graph":     # boxes: auto → compact → full
-            self.boxes = vgraph.BOXES[(vgraph.BOXES.index(self.boxes) + 1) % len(vgraph.BOXES)]
-            self._recompose()
-        elif k == "b" and self.view == "tree":      # wires: auto → bundle → quiet → off → all
-            self.wires = vtree.WIRES[(vtree.WIRES.index(self.wires) + 1) % len(vtree.WIRES)]
-            self._recompose()
-        elif k == "b":
-            return False
-        elif k == "p":
-            self.payloads = not self.payloads
-            self._recompose()
-        elif k == "a":
-            self.show_access = not self.show_access
-            self._recompose()
-        elif k == "m":
-            self.show_mods = not self.show_mods
-            self._recompose()
-        elif k == "/":                 # the slice picker
-            self.picking = ""
-        elif k == "F":
-            if self.focus is None:
-                return False
-            self.set_focus(None)
-        elif k in ("{", "}"):          # the previous / next slice, in document order
-            cands = self.candidates()
-            if not cands:
-                return False
-            names = [c.name for c in cands]
-            now_at = names.index(self.slice.name) if (
-                self.slice is not None and self.slice.name in names) else None
-            if now_at is None:
-                to = 0 if k == "}" else len(names) - 1
-            else:
-                to = (now_at + (1 if k == "}" else -1)) % len(names)
-            self.set_focus(names[to])
-        elif k == "l":
-            self.show_lint = not self.show_lint
-        elif k == "?":
-            self.show_keys = not self.show_keys
-        elif k == "r":
-            self.reload(force=True)
-        elif k in PAN_KEYS:
-            dx, dy = PAN_KEYS[k]
-            self.pan(dx, dy * (page if k in ("pgup", "pgdn", " ") else 1))
-        elif k == "o":                 # re-homes unless you have panned
-            self.layout = LAYOUTS[(LAYOUTS.index(self.layout) + 1) % len(LAYOUTS)]
-            self.placing = self.placing if self.layout == "auto" else self.layout
-            self._rehome()
-        elif k == "f":                 # wrap ↔ pan from what is shown (sets o's preference)
-            self.layout = self.placing = "pan" if self.placing == "wrap" else "wrap"
-            self._rehome()
-        elif k in ("home", "g"):
-            self.home()
-        elif k == "z":
-            self._place = "centre"
-            self._moved = True
         else:
+            self.notes = NOTE_MODES[(NOTE_MODES.index(self.notes) + 1) % len(NOTE_MODES)]
+        self._recompose()
+
+    def _key_unroll(self, _k, _page):  # instances shown before folding: 3 → 8 → all
+        self.unroll = RUN_UNROLL[(RUN_UNROLL.index(self.unroll) + 1) % len(RUN_UNROLL)
+                                 if self.unroll in RUN_UNROLL else 0]
+        self._recompose()
+
+    def _key_triggers(self, _k, _page):
+        self.show_triggers = not self.show_triggers
+        self._recompose()
+
+    def _key_events(self, _k, _page):  # flips the active view's mode only
+        view = self.view
+        self.events[view] = EVENT_MODES[(EVENT_MODES.index(self.events[view]) + 1)
+                                        % len(EVENT_MODES)]
+        self._recompose()
+
+    def _key_spacing(self, _k, _page):
+        self.spaced = not self.spaced
+        self._recompose()
+
+    def _key_boxes(self, _k, _page):   # graph: boxes auto → compact → full; tree: its wires
+        if self.view == "graph":
+            self.boxes = vgraph.BOXES[(vgraph.BOXES.index(self.boxes) + 1) % len(vgraph.BOXES)]
+        else:
+            self.wires = vtree.WIRES[(vtree.WIRES.index(self.wires) + 1) % len(vtree.WIRES)]
+        self._recompose()
+
+    def _key_layout(self, _k, _page):  # re-homes unless you have panned
+        self.layout = LAYOUTS[(LAYOUTS.index(self.layout) + 1) % len(LAYOUTS)]
+        self._rehome()
+
+    def _key_depth(self, _k, _page):   # the next larger depth, wrapping to the first
+        self.depth = next((d for d in DEPTHS if d > self.drawn_depth), DEPTHS[0])
+
+    def _key_payloads(self, _k, _page):
+        self.payloads = not self.payloads
+        self._recompose()
+
+    def _key_mods(self, _k, _page):
+        self.show_mods = not self.show_mods
+        self._recompose()
+
+    def _key_access(self, _k, _page):
+        self.show_access = not self.show_access
+        self._recompose()
+
+    def _key_pick(self, _k, _page):
+        self.picking = ""
+
+    def _key_step(self, k, _page):     # the previous / next slice, in document order
+        names = [c.name for c in self.candidates()]
+        if not names:
             return False
-        return True
+        now_at = names.index(self.slice.name) if (
+            self.slice is not None and self.slice.name in names) else None
+        if now_at is None:
+            to = 0 if k == "}" else len(names) - 1
+        else:
+            to = (now_at + (1 if k == "}" else -1)) % len(names)
+        self.set_focus(names[to])
+
+    def _key_clear(self, _k, _page):
+        if self.focus is None:
+            return False
+        self.set_focus(None)
+
+    def _key_lint(self, _k, _page):
+        self.show_lint = not self.show_lint
+
+    def _key_keys(self, _k, _page):
+        self.show_keys = not self.show_keys
+
+    def _key_reload(self, _k, _page):
+        self.reload(force=True)
+
+    def _key_pan(self, k, _page):
+        self.pan(*PAN_KEYS[k])
+
+    def _key_page(self, k, page):
+        dx, dy = PAN_KEYS[k]
+        self.pan(dx, dy * page)
+
+    def _key_home(self, _k, _page):
+        self.home()
+
+    def _key_centre(self, _k, _page):
+        self._place = "centre"
+        self._moved = True
+
+    def _key_quit(self, _k, _page):    # the loop quits (tui); here nothing changes
+        return False
 
     def pan(self, dx: int, dy: int) -> None:
         """The reader moves the origin by (dx, dy) cells: the view is theirs
@@ -2455,8 +2533,9 @@ class ViewState:
 
     def _pick_key(self, k: str) -> bool:
         """A key while the slice picker is open: Esc closes it, Enter picks the
-        first match, a digit (nothing typed yet) picks that one, backspace
-        takes a character back, any other character narrows the list."""
+        first match, a digit (nothing typed yet) picks that one and 0 the whole
+        design, backspace takes a character back, any other character narrows
+        the list."""
         if k == "esc":
             self.picking = None
         elif k == "enter":
@@ -2466,7 +2545,10 @@ class ViewState:
                 self.set_focus(picks[0].name)
         elif k == "backspace":
             self.picking = self.picking[:-1]
-        elif k.isdigit() and not self.picking and k != "0":
+        elif k == "0" and not self.picking:
+            self.picking = None
+            self.set_focus(None)
+        elif k.isdigit() and not self.picking:
             picks = self.picks()
             if int(k) <= len(picks):
                 self.picking = None
@@ -2482,7 +2564,7 @@ class ViewState:
         candidates numbered 1–9 (kind, name, line, size)."""
         mid, dim = (kit.GREY["mid"], None, False), (kit.GREY["dim"], None, False)
         rows = [[("slice ", kit.KEY_STYLE), (f"/{self.picking}▏", (kit.GREY["light"], None, True)),
-                 ("   enter picks · 1–9 · esc", dim)]]
+                 (f"   {hotkeys.picker_hint()}", dim)]]
         for n, c in enumerate(self.picks(), 1):
             alias = f" = {', '.join(c.aliases)}" if c.aliases else ""
             where = f" in {' › '.join(c.path)}" if c.path else ""
@@ -2493,26 +2575,26 @@ class ViewState:
             rows.append([("  no slice matches", dim)])
         return rows
 
-    def _sim_key(self, k: str, now: float) -> bool:
-        """Apply a sim-mode key (SIM_KEY_NAMES); the status bar always changes."""
+    def _sim_key(self, action: str, k: str, now: float) -> bool:
+        """Apply a sim-mode hotkey (hotkeys mode "sim"); the status bar always
+        changes."""
         p = self.player
-        if k == " ":
+        changed = False
+        if action == "play":
             changed = p.toggle(now)
-        elif k in (",", "."):
+        elif action == "frame":
             changed = p.step(1 if k == "." else -1)
-        elif k in ("<", ">"):
+        elif action == "event":
             changed = p.step_event(1 if k == ">" else -1)
-        elif k == "w":
+        elif action == "follow":
             self.follow = not self.follow
             self._followed = None
-            changed = False
-        elif k in ("[", "]"):
+        elif action == "scenario":
             changed = p.choose(1 if k == "]" else -1)
-        else:
+        else:                          # speed
             p.faster(-1 if k == "-" else 1, now)
-            changed = False
         if changed:
-            self._recompose(frame=k not in ("[", "]"))
+            self._recompose()
         return True
 
     def tick(self, now: float) -> bool:
@@ -2520,7 +2602,7 @@ class ViewState:
         True when the view changed."""
         if not self.sim_on or self.player is None or not self.player.advance(now):
             return False
-        self._recompose(frame=True)
+        self._recompose()
         return True
 
     def wait(self, now: float) -> float | None:
@@ -2699,8 +2781,7 @@ class ViewState:
         left = [(f" {self.path.name} ", kit.BAR_NAME_STYLE)]
         if self.mode:
             left.append((f"{self.mode} ", kit.MODE_STYLE))
-        placing = self.placing if self.layout != "auto" else f"auto→{self.placing}"
-        left.append((f"· {self.view} · {placing} ·", kit.BAR_STYLE))   # before the title
+        left.append((f"· {self.view} · {self.placing} ·", kit.BAR_STYLE))   # before the title
         drawn = self._drawn_mode()
         if drawn:
             left.append((f" {drawn} ·", kit.BAR_STYLE))
@@ -2775,7 +2856,7 @@ class ViewState:
     def frame(self, cols: int, rows: int):
         """Exactly `rows` rows of styled runs for a cols×rows terminal: the status bar,
         the drawing, the footer (_footer_rows, within the chrome budget), laid
-        out as placing_for says. Wrap: the drawing rearranged to fit `cols`
+        out as the layout says. Wrap: the drawing rearranged to fit `cols`
         (see fitted()), centred across, from the top, scrolled down when it
         is taller. Pan: the drawing as composed, panned freely (see
         pan_bounds), opening on its entry (home_x). A drawing narrower than
@@ -2785,7 +2866,7 @@ class ViewState:
         home / centre and clamps the origin."""
         footer = self._footer_rows(cols, rows)
         vh = self._vh = self._pane = max(rows - 1 - len(footer), 1)
-        fit = (self.placing_for(cols, vh) == "wrap") if self.graph is not None else True
+        fit = self.layout == "wrap" or self.graph is None
         self.placing = "wrap" if fit else "pan"
         body, W = self.fitted(cols) if fit else self.natural()
         H = len(body)
@@ -3088,6 +3169,18 @@ def slices_reading(path: Path, dialect=None, as_json: bool = False) -> int:
     return 0
 
 
+def keeper(path: Path):
+    """The live view's `remember`: saves the settings a key changed into the
+    viewer settings file at `path` (prefs.write); a save that fails leaves the
+    view as it is, unsaved."""
+    def remember(changes: dict) -> None:
+        try:
+            prefs.write(path, changes)
+        except OSError:
+            pass
+    return remember
+
+
 def run(args, dialect, limits, output: Output) -> int:
     """Draw `args.file` (the parsed `sigil view` flags): the --sim list/all table,
     one run's JSON, a --once drawing, or the live view. Its exit status; raises
@@ -3116,14 +3209,15 @@ def run(args, dialect, limits, output: Output) -> int:
         return sim_json(a.file, a.sim, dialect, limits, a.depth)
     if output.once:
         return once(a.file, a.depth, a.payloads, not a.no_lint, dialect, output.colour,
-                    a.tree, not a.no_triggers, not a.compact, a.notes, output.width,
+                    a.tree, not a.no_triggers, not a.compact, a.notes or "off", output.width,
                     a.access, a.mods, a.events, a.sim, a.checks, limits, view, a.unroll,
                     a.layout, a.frame, focus=focus, boxes=boxes, wires=wires,
                     legend=not getattr(a, "no_legend", False))
-    state = ViewState(a.file, a.depth, a.payloads, not a.no_lint, dialect, a.tree,
-                      not a.no_triggers, not a.compact, a.notes, a.access, a.mods, a.events,
-                      a.sim, a.checks, limits, view, a.unroll, a.layout, focus=focus,
-                      boxes=boxes, wires=wires)
+    path = prefs.settings_path(os.environ)
+    state = ViewState(a.file, do_lint=not a.no_lint, dialect=dialect, sim=a.sim,
+                      limits=limits, focus=focus, remember=keeper(path))
+    state.apply_settings(prefs.resolve(VIEW_SETTINGS, explicit_settings(a),
+                                       prefs.read(path, VIEW_SETTINGS)))
     if a.frame is not None or a.play:
         state.sim_start = (a.frame, a.play)
     tui(state)
