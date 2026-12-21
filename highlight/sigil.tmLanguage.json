@@ -383,7 +383,7 @@
         {
           "comment": "The closed arrow set — longest first so <-> wins over <.",
           "name": "keyword.operator.sigil.arrow",
-          "match": "<->|->|~>|=>|!>|\\?>|\\*>|→"
+          "match": "<=>|<->|->|~>|=>|!>|\\?>|\\*>|→"
         },
         {
           "name": "keyword.operator.sigil.alias",

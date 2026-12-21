@@ -1,0 +1,8 @@
+# expect: none
+# `<=>` between two data glyphs, prefixed ones too; `<->` is the call and its reply
+#!sketch
+{A} := { x }
+{B} := { x }
+{A} <=> {B}
+~{A} <=> {B}
+[Svc] <-> [Other]

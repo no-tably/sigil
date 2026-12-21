@@ -1,0 +1,7 @@
+# expect: SGL200@5 SGL200@6 SGL200@7
+# SGL200 `<=>` anywhere but between two data glyphs (a conversion that holds both ways)
+#!sketch
+{A} := { x }
+[Svc] <=> [Other]
+{A} <=> |Store|
+(User) <=> {A}

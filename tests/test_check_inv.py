@@ -596,7 +596,8 @@ class Registry(unittest.TestCase):
             "SGC301": ("inv-unchecked", "hint"), "SGC302": ("inv-dangling", "advisory"),
             "SGC303": ("inv-contradicted", "binding"),
             "SGC304": ("layer-inversion", "binding"),
-            "SGC306": ("timeout-below-sla", "advisory")})
+            "SGC306": ("timeout-below-sla", "advisory"),
+            "SGC307": ("inv-key-unknown", "hint")})
 
     def test_satisfiers_name_what_clears_never_what_triggers(self):
         sat = {r.id: set(r.satisfiers) for r in ci.rules(ck)}

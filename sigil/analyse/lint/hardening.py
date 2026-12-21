@@ -1,5 +1,5 @@
 """
-Lint hardening (SGL120–188, SGL190–195): the lines the parser would misread or drop. The
+Lint hardening (SGL120–188, SGL190–195, SGL200): the lines the parser would misread or drop. The
 rules read the document's one reading (sigil.core.statements.read_document):
 each statement's tokens (sigil.core.tokens) and the walk's record of blocks,
 headers, sections, transitions and continuation lines — the same reading the
@@ -49,6 +49,7 @@ HARDENING_SEVERITY = {
     "SGL184": "warn", "SGL185": "warn", "SGL186": "warn", "SGL187": "info",
     "SGL188": "warn", "SGL190": "error", "SGL191": "warn", "SGL192": "error",
     "SGL193": "warn", "SGL194": "warn", "SGL195": "error",
+    "SGL200": "error",
 }
 
 
@@ -89,6 +90,11 @@ def _glyph_findings(toks: list) -> list:
     return out
 
 
+def _is_data(t) -> bool:
+    """A data glyph token (`{X}`, its `~` / `*` prefix aside)."""
+    return t is not None and t.kind == "glyph" and t.text.lstrip("~*").startswith("{")
+
+
 def _arrow_findings(sig: list) -> list:
     """SGL130 an arrow with no endpoint · SGL131 a malformed arrow."""
     out = []
@@ -102,6 +108,10 @@ def _arrow_findings(sig: list) -> list:
         if t.kind != "arrow":
             continue
         nxt = sig[k + 1] if k + 1 < len(sig) else None
+        if t.text == "<=>" and not (_is_data(sig[k - 1] if k else None) and _is_data(nxt)):
+            out.append(("SGL200", "`<=>` says two data shapes hold the same information "
+                        "(`{A} <=> {B}`): both ends are data glyphs. For a call and its "
+                        "reply write `<->`."))
         if nxt is not None and nxt.kind == "arrow":
             out.append(("SGL131", f"two arrows in a row (`{t.text} {nxt.text}`): the parser "
                         f"keeps one and drops the other. Write one arrow per link."))

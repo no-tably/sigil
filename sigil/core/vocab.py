@@ -12,7 +12,7 @@ vocab`), never from the linter.
     CALL_RESILIENCE_MODIFIERS   @fallback (with @timeout and ×N: a call's error policy)
     PERMISSION_MODIFIERS        @read, @write (the permission graph)
     VALID_LOOP_MODS             @each @while @until @times
-    VALID_PARALLEL_MODS         @all @any @none
+    VALID_PARALLEL_MODS         @all @any @none @gather
     VALID_STREAM_POLICIES       a stream bound's policy: block drop latest err
     GLYPH_PATTERNS              {service, data, event, actor, store: pattern}, group 1 the name
     ANY_GLYPH_RE                any glyph, one group (`<->` is never an event)
@@ -75,7 +75,7 @@ VALID_MODIFIERS = {
 
 
 VALID_LOOP_MODS = {"@each", "@while", "@until", "@times"}
-VALID_PARALLEL_MODS = {"@all", "@any", "@none"}
+VALID_PARALLEL_MODS = {"@all", "@any", "@none", "@gather"}
 VALID_STREAM_POLICIES = {"block", "drop", "latest", "err"}
 
 

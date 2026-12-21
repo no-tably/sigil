@@ -2,6 +2,41 @@
 
 Each release's notes, newest first. The same text is the GitHub release's description.
 
+## Unreleased
+
+Laws and conversions ([RFC 0004](./rfcs/0004-laws-and-conversions.md)): a design can
+say that an operation has no effects, how concurrent writes combine, that one store is
+computed from another, how two shapes of one thing relate, and that a set of cases is
+closed, and the checks read it.
+
+### Added
+
+- **Eight recognised invariants.** `@inv pure` (a call to it has no effect: nothing
+  to undo, safe to retry), `derived(|S|, …)` (a store that can be rebuilt),
+  `commutative` and `convergent` (several writers need no order; `convergent` also
+  absorbs repeats), `unique(field)`, `monotonic(field)`, and `lossless` /
+  `drops(field, …)` on a conversion. Each is checked against the wiring where it can
+  be: a `pure` component that writes, a `derived` store an actor writes, a
+  `commutative` store overwritten with a carried value are `inv-contradicted`.
+- **Conversions between shapes.** `{A} => {B}` between two data glyphs declares that
+  an A can be turned into a B, and `{A} <=> {B}` that they hold the same
+  information. `conversion-loss-unstated` (SGC181) asks about a field the target
+  does not have.
+- **Closed cases.** A field may list the names it takes (`status: hit / miss`), a
+  one-line `{Event} := {Placed} / {Paid}` is a sum, and `branch-not-exhaustive`
+  (SGC182) names the cases no arm of a `branch on` takes.
+- **`parallel @gather`.** Every member runs to its end, and the block fails once if
+  any did: for validation that reports every problem, not the first.
+- **`inv-key-unknown`** (SGC307, a hint): a keyed invariant whose key is one edit
+  away from a field of the data on its line.
+
+### Fixed
+
+- **`<=>` was silently read as `=>`.** The lexer dropped the `<`. It is now an
+  arrow of its own, and lint reports it anywhere but between two data glyphs (SGL200).
+- **A conversion between two shapes was reported as unreached work.** It declares
+  what the data is; no entry has to start it.
+
 ## 0.8.1 — 2026-12-20
 
 The live view's keys come from one registry and say what they do, the view

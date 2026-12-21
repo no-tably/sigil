@@ -8,7 +8,7 @@ vocabulary may ship its own, extended grammar set; words a dialect adds (unknown
 Highlights by *responsibility*: glyph delimiters (`[ ]{ }< >( )| |`) + the
 control keywords are the binding magenta (`#c850e0`; keyword bold, brackets
 not) while the NAME inside a glyph pops in periwinkle (`#8aa0ff`); arrows
-(`-> ~> <-> => !> ?> *> →`), `:=`, the joins `&`/`&?` and the value operators
+(`-> ~> <-> <=> => !> ?> *> →`), `:=`, the joins `&`/`&?` and the value operators
 are the pink operator, and cardinality (`×N`/`xN`/`^N`) a softer pink; every
 `@`-modifier reads one warm less-gold; the document markers are first-class —
 mode line gold, section header slate rails + violet `L<n>` level + near-white
@@ -85,7 +85,7 @@ T_StateName      = T.Glyph.Name.State   # a state name in a `state` block's body
 T_Keyword        = T.Keyword
 
 # Operators: arrows, `:=`, value operators; joins are a child (same hue).
-T_Arrow          = T.Arrow              # -> ~> <-> => !> ?> *> →  :=  ++ || + - * /
+T_Arrow          = T.Arrow              # -> ~> <-> <=> => !> ?> *> →  :=  ++ || + - * /
 T_Join           = T.Arrow.Join         # & (strict join) / &? (race)
 T_Path           = T.Arrow.Path         # `/` of a qualified path `[A]/{B}` (no spaces)
 
@@ -214,7 +214,7 @@ class SigilLexer(RegexLexer):
             (r'(-)(<)(?=[^<>\n]*>->)', bygroups(T_Arrow, T_Glyph), 'triggers'),
 
             # Arrows + `:=` (longest first so `<->` wins over `<`).
-            (r'<->|->|~>|=>|!>|\?>|\*>|→', T_Arrow),
+            (r'<=>|<->|->|~>|=>|!>|\?>|\*>|→', T_Arrow),
             (r':=', T_Arrow),
             # Joins: `&?` race / `&` strict join.
             (r'&\?|&', T_Join),

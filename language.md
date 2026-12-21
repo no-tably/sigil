@@ -58,6 +58,7 @@ lines, Mermaid; JSON outputs keep the name as written.
 | `->` or `→`    | sync call / request         |
 | `~>`           | async / fire-and-forget     |
 | `<->`          | bidirectional / RPC         |
+| `<=>`          | two data shapes that convert both ways, nothing lost (see "Conversions") |
 | `=>`           | returns / produces / yields |
 | `!>`           | error / failure path        |
 | `?>`           | conditional branch          |
@@ -649,7 +650,14 @@ language: a bare `@each` with no `loop` host is rejected. (A dialect may give
 parallel @all  { ... }    # wait for all, fail if any fails
 parallel @any  { ... }    # race, first wins, cancel rest
 parallel @none { ... }    # fire-and-forget all
+parallel @gather { ... }  # wait for all whatever fails, then fail once if any did
 ```
+
+`@all` stops at the first failure and cancels the rest. `@gather` cuts nothing
+short: every member runs to its end, and the block fails once, after the last, when
+any of them failed. Use it where every failure is wanted (validation that reports
+each problem, not the first). Its `!>` route goes after the closing `}`, as any
+block's does.
 
 Use `parallel` blocks when each branch has internal structure. For single-destination fan-out, inline `&` / `&?` is sufficient.
 
@@ -805,8 +813,12 @@ whole document).
   the data, not a part. A glyph a shape names only in its fields is drawn nowhere
   and exports as no component; write it in a flow, or give it a shape of its own,
   to make it one.
+- A field may list its **cases**, the closed set of names it takes:
+  `status: hit / miss` (two or more names, `/` between). The cases are names, as
+  the field is. A `branch on {X}.status` is then held to them (below).
 - There are **no types**, no defaults and no values: a shape says which fields the
-  data has, not what they hold. Say more in a comment.
+  data has, and at most which names one of them takes, not what they hold. Say
+  more in a comment.
 - A flow written inside the shape is drawn as usual and adds no field. A line inside
   a control block in a shape is no field either.
 
@@ -828,6 +840,70 @@ Lint checks the fields and where they are written:
   Every expansion of X counts together, a nested field is judged by its first
   name (`{Doc}.Meta.path` by `Meta`), and a glyph that owns a `state` block also
   reads `.state`. A glyph with no shape is not judged.
+
+### Sums
+
+A one-line data definition whose right-hand side is data glyphs with `/` between is
+a **sum**: the data is one of those shapes.
+
+```
+#!sketch
+{Placed}    := { order_id, lines }
+{Cancelled} := { order_id, reason }
+{Event}     := {Placed} / {Cancelled}
+{Entry}     := { link?, status: hit / miss }
+
+branch on {Event} {
+  Placed    => [Orders] -> |Open| : add({Event})
+  Cancelled => [Orders] -> |Open| : remove({Event})
+}
+```
+
+A `branch on` a sum, or on a field that lists its cases, has an arm for each case
+or a `_` arm for the rest. The check `branch-not-exhaustive` (SGC182, advisory)
+names the cases no arm takes. A branch on anything else is not judged.
+
+### Conversions
+
+`{A} => {B}` between two data glyphs says an A can be turned into a B. It is a
+statement about the two shapes, not work: it places no component, nothing has to
+reach it, and who performs it is a call as before
+(`[Api] -> [Codec] : toV2({OrderV1}) => {OrderV2}`). A conversion that can fail is
+written on that call, with its `!>`.
+
+```
+#!sketch
+{User}    := { id, email, name, {Prefs}? }
+{UserRow} := { id, email, name, prefs_json?, updated_at }
+{Card}    := { id, name }
+{Kelvin}  := { degrees }
+{Celsius} := { degrees }
+
+{User}    => {UserRow} @inv lossless        # every User survives being stored
+{User}    => {Card}    @inv drops(email, Prefs)
+{Celsius} <=> {Kelvin}                      # the same information, both ways
+```
+
+| Written | Means |
+| --- | --- |
+| `{A} <=> {B}` | the same information; each converts to the other and both round trips return the original |
+| `{A} => {B} @inv lossless` | nothing of A is lost in B: converting back returns the original. A fits inside B |
+| `{A} => {B} @inv drops(f, …)` | one way: these fields of A are gone |
+| `{A} => {B}` | a conversion that says nothing about what it keeps |
+
+`<=>` joins two data glyphs only (lint SGL200, error, anywhere else: a call and its
+reply is `<->`). Where both shapes are written, the checks compare their field
+names:
+
+- **`conversion-loss-unstated`** (SGC181, advisory): A has a field B does not, and
+  the conversion says neither `lossless` nor `drops(…)` naming it. Write
+  `drops(…)` for what is gone, `lossless` when B carries it under another name.
+- `drops(f)` naming a field B still has is `inv-contradicted`; naming what is no
+  field of A, or `lossless` / `drops(…)` on a line with no conversion, is
+  `inv-dangling`.
+
+`lossless` is taken as stated: with fields renamed or split between the two shapes
+no comparison of names can refute it, so it still wants its round-trip test in code.
 
 ---
 
@@ -1003,13 +1079,47 @@ instead (last column).
 | `limit(N)` | a data result is capped (a page size) | `^N` on a stream result |
 | `concurrency <= N` | at most `N` spawned tasks at once | `×N` on the child, `^N` upstream |
 | `consistent(model)` | the read model a reader accepts | — |
+| `pure` | the same input gives the same output and nothing else happens | — |
+| `derived(\|S\|, …)` | everything in this store can be recomputed from the named stores | — |
+| `commutative` | writes to this store give the same result in any order | — |
+| `convergent` | any order, any number of repeats: replicas that saw the same writes agree | — |
+| `unique(field, …)` | no two items share the field (or the combination) | — |
+| `monotonic(field)` | the field only grows | — |
+| `lossless` | a conversion loses nothing (see "Conversions") | `<=>`, when it holds both ways |
+| `drops(field, …)` | a conversion forgets exactly these fields | — |
 
 Other risks already have notation and get no `@inv` head: a bound (`^N`), a rate or
 latency (`@sla`), ownership (`@owns`, `@write(…)`), a time bound (`@timeout`,
 `@deadline`), a handled failure (`!>`, `@fallback`), an exit (`?>`), a terminal
 state (`$`), a reply (`=>`), and "ignored on purpose" (the self-loop `S -<T>-> S`).
-Anything else written after `@inv` (`unique:email`, `>= 0`) is a claim for readers
+Anything else written after `@inv` (`sorted`, `>= 0`) is a claim for readers
 that tools list as unchecked.
+
+**What the last eight state, and what reads them** (RFC 0004):
+
+- `pure` goes on a component, or on one call. A call to a pure component has no
+  effect: nothing has to undo it when a later step fails, and it may be retried
+  with no key. The check holds a component's claim against its own work: a store
+  write, a host `op` that is no read, an emitted event, a `~>` send, or a call to
+  something that has one contradicts it (`inv-contradicted`).
+- `derived(|S|, …)` goes on a store that is a copy or a view (a cache, a read
+  model, a totals table). A write to it leaves nothing to undo when a later step
+  fails: it can be rebuilt. The check asks that it name a source, that no actor
+  writes it directly, and that every writer is reached by data from a source.
+- `commutative` and `convergent` go on a store with several writers, and answer
+  the question `serialised`, `cas` and `ordered` answer, the other way: no order
+  is needed. `convergent` also says a repeat is harmless, so it answers what
+  `idempotent(key)` and `dedup(key)` answer, with no key, and it states how a
+  machine's out-of-order arrivals resolve. A write that overwrites the store with
+  a carried value (`: ${x}`) contradicts either; arithmetic over the store's own
+  state (`${state.n} + 1`) contradicts `convergent`, since a repeat counts twice.
+- `unique(field)` and `monotonic(field)` name a field of the items a store holds
+  or of a record (`unique:field` reads the same). `monotonic` on a machine's owner
+  or its events states how out-of-order arrivals resolve: by a field that only
+  grows.
+- A key or field these heads and `idempotent`, `dedup`, `ordered`, `cas` name
+  that is one edit away from a field of the data on its line, and is none of its
+  fields, is reported as a likely typo (`inv-key-unknown`, a hint).
 
 **SLAs and timing:**
 ```
@@ -1177,7 +1287,7 @@ Each composition check (below) belongs to one group:
 
 | Group | Off for | Rules |
 | --- | --- | --- |
-| global | — | SGC001–004, 090, 113, 121, 122, 132, 141–143, 148, 151, 161, 162, 167, 171, 172, 174, 176, 177, 201–203, 301–304, 401, 402, and every dialect rule |
+| global | — | SGC001–004, 090, 113, 121, 122, 132, 141–143, 148, 151, 161, 162, 167, 171, 172, 174, 176, 177, 181, 182, 201–203, 301–304, 307, 401, 402, and every dialect rule |
 | network | `in-process` | SGC101–104, 111, 112, 114, 135, 165, 206, 306 |
 | concurrency | `deterministic` | SGC123, 131, 133, 134, 136, 173, 204, 205 |
 | traffic | `library`, `job` | SGC163, 166 |
@@ -1285,7 +1395,8 @@ stopped. Neither changes the findings.
 
 - **declare** the handling in notation the language already has — `@timeout(t)`,
   `@deadline(t)`, `×N` with `@after(…)`, `@fallback(x)`, a `!>` route, a recognised
-  `@inv` (`idempotent(key)`, `atomic(…)`, `cas(field)`, `depth <= N`, …),
+  `@inv` (`idempotent(key)`, `atomic(…)`, `cas(field)`, `depth <= N`, `pure`,
+  `derived(|S|)`, `commutative`, …),
   `@owns |S|`, `@read(…)` / `@write(…)`, a `^N` bound, an `@sla`, a `?>` exit, a
   terminal state `$`, a consumer for an event — whatever is true of the system;
 - or **acknowledge** an accepted risk with a comment: `# accepts: rule-name — the
@@ -1902,6 +2013,7 @@ src         := entity | path              # a bare name = every occurrence; a pa
 dst         := entity | path | op-target  # occurrences it matches
 op-target   := int-op-call | ext-op-call  # a self-call: the subject runs the op itself
 arrow       := '->' | '~>' | '<->' | '=>' | '!>' | '?>' | '*>' | '→'
+             | '<=>'                      # between two data glyphs only (a conversion)
 
 mod         := '@' name ('(' arg (',' arg)* ')')?     # @inv @sla @cap @grants @requires
                                                       # @owns @borrow @loc @timeout @after
@@ -1948,6 +2060,9 @@ alias       := name ':=' (expr | '{' stmt* '}' (mod)*)
 shape       := DATA ':=' '{' (fields | flow)* '}' (mod)*   # a data expansion: its fields
 fields      := field (',' field)*
 field       := name '?'? (':' DATA '?'?)? | DATA '?'?       # names only, no types
+             | name '?'? ':' name ('/' name)+               # the field's closed cases
+sum         := DATA ':=' DATA ('/' DATA)+ (mod)*            # one of these shapes
+conversion  := DATA ('=>' | '<=>') DATA (mod)*              # @inv lossless / drops(…)
 block       := name '{' stmt* '}' (mod)*
 # Any block's closing `}` may carry modifiers for the whole block
 # (`} @deadline(3s)`, `} @inv terminates`); an expansion's go to its entity.

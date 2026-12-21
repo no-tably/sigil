@@ -1,0 +1,269 @@
+# RFC 0004 — Laws and conversions
+
+- **Status:** Accepted 2026-12-21 (owner sign-off: every part, and the words). Implemented
+  on the branch `rfc-0004-laws-conversions`; not yet released.
+- **Date:** 2026-12-21
+- **Spec:** language.md "Arrows" (`<=>`), "Recognised invariants" (eight heads and what
+  reads them), "Data shapes" (a field's cases), "Sums", "Conversions", "Parallel
+  execution" (`@gather`), "Checks" (the group table), the grammar
+- **Tools:** `check.py` (`INV_HEADS`, the catalog names), `rules/inv.py` (the
+  contradiction and dangling clauses, SGC307), `rules/data.py` (new: SGC181, SGC182),
+  `rules/flow.py` (`pure`, `derived`, `convergent` as satisfiers), `rules/state.py` and
+  `rules/trace.py` (store resolutions, order heads, conversions are not "unreached"),
+  `core/lex.py` and `core/parse.py` (`<=>`, `Edge.mutual`, field cases, sums),
+  `core/statements.py`, `lint/hardening.py` (SGL200), `sim/engine.py` (`@gather`), the
+  flow and graph views, Mermaid, the highlight grammars
+- **Tests:** `tests/test_check_laws.py`, `tests/fixtures/lint/SGL200*.sigil`
+- **Evidence:** fourteen trial designs, on the `eval` branch of the category-theory
+  skill's repository (`~/workspace/category-theory-evals/evals/`)
+
+## Problem
+
+A Sigil document says how a system is wired and how its failures are handled. It
+could not say several things a reviewer asks about the *data and the operations
+themselves*, and those are often the requirement the system exists to meet:
+
+1. **That an operation has no effects.** A codec or a validator was drawn as a call
+   like any other, so the checks asked how it is compensated.
+2. **How concurrent writes combine.** "Counts arrive from several servers" and "every
+   phone ends with the same list" are properties of a merge. The only heads
+   (`ordered`, `serialised`, `cas`) described the case where order *does* matter.
+3. **That one store is computed from another.** A cache, a read model, a totals table.
+4. **How two shapes of the same thing relate.** Stored row and domain record, v1 and
+   v2 of an API: what carries over, what is dropped, whether a round trip returns the
+   original.
+5. **That a set of cases is closed**, and that a branch covers it.
+6. **Running independent checks and reporting every failure.** `parallel @all` stops
+   at the first.
+
+Each has a precise meaning (purity; a commutative monoid or semilattice; a functional
+dependency; an isomorphism or a retraction; a coproduct; an applicative that
+accumulates errors). None needs that vocabulary to be stated, and the notation does
+not use it.
+
+## Evidence
+
+**Round 1.** Four small systems, each designed twice by separate agents (Claude
+Sonnet 5.5): with the Sigil skill alone (A), and with Sigil plus a category-theory
+reference skill (B). Each agent wrote `design.sigil` and listed what it wanted to
+state and could not. The systems: a link shortener with a cache and visit counts from
+several servers; an offline-first shared list; an event-sourced order service with a
+read model and two API versions; a bulk CSV import.
+
+**Round 2.** Six more systems, B arm only, chosen to reach the theory's units round 1
+did not (pullback, pushout, equalizer, exponential, lens, comonad, unfold, free
+structure and interpreter, operad, preorder): a plug-in notification service; a
+reconciliation report and a catalogue merge; sensor monitoring with backfill; a
+multi-tenant settings editor; a workflow engine; a dual-write migration.
+
+Runs (of 14) in which the gap was reported:
+
+| Gap | Round 1 (8) | Round 2 (6) | Answered by |
+| --- | --- | --- | --- |
+| an operation is effect-free | 6 | 4 | `@inv pure` |
+| a store is computed from another | 7 | 3 | `@inv derived(…)` |
+| writes combine in any order; replays are harmless | 6 | 3 | `@inv commutative`, `@inv convergent` |
+| a closed set of cases, handled exhaustively | 6 | 4 | field cases, sums, SGC182 |
+| two shapes of one thing; what is lost between them | 4 | 3 | `=>` and `<=>` between shapes, `lossless`, `drops` |
+| no two items share a field | 3 | 1 | `@inv unique(field)` |
+| a field only grows | 3 | 1 | `@inv monotonic(field)` |
+| report every failure, not the first | 2 | 0 | `parallel @gather` |
+| two components give the same answer on the same input | 2 | 4 | not answered: see "Candidates" |
+
+The counts are my reading of each run's notes, so treat them as approximate.
+
+What the trials do and do not show:
+
+- Both arms of round 1 hit the same gaps. The A agents described them in plain words;
+  the B agents named the law. The gaps are in the notation, not in the vocabulary.
+- **Unchecked claims get deleted.** Run 2B wrote `@inv merge(commutative)`, saw it
+  reported as "taken on trust" (SGC301), and removed it. The central requirement of
+  that design was stated nowhere in its document.
+- **Missing purity cost real noise.** Run 3A ended with eleven `saga-uncompensated`
+  findings, nearly all asking how a decode is undone; run 3B wrote six
+  acknowledgements saying "the conversion is pure".
+- Round 2 wrote twenty free `@inv` claims. Eight are answered by this RFC, five are
+  the "same answer" gap, and the rest are single cases (lens laws, an inverse, a role
+  order, a refined type).
+- The trials are small: one run per cell, one model, gaps self-reported. They show
+  which gaps recur, not how often they bite in real designs. The units round 2 still
+  never used are adjunction and the universal property; nothing was asked of Sigil
+  for them.
+
+## Design
+
+### 1. Eight recognised invariants
+
+| Invariant | States that | Written on |
+| --- | --- | --- |
+| `pure` | the same input gives the same output and nothing else happens | a component, or one call |
+| `derived(\|S\|, …)` | everything in this store can be recomputed from the named stores | a store |
+| `commutative` | writes to it give the same result in any order | a store |
+| `convergent` | any order, any number of repeats: replicas that saw the same writes agree | a store; a machine's owner |
+| `unique(field, …)` | no two items share this field (or this combination) | a store |
+| `monotonic(field)` | the field only grows | a store, a record, a machine's owner |
+| `lossless` | nothing is lost: converting back returns the original | a conversion |
+| `drops(field, …)` | exactly these fields are forgotten | a conversion |
+
+All are `@inv` words, not bare modifiers. A bare modifier changes how a design is
+read or run (`@timeout`, `@fallback`, `@read`, `@all`); an `@inv` is a claim the
+checker tests and other rules accept as an answer, and every law Sigil already had is
+written that way.
+
+What reads each:
+
+| Head | Satisfies | Contradicted (SGC303) when |
+| --- | --- | --- |
+| `pure` | `saga-uncompensated` and `retry-without-idempotency` for calls to it: the call has no effect | the component's own work writes a store, makes a host `op` call that is no read, emits an event, sends with `~>`, or calls something that does |
+| `derived(…)` | `saga-uncompensated` for a write to it: it can be rebuilt | it names no store; an actor writes it directly; a writer is reached by no data from a source |
+| `commutative` | `shared-writable-store`, `race` (as `serialised` and `cas` do, with the opposite claim) | a flow overwrites the store with a carried value (`: ${x}`) |
+| `convergent` | the same, and `retry-without-idempotency`, `duplicate-delivery`, `ordering-unstated` | as `commutative`, or arithmetic over the store's own state (a repeat counts twice) |
+| `unique(…)` | — (recognised, so no longer "taken on trust") | it names no field |
+| `monotonic(…)` | `ordering-unstated` | it names no field |
+| `lossless` | `conversion-loss-unstated` | — (taken as stated: renamed fields make a comparison of names inconclusive) |
+| `drops(…)` | `conversion-loss-unstated`, for the fields it names | it names a field the target still has |
+
+`lossless` or `drops` on a line with no conversion, `drops` naming what is no field of
+the source, and a `derived` source the design never draws are `inv-dangling` (SGC302).
+
+**SGC307 `inv-key-unknown`** (hint): the key of `idempotent`, `dedup`, `ordered`,
+`cas`, `unique` or `monotonic` is no field of the shaped data on its line and is one
+edit away from one that is (two for a key of eight or more characters). It is a typo
+hint on purpose; see "Changes from the draft".
+
+### 2. Conversions between shapes
+
+`{A} => {B}` between two data glyphs says an A can be turned into a B. It is a
+statement about two shapes: it places no component, nothing has to reach it (it is no
+longer reported by `unreached`), and who performs it is a call as before. A
+conversion that can fail is written on that call, with its `!>`.
+
+`{A} <=> {B}` is the one new arrow: the two shapes hold the same information. It is
+read as the conversion `{A} => {B}` marked as holding both ways (`Edge.mutual`), so
+every tool that knows `=>` knows it; the flow and graph views draw a head at both
+ends and Mermaid writes `<==>`. Anywhere but between two data glyphs it is lint
+**SGL200** (error).
+
+| Written | Means |
+| --- | --- |
+| `{A} <=> {B}` | the same information; either can be the source of truth |
+| `{A} => {B} @inv lossless` | A fits inside B; A is the source of truth |
+| `{A} => {B} @inv drops(f, …)` | one way; these fields are gone |
+
+**SGC181 `conversion-loss-unstated`** (advisory), judged only where both shapes are
+written: the source has a field the target does not have by name, and the conversion
+says neither `lossless` nor `drops(…)` naming it.
+
+### 3. Closed sets of cases
+
+A field may list the names it takes, `status: hit / miss`. A one-line data definition
+with `/` between data glyphs, `{Event} := {Placed} / {Paid}`, is a sum
+(`Graph.sums`). Both are names only.
+
+**SGC182 `branch-not-exhaustive`** (advisory): a `branch on {X}.f` whose field lists
+its cases, or a `branch on {X}` whose subject is a sum, has no arm for a case and no
+`_` arm.
+
+### 4. `parallel @gather`
+
+Every member runs to its end whatever the others do; the block fails once, after the
+last, when any failed. `@all` still fails at the first and cancels the rest.
+
+## When the rules apply
+
+Severity follows the mode and the rule's tier, as for every check (language.md
+"Checks"); nothing new switches a rule on or off.
+
+| Rule | Tier | `#!sketch` | `#!craft` | `#!spec` | Off for (`#%` kind) |
+| --- | --- | --- | --- | --- | --- |
+| SGC181 `conversion-loss-unstated` | advisory | hidden | asked (warn) | warn | — (global) |
+| SGC182 `branch-not-exhaustive` | advisory | hidden | asked (warn) | warn | — (global) |
+| SGC307 `inv-key-unknown` | hint | not emitted | asked (info) | info | — (global) |
+| the new SGC303 clauses | binding | hidden | asked (warn) | **error** | — (global) |
+| the new SGC302 clauses | advisory | hidden | asked (warn) | warn | — (global) |
+| SGL200 (lint) | — | error | error | error | — |
+
+All three new rules are in the **global** group: what a shape holds, what a
+conversion keeps and which cases a branch covers do not depend on whether the system
+is a service or a library, networked or in-process, concurrent or deterministic.
+
+The new heads are *answers* to rules that do have groups, so a kind switches them off
+with the question they answer:
+
+| Head | Answers | Group | So it is moot in |
+| --- | --- | --- | --- |
+| `commutative`, `convergent` | `shared-writable-store`, `race`, `ordering-unstated` | concurrency | `#% deterministic` |
+| `convergent`, `pure` | `retry-without-idempotency`, `duplicate-delivery` | network | `#% in-process` |
+| `pure`, `derived` | `saga-uncompensated` | global | — |
+
+A head written in a document whose kind turns its question off is still read: it is
+recognised, and its contradiction is still an error in a spec. A wrong claim misleads
+a reader whatever the kind.
+
+Each finding is resolved as any other: declare what is true, or acknowledge
+(`# accepts: branch-not-exhaustive — …`).
+
+## Changes from the draft
+
+Made while implementing, each after checking it against real documents:
+
+- **`monotone` became `monotonic`** (owner's choice of words).
+- **`inv-key-unknown` fires only on a near miss.** As first written it flagged a key
+  that was no field of the data on its line. Over the 310 `.sigil` files at hand it
+  gave 17 findings and no typo: most keys name a field of data the line does not show
+  (the catalog's earlier key check was dropped for the same reason). With the near-miss
+  test it gives none on that corpus and still catches `opp_id` for `op_id`.
+- **`cases-unhandled` is not implemented.** It paired a sum's shapes with a machine's
+  triggers by name. In the trial's own case (run 3B) the shapes are `{OrderPlaced}` and
+  the triggers `<Placed>`: the names do not match, so the rule would have been silent
+  or wrong.
+- **A conversion takes no `!>`.** The draft let a failing conversion carry its route.
+  The simulator holds that a flow into a value cannot fail, and the call that performs
+  the conversion already carries the route, so the conversion line stays a pure
+  declaration.
+- **`lossless` is never contradicted by comparing names**, since a renamed or split
+  field would make it a false error.
+- **The field-mapping body is not implemented** (`{A} => {B} { name => given, family }`),
+  and with it `conversion-unsourced-field`. It needs a new block form in the statement
+  reader. Until then `lossless` covers renames, and the rules compare same-named fields.
+- **A call does not inherit `pure` from a declared conversion.** `pure` is written on
+  the component or the call.
+- **`convergent`'s "one merge op" hint and `derived`'s staleness hint** are left out:
+  neither had a case in the corpus to calibrate against.
+- **`commutative` with `ordered` or `cas` is not a contradiction.** It is redundant,
+  not wrong, and a binding rule must be certain.
+- The tree view still draws `<=>` with one head.
+
+## Candidates from round 2 (not implemented; for the owner)
+
+1. **"These two components give the same answer."** Six runs of fourteen, five free
+   claims: `commutes(Preview, Dispatcher)`, `commutes([Legacy], [Fresh])`,
+   `commutes(live, backfill)`, `commutes(summary, rebuild)`, `commutes(v1_ops, v2_ops)`.
+   The draft set this aside because Sigil cannot name a path, but most of these name
+   *components*, which it can. Proposed: `@inv agrees([A], [B])` on either. The
+   checker could verify that both are called with the same payload shape and return
+   the same shape where those are written, and list the pair as needing a property
+   test. It would also cover "both plug-ins implement one interface" (two runs).
+2. **`@inv inverse(a, b)`**: an undo, a retreat for every stage. Two runs.
+3. **An order on roles** (`viewer < editor < admin`, rights upward-closed). Two runs;
+   `layers(…)` is for `@loc` tiers and was tried and dropped by the agent.
+4. **Checking that a call's return is the next call's input.** Not asked in round 1;
+   three runs asked in round 2.
+
+Recurring and outside this RFC (no law or conversion): a guard on a transition by
+state (four runs), events addressed to one instance of a machine (four), per-instance
+against shared stores (three), a bound on staleness (four).
+
+## Compatibility
+
+- The eight heads were accepted before as free text and listed by SGC301. They are
+  now read. `unique:email`, the older way of writing a field, reads as
+  `unique(email)`. A document using one of these words with another meaning may gain a
+  finding.
+- `<=>` was **silently misread** before: the lexer dropped the `<` and drew
+  `{A} => {B}` with no diagnostic. It is now an arrow.
+- `{A} => {B}` between data draws as before and is no longer reported by `unreached`.
+- `name: a / b` in a shape was dropped with SGL193, so no clean document contained it.
+  One name after the colon (`status: hit`) is still SGL193.
+- `@gather` on a `parallel` block was SGL040 (unknown modifier).
+- Rule ids added: SGC181, SGC182, SGC307, SGL200. No id is reused.

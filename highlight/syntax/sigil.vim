@@ -77,7 +77,7 @@ syn match sigilMeta "\%(^\|\s\)\zs_\ze\%(\s\|$\)"
 syn match sigilMeta "\%(^\|\s\)\zs?\ze\%(\s\|$\)"
 
 " --- Operators: arrows, :=, joins, transitions ----------------------------
-syn match sigilOperator "<->\|->\|\~>\|=>\|!>\|?>\|\*>\|→"
+syn match sigilOperator "<=>\|<->\|->\|\~>\|=>\|!>\|?>\|\*>\|→"
 syn match sigilOperator ":="
 syn match sigilOperator "&?\|&"
 syn match sigilOperator "-\ze<[^<>]*>->"

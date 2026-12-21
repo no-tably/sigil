@@ -177,7 +177,12 @@ _DATA_OPEN, _DATA_CLOSE = map(re.escape, GLYPH_BRACKETS["data"])
 _DATA_ONLY_RE = re.compile(rf"^\s*~?{_DATA_OPEN}[^{_DATA_OPEN}{_DATA_CLOSE}:]*{_DATA_CLOSE}\s*$")
 
 # Resolutions a plain store may state (catalog SGC131, SGC204): @inv heads.
-STORE_RESOLUTIONS = ("serialised", "cas", "atomic", "immutable")
+# `commutative` and `convergent` (RFC 0004) resolve it the other way: the writes
+# give the same result in any order, so nothing has to order them.
+STORE_RESOLUTIONS = ("serialised", "cas", "atomic", "immutable", "commutative", "convergent")
+# What states how arrivals at a machine are ordered or made not to matter (SGC205):
+# kept in order, resolved by a field that only grows, or merged whatever the order.
+ORDER_HEADS = frozenset({"ordered", "monotonic", "convergent"})
 BOUND_HEADS = ("depth", "terminates")            # SGC151, SGC171
 HOLD_SECONDS = 1.0                               # SGC134's default hold
 
@@ -1919,7 +1924,7 @@ def find_ordering_unstated(ck, f: Facts):
         sources = trigger_sources(f, m)
         events = list(dict.fromkeys(e for evs in sources.values() for e in evs))
         heads |= {h for e in events for h in f.heads(e)}
-        if "ordered" in heads:
+        if ORDER_HEADS & heads:
             continue
         many = any(k[0] == "instances" for k in sources)
         if not many and (len(sources) < 2 or len(events) < 2):
@@ -2002,9 +2007,11 @@ SPECS = (
          "Two writers to one plain store: the last write wins by accident (single "
          "writer principle; DDIA ch. 5, 7).",
          "`@owns |S|`, a single `@write(X)`, `@inv serialised(|S|)` / `cas` / "
-         "`atomic` / `immutable`, or the `~|S|` / `*|S|` kind",
+         "`atomic` / `immutable` / `commutative` / `convergent`, or the `~|S|` / "
+         "`*|S|` kind",
          satisfiers=(("owner", "@owns"), ("store", "@write"), ("store", "serialised"),
                      ("store", "cas"), ("store", "atomic"), ("store", "immutable"),
+                     ("store", "commutative"), ("store", "convergent"),
                      ("store", "~|"), ("store", "*|")),
          implies=(("race", "store"), ("lost-update", "store")),
          guess=("access-mode",)),
@@ -2119,18 +2126,22 @@ SPECS = (
          "Two tasks touch one store and nothing orders them. Which write wins?",
          "Unordered accesses, one a write: a data race or write skew (Lamport 1978).",
          "a single owner, the `*|S|` / `~|S|` kind, `@inv serialised(|S|)` on the "
-         "store's own line, `@inv cas(version)`, `@inv atomic(…)`, or "
+         "store's own line, `@inv cas(version)`, `@inv atomic(…)`, "
+         "`@inv commutative` or `@inv convergent` on the store, or "
          "`@inv ordered(key)` on a `(User)×N` actor",
          satisfiers=(("owner", "@owns"), ("owner", "ordered"), ("store", "@write"), ("store", "serialised"),
                      ("store", "cas"), ("store", "atomic"), ("store", "immutable"),
+                     ("store", "commutative"), ("store", "convergent"),
                      ("store", "~|"), ("store", "*|")),
          implies=(("lost-update", "node_store"),), guess=("access-mode",)),
     Spec("SGC205", "ordering-unstated", "advisory", find_ordering_unstated,
          "This machine only works if its events arrive in order. Is that guaranteed?",
          "Partitions, retries and parallel consumers reorder events (DDIA ch. 9, 11).",
-         "`@inv ordered(key)` on the events or the machine owner, or transitions for "
-         "both orders",
-         satisfiers=(("machine", "ordered"),), guess=("independent-sources",)),
+         "`@inv ordered(key)` on the events or the machine owner (or `monotonic(field)` "
+         "/ `convergent`, when arrivals are resolved and not ordered), or transitions "
+         "for both orders",
+         satisfiers=(("machine", "ordered"), ("machine", "monotonic"),
+                     ("machine", "convergent")), guess=("independent-sources",)),
 )
 
 

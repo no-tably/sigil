@@ -431,8 +431,9 @@ OP_HEAD_RE = VerbPattern(r"(?:op\s+)?(?P<verb>" + _VERB_DOTTED + r")\(")
 # Arrows and joins
 # ---------------------------------------------------------------------------
 
-# The closed arrow set, ordered longest-first so `<->` is not matched as `->`.
-ARROWS = ["<->", "->", "~>", "=>", "!>", "?>", "*>", "→"]
+# The closed arrow set, ordered longest-first so `<->` is not matched as `->`,
+# nor `<=>` (two data shapes that convert both ways, RFC 0004) as `=>`.
+ARROWS = ["<=>", "<->", "->", "~>", "=>", "!>", "?>", "*>", "→"]
 ARROW_RE = re.compile("(" + "|".join(map(re.escape, ARROWS)) + ")")
 
 
@@ -527,10 +528,10 @@ def glyph_name_source(kind: str, group: str = "") -> str:
 # One pattern per core glyph kind, group 1 the name (no generics: lint's reading).
 GLYPH_PATTERNS = {kind: re.compile(glyph_name_source(kind)) for kind in GLYPH_BRACKETS}
 
-# Any glyph at all (for flow-line analysis). The `<->` bidirectional arrow is
-# never an event glyph `<-…>`.
+# Any glyph at all (for flow-line analysis). The `<->` and `<=>` arrows are
+# never an event glyph `<-…>` / `<=…>`.
 ANY_GLYPH_RE = re.compile(
-    r"(\[[^\[\]]+\]|" + NOT_A_MEMBER_SET + r"\{(?![^{}<]*,)[^\{\}]+\}|<(?!->)[^<>]+>|\([^()]+\)|\|[^|]+\|)"
+    r"(\[[^\[\]]+\]|" + NOT_A_MEMBER_SET + r"\{(?![^{}<]*,)[^\{\}]+\}|<(?!->|=>)[^<>]+>|\([^()]+\)|\|[^|]+\|)"
 )
 
 # The pieces of a shown text — a payload, a modifier's argument, a block header,
@@ -542,10 +543,10 @@ ANY_GLYPH_RE = re.compile(
 PAYLOAD_PIECE_RE = re.compile(r"""
     (?P<string>"(?:[^"\\]|\\.)*")
   | (?P<ref>\$\{[^}]*\})
-  | (?P<glyph>""" + PREFIXES_CLASS + r"""?(?:\[[^\]\s,][^\],]*\]|""" + NOT_A_MEMBER_SET + r"""\{[^}\s:,][^}:,]*\}|<(?!->)[^<>\s][^<>]*>
+  | (?P<glyph>""" + PREFIXES_CLASS + r"""?(?:\[[^\]\s,][^\],]*\]|""" + NOT_A_MEMBER_SET + r"""\{[^}\s:,][^}:,]*\}|<(?!->|=>)[^<>\s][^<>]*>
                     |(?<!\w)\([^)\s][^)]*\)|\|[^|\s][^|]*\|))
   | (?P<call>[A-Za-z_][\w.]*)(?=\()
-  | (?P<operator>=>|->|~>|!>|\?>|\*>|<->|\+\+|\|\||[+\-*/])
+  | (?P<operator><=>|=>|->|~>|!>|\?>|\*>|<->|\+\+|\|\||[+\-*/])
   | (?P<cardinality>[×^]\d+\w*)
   | (?P<modifier>@[A-Za-z_][\w-]*)
   | (?P<keyword>\bop\b)

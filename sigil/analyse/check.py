@@ -167,11 +167,13 @@ CORE_NAMES = {
     "SGC171": "dependency-cycle", "SGC172": "expansion-escape",
     "SGC173": "lock-order-cycle", "SGC174": "optional-callee", "SGC175": "unreached",
     "SGC176": "unit-cycle", "SGC177": "large-unit",
+    "SGC181": "conversion-loss-unstated", "SGC182": "branch-not-exhaustive",
     "SGC201": "unhandled-failure", "SGC202": "dead-failure-route",
     "SGC203": "event-ignored", "SGC204": "race", "SGC205": "ordering-unstated",
     "SGC206": "stalled-join",
     "SGC301": "inv-unchecked", "SGC302": "inv-dangling", "SGC303": "inv-contradicted",
     "SGC304": "layer-inversion", "SGC306": "timeout-below-sla",
+    "SGC307": "inv-key-unknown",
 }
 RETIRED_IDS = frozenset({"SGC105", "SGC164", "SGC305"})
 # The export readiness rules (rules.export): in the catalog's id space, run only
@@ -199,7 +201,10 @@ EXPLORATION = ("SGC090", "exploration-incomplete")
 INV_HEADS = frozenset({
     "idempotent", "dedup", "atomic", "ordered", "serialised", "cas", "immutable",
     "depth", "hops", "terminates", "retention", "lock-order", "layers",
-    "retry-budget", "limit", "concurrency", "consistent"})
+    "retry-budget", "limit", "concurrency", "consistent",
+    # RFC 0004: laws of an operation, a store's writes, its items and a conversion.
+    "pure", "derived", "commutative", "convergent", "unique", "monotonic",
+    "lossless", "drops"})
 
 LAYERS = {"0": "meta", "1": "structural", "2": "behavioural", "3": "invariant",
           "4": "export"}
@@ -840,7 +845,7 @@ def core_rules() -> list:
 # The registry
 # ---------------------------------------------------------------------------
 
-RULE_MODULES = ("flow", "state", "trace", "inv")      # modules of sigil.analyse.rules
+RULE_MODULES = ("flow", "state", "trace", "inv", "data")   # modules of sigil.analyse.rules
 STRUCTURE_MODULES = ("structure",)  # every check, where the module ships (not the playground)
 EXPORT_MODULES = ("export",)        # only for a check asked for export readiness
 

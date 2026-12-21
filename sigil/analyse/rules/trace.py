@@ -1305,7 +1305,7 @@ def ordering_declared(st, f, m) -> bool:
     heads = set(f.heads(m.owner)) | {st.inv_head(a) for a in st.state_block_invs(m)}
     heads |= {h for tr in f.doc.graph.triggers if tr.owner == m.owner
               for h in f.heads(tr.event)}
-    return "ordered" in heads
+    return bool(st.ORDER_HEADS & heads)
 
 
 def reorder_text(m, run: Run, p: Reorder) -> tuple:
@@ -1626,8 +1626,29 @@ def match_unreached(ck, doc):
     st = state_rules
     f = st.facts_of(doc)
     links = [(w.src, w.dst) for w in doc.sc.wires if w.role == "flow"]
+    declared = conversion_only(doc, f)
     for x in unreached(doc.prog, doc.sim.reachable(doc.prog), f.line_of, links):
+        if x.what == "nodes":
+            # a conversion between two shapes (`{A} => {B}`, RFC 0004) declares
+            # what the data is; it is no work an entry has to start
+            left = tuple(n for n in x.ref if n not in declared)
+            if not left:
+                continue
+            x = x._replace(ref=left)
         yield unreached_hit(ck, doc.prog, f, st.listing, x)
+
+
+def conversion_only(doc, f) -> frozenset:
+    """The data glyphs whose every flow out is a conversion to another data glyph."""
+    out, other = set(), set()
+    for w in doc.sc.wires:
+        if w.role != "flow" or f.kind(w.src) != "data":
+            continue
+        if w.kind == "=>" and f.kind(w.dst) == "data":
+            out.add(w.src)
+        else:
+            other.add(w.src)
+    return frozenset(out - other)
 
 
 # ---------------------------------------------------------------------------

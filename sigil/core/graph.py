@@ -241,6 +241,9 @@ class Edge:
     src_mods: list = field(default_factory=list)
     # "return" | "alert": an edge the notation implies (see the model notes).
     implied: Optional[str] = None
+    # Written `<=>` between two data shapes (RFC 0004): a conversion (`=>`) that
+    # also holds the other way, nothing lost in either direction.
+    mutual: bool = False
     # A `"""…"""` block-string payload's text (the payload itself keeps the masked
     # BLOCK_SENTINEL, so what reads the payload sees one STR); None when none.
     block_string: Optional[str] = None
@@ -287,6 +290,9 @@ class Graph:
     declarations: list = field(default_factory=list)
     # Data shapes: data id → (Field, …) (see "shapes" above).
     shapes: dict = field(default_factory=dict)
+    # Sums: data id → the names of the shapes it is one of (`{Event} := {Placed} /
+    # {Paid}` → ("Placed", "Paid")), written as a one-line definition (RFC 0004).
+    sums: dict = field(default_factory=dict)
     # The document's `#%` kind (top level only; see "kind" above).
     kind: Kind = Kind()
     # Where each node is defined: {node id: 1-based line of its `X := …` or
@@ -312,6 +318,9 @@ class Field:
     optional: bool = False
     shape: Optional[str] = None
     glyph: Optional[str] = None
+    # The closed set of names the field takes (`status: hit / miss`), () when the
+    # shape lists none (RFC 0004). Names only, like the field itself.
+    cases: tuple = ()
 
 
 @dataclass

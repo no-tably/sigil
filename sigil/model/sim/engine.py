@@ -1017,15 +1017,20 @@ class _Run:
         self.status[w.dst] = "cancelled"
         self._log(f"race lost: {self._wire_text(w)}")
 
-    def _await(self, task: _Task, members: list, *, need: list, failing: list, guard):
+    def _await(self, task: _Task, members: list, *, need: list, failing: list, guard,
+               gathered: tuple = ()):
         """Block until every task in `need` ended or one in `failing` failed; then
         cancel the rest of `members`. A failure among `failing` (every member of an
         `&` / `*>` / `@all`; the winner of a race / `@any`) fails the waiter with
         `guard` — None: the failed member's own (its call), so the routes of the
-        member's line fire (catalog §6 B1); the others' failures are theirs alone."""
+        member's line fire (catalog §6 B1); the others' failures are theirs alone.
+        `gathered` (the members of a `parallel @gather`, RFC 0004) cut nothing
+        short: every one runs to its end, and a failure among them fails the waiter
+        once, after the last."""
         self._event("await", task, members=[m.id for m in members], need=[m.id for m in need])
-        yield ("wait", lambda: all(m.ended for m in need) or any(m.failed for m in failing))
-        failed = next((m for m in failing if m.failed), None)
+        yield ("wait", lambda: all(m.ended or m.failed for m in need)
+               or any(m.failed for m in failing))
+        failed = next((m for m in tuple(failing) + tuple(gathered) if m.failed), None)
         for m in members:
             if not m.ended:
                 self._log(f"cancelled: task {m.id}")
@@ -1148,9 +1153,10 @@ class _Run:
         return sn.node.kind if sn else ""
 
     def _parallel(self, task: _Task, r: Region, arm):
-        """`@all` forks every member and awaits all; `@any` runs the scenario's
-        winner while each loser only hops (cancelled on the winner's arrival) and
-        awaits the winner alone; `@none` forks and goes on."""
+        """`@all` forks every member and awaits all, failing at the first failure;
+        `@gather` awaits all whatever fails, then fails once if any did; `@any` runs
+        the scenario's winner while each loser only hops (cancelled on the winner's
+        arrival) and awaits the winner alone; `@none` forks and goes on."""
         mods = {n for n, _a in r.block.modifiers}
         guard = ("block", r.index)
         if "any" in mods:
@@ -1171,6 +1177,10 @@ class _Run:
         if "none" in mods:
             return
         task.members = members
+        if "gather" in mods:
+            yield from self._await(task, members, need=members, failing=[], guard=guard,
+                                   gathered=tuple(members))
+            return
         yield from self._await(task, members, need=members, failing=members, guard=guard)
 
     def _branch(self, task: _Task, ui: int, bi: int, header: Optional[str]):

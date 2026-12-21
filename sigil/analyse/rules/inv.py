@@ -11,6 +11,7 @@ module never imports it). Rules:
     SGC303 inv-contradicted    a recognised `@inv` the wiring visibly breaks
     SGC304 layer-inversion     a sync call up the declared `layers(…)` order
     SGC306 timeout-below-sla   a caller's `@timeout` below the callee's declared `@sla`
+    SGC307 inv-key-unknown     a keyed `@inv` whose key is no field of the data it guards
 
 SGC173's declared-order clause (`@inv lock-order(…)`) lives with the lock-order
 graph in rules.state.
@@ -38,10 +39,21 @@ from typing import NamedTuple, Optional
 
 from sigil.core import graph as core_graph
 from sigil.core.lex import PREFIXES_CLASS, glyph_name_source
+from sigil.analyse.rules import flow as flow_rules       # effects, for `pure`
 
 
 SYNC_KINDS = ("->", "→", "<->", "*>", "?>")       # the caller waits (as rules.flow)
 BOUND_HEADS = ("depth", "hops", "concurrency")
+# RFC 0004. Heads written on a conversion (`{A} => {B}`), about what it keeps.
+CONVERSION_HEADS = ("lossless", "drops")
+# Heads that name a field of an item: stating one with no field says nothing.
+FIELD_HEADS = ("unique", "monotonic")
+# Heads whose argument is a key or field of the data they guard (SGC307).
+KEYED_HEADS = ("idempotent", "dedup", "ordered", "cas", "unique", "monotonic")
+_NAME_RE = re.compile(r"[A-Za-z_][\w-]*")
+_DATA_REF_RE = re.compile(f"{PREFIXES_CLASS}?{glyph_name_source('data', 'data')}")
+_BARE_REF_RE = re.compile(r"^\s*\$\{[^}]*\}\s*$")
+_ARITHMETIC_RE = re.compile(r"[-+*/]")
 
 # A store or event glyph (core's patterns, a `~` / `*` prefix allowed), its name
 # in the group of its kind.
@@ -82,6 +94,15 @@ def paren_args(arg: str) -> list:
 
 def keyless(arg: str) -> bool:
     return not paren_args(arg)
+
+
+def field_args(arg: str) -> list:
+    """The fields a head names: in its parentheses (`unique(email)`), or after a
+    colon, the older way of writing one (`unique:email`)."""
+    found = paren_args(arg)
+    if not found and ":" in arg and "(" not in arg:
+        found = [a.strip() for a in arg.split(":", 1)[1].split(",") if a.strip()]
+    return found
 
 
 class GlyphRef(NamedTuple):
@@ -361,6 +382,8 @@ def find_dangling(ck, f: Facts):
             yield from unowned_hits(ck, f, inv)
         if inv.head == "layers":
             yield from unused_tier_hits(ck, f, inv)
+        if inv.head in CONVERSION_HEADS:
+            yield from misplaced_conversion_hits(ck, f, inv)
 
 
 def drawn(f: Facts, ref: GlyphRef) -> bool:
@@ -409,6 +432,58 @@ def unowned_hits(ck, f: Facts, inv: Inv):
                 f"name a resource an `@owns` acquires, or drop `{ref.text}` from the order")
 
 
+def conversions_at(f: Facts, line: int) -> list:
+    """The conversions written on a line: a `=>` between two data glyphs."""
+    return [e for g, _o, _l in f.doc.graphs for e in g.edges
+            if e.line == line and e.kind == "=>" and not e.implied
+            and f.kind(e.src) == "data" and f.kind(e.dst) == "data"]
+
+
+def field_names(f: Facts, nid: str) -> dict:
+    """{plain name: name as written} of the fields a data glyph's own shape writes."""
+    out = {}
+    for g, _o, _l in f.doc.graphs:
+        for fld in (getattr(g, "shapes", None) or {}).get(nid, ()):
+            out.setdefault(plain_key(fld.name), fld.name)
+    return out
+
+
+def misplaced_conversion_hits(ck, f: Facts, inv: Inv):
+    """`lossless` / `drops(…)` on a line that writes no conversion; `drops(…)`
+    naming what is no field of the source's written shape."""
+    found = conversions_at(f, inv.line)
+    if not found:
+        yield dangling_hit(
+            ck, inv, f"`@inv {inv.arg}` is on no conversion between two data shapes",
+            f"`{inv.head}` says what a conversion keeps. Which conversion is meant?",
+            "write it on the conversion's line (`{A} => {B} @inv " + inv.head + "…`)")
+        return
+    if inv.head != "drops":
+        return
+    for e in found:
+        have = field_names(f, e.src)
+        for name in paren_args(inv.arg) if have else ():
+            if plain_key(name) not in have:
+                yield dangling_hit(
+                    ck, inv, f"`@inv {inv.arg}` names `{name}`, which is no field of "
+                             f"{f.label(e.src)}",
+                    f"`{name}` is no field of {f.label(e.src)}. Which field is dropped?",
+                    f"name a field of {f.label(e.src)}")
+
+
+def kept_field_hits(ck, f: Facts, inv: Inv):
+    """`drops(x)` on a conversion whose target's written shape still has `x`."""
+    for e in conversions_at(f, inv.line):
+        have = field_names(f, e.dst)
+        for name in paren_args(inv.arg):
+            if plain_key(name) in have:
+                yield contradicted_hit(
+                    ck, inv, f"`@inv {inv.arg}` says `{name}` is dropped, yet "
+                             f"{f.label(e.dst)} has it",
+                    f"{f.label(e.dst)} has `{name}`. Is it dropped or kept?",
+                    f"take `{name}` out of `drops(…)`, or out of {f.label(e.dst)}'s shape")
+
+
 def unused_tier_hits(ck, f: Facts, inv: Inv):
     for tier in chain(inv.arg, ">"):
         if tier not in f.tiers:
@@ -437,6 +512,19 @@ def find_contradicted(ck, f: Facts):
                 f"a positive whole number after `<=` (`@inv {inv.head} <= 8`)")
         elif inv.head == "ordered" and keyless(inv.arg):
             yield from unordered_hits(ck, f, inv)
+        elif inv.head == "pure":
+            yield from impure_hits(ck, f, inv)
+        elif inv.head == "derived":
+            yield from underived_hits(ck, f, inv)
+        elif inv.head in ("commutative", "convergent"):
+            yield from order_bound_hits(ck, f, inv)
+        elif inv.head == "drops":
+            yield from kept_field_hits(ck, f, inv)
+        elif inv.head in FIELD_HEADS and not field_args(inv.arg):
+            yield contradicted_hit(
+                ck, inv, f"`@inv {inv.arg}` names no field",
+                f"`{inv.head}` on which field?",
+                f"the field in parentheses (`@inv {inv.head}(id)`)")
 
 
 def contradicted_hit(ck, inv: Inv, statement: str, ask: str, fix: str):
@@ -509,6 +597,216 @@ def unordered_hits(ck, f: Facts, inv: Inv):
                 "`@inv ordered(key)` with key-partitioned consumers, or `@owns` on the "
                 "consumer")
             break
+
+
+def impure_hits(ck, f: Facts, inv: Inv):
+    """`@inv pure` on a component whose own work has an effect. A `pure` written
+    on one call is taken as stated: the call's callee may be pure for that op only."""
+    if inv.where != "node":
+        return
+    facts = flow_rules.flow_facts(f.doc)
+    for nid in inv.actors[:1]:
+        if f.kind(nid) in flow_rules.NOT_CALLEES:
+            continue
+        eff = flow_rules.own_effect(facts, nid)
+        if eff is not None:
+            yield contradicted_hit(
+                ck, inv, f"{inv.anchor} is declared `@inv pure`, yet it {eff.what}",
+                f"{inv.anchor} {eff.what}. How is it pure?",
+                "drop `pure`, move the effect to its caller, or declare what it calls "
+                "`@inv pure` too")
+
+
+def data_reach(f: Facts, sources: list, through: frozenset = frozenset()) -> set:
+    """Every node data from the sources can reach: along a flow, and back along a
+    flow into a store its caller may read. Nothing is carried on through a node
+    of `through` (the derived stores: what one writer put there feeds no other)."""
+    nxt = {}
+    for w in f.flows:
+        if w.src in through or w.dst in through:
+            continue
+        nxt.setdefault(w.src, set()).add(w.dst)
+        if f.kind(w.dst) == "store" and f.doc.access_mode(w) != "write":
+            nxt.setdefault(w.dst, set()).add(w.src)
+    seen, todo = set(sources), list(sources)
+    while todo:
+        for n in nxt.get(todo.pop(), ()):
+            if n not in seen:
+                seen.add(n)
+                todo.append(n)
+    return seen
+
+
+def underived_hits(ck, f: Facts, inv: Inv):
+    """`@inv derived(|Src|, …)` on a store: it names a source, no actor writes the
+    store directly, and every writer is reached by data from a source."""
+    stores = [a for a in inv.actors[:1] if f.kind(a) == "store"]
+    sources = [i for r in glyph_refs(inv.arg) if r.kind == "store"
+               for i in f.ids_named("store", r.name) if i not in stores]
+    if not stores:
+        return
+    if not sources:
+        yield contradicted_hit(
+            ck, inv, f"`@inv {inv.arg}` names no store {inv.anchor} is derived from",
+            f"{inv.anchor} is derived from which store?",
+            "the source stores in parentheses (`@inv derived(|Orders|)`)")
+        return
+    reach = data_reach(f, sources, frozenset(stores))
+    named = ", ".join(f.label(s) for s in sources)
+    for sid in stores:
+        for src in dict.fromkeys(w.src for w in f.flows if w.dst == sid
+                                 and f.doc.access_mode(w) in ("write", "rw", "unknown")):
+            if f.kind(src) == "actor":
+                yield contradicted_hit(
+                    ck, inv, f"{f.label(src)} writes {f.label(sid)} directly, yet it is "
+                             f"declared derived from {named}",
+                    f"{f.label(src)} writes {f.label(sid)} itself. How is that derived "
+                    f"from {named}?",
+                    "route the write through the source, or drop `derived`")
+            elif src not in reach:
+                yield contradicted_hit(
+                    ck, inv, f"{f.label(src)} writes {f.label(sid)} but nothing from "
+                             f"{named} reaches it",
+                    f"{f.label(src)} writes {f.label(sid)}. Where does it read {named}?",
+                    f"a flow from {named} to {f.label(src)}, another source in "
+                    "`derived(…)`, or drop `derived`")
+
+
+def order_bound_hits(ck, f: Facts, inv: Inv):
+    """`@inv commutative` / `convergent` on a store a flow overwrites with a
+    carried value (the last write wins, so order matters); `convergent` also on
+    one updated by arithmetic over its own state (a repeat counts twice)."""
+    for sid in subjects(f, inv, ("store",)):
+        for w in f.flows:
+            if w.dst != sid:
+                continue
+            payload = w.payload or ""
+            if _BARE_REF_RE.match(payload):
+                why, ask = "overwrites it with", "the last write wins"
+            elif (inv.head == "convergent" and value_op_over_state(payload)
+                    and _ARITHMETIC_RE.search(re.sub(r"\$\{[^}]*\}", "", payload))
+                    and "++" not in payload and "||" not in payload):
+                why, ask = "updates it by", "a repeat counts twice"
+            else:
+                continue
+            yield contradicted_hit(
+                ck, inv, f"{f.label(w.src)} {why} `{payload.strip()}`, yet {f.label(sid)} "
+                         f"is declared `@inv {inv.head}`",
+                f"{f.label(w.src)} {why} `{payload.strip()}`: {ask}. How is "
+                f"{f.label(sid)} {inv.head}?",
+                "a merge the store applies (a set union, a max, a keyed upsert), "
+                f"`@inv serialised(…)` / `cas(…)` for writes that need an order, or drop "
+                f"`{inv.head}`")
+            break
+
+
+# ---------------------------------------------------------------------------
+# SGC307 inv-key-unknown
+# ---------------------------------------------------------------------------
+
+def plain_key(text: str) -> str:
+    """A key as compared: its first dotted part, case and `_` / `-` aside."""
+    return re.sub(r"[_-]", "", text.split(".", 1)[0]).lower()
+
+
+def edit_distance(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, x in enumerate(a, start=1):
+        cur = [i]
+        for j, y in enumerate(b, start=1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
+        prev = cur
+    return prev[-1]
+
+
+def near_miss(key: str, fields: dict) -> Optional[str]:
+    """The field a key most likely mistypes: one edit away (two for a key of
+    eight or more characters), compared as plain keys; the nearest, then the
+    first in name order. None when no field is that close."""
+    k = plain_key(key)
+    limit = 2 if len(k) >= 8 else 1
+    found = sorted((edit_distance(k, p), name) for p, name in fields.items()
+                   if abs(len(p) - len(k)) <= limit)
+    return found[0][1] if found and found[0][0] <= limit else None
+
+
+def shape_names(f: Facts) -> dict:
+    """{data node id: {plain name: name as written}} of every written shape: its
+    fields, and those of the shapes its fields hold, however deep (a key may be a
+    field of an item the data carries)."""
+    own, holds = {}, {}
+    for g, _o, _l in f.doc.graphs:
+        for did, fields in (getattr(g, "shapes", None) or {}).items():
+            names = own.setdefault(did, {})
+            for fld in fields:
+                for n in (fld.name, fld.glyph):
+                    if n:
+                        names.setdefault(plain_key(n), n)
+                if fld.shape:
+                    holds.setdefault(did, []).append(fld.shape)
+    out = {}
+    for did in own:
+        names, seen, todo = dict(own[did]), {did}, list(holds.get(did, ()))
+        while todo:
+            inner = todo.pop()
+            if inner in seen:
+                continue
+            seen.add(inner)
+            for k, v in own.get(inner, {}).items():
+                names.setdefault(k, v)
+            todo += holds.get(inner, ())
+        out[did] = names
+    return out
+
+
+def guarded_shapes(f: Facts, inv: Inv, shapes: dict) -> list:
+    """The shaped data an invariant's key can be a field of: the data glyph it is
+    written on; else the data named on its own line (a call's payload and return);
+    for a store or component, the data on every flow line into or out of it."""
+    anchor = inv.actors[0] if inv.actors else ""
+    if inv.where == "node" and f.kind(anchor) == "data":
+        return [anchor] if anchor in shapes else []
+    lines = {inv.line}
+    if inv.where == "node":
+        lines |= {w.line for w in f.flows if anchor in (w.src, w.dst)}
+    found = []
+    for n in sorted(lines):
+        for m in _DATA_REF_RE.finditer(f.code[n - 1] if 0 < n <= len(f.code) else ""):
+            found += f.ids_named("data", (m.group("data") or "").strip())
+    return [d for d in dict.fromkeys(found) if d in shapes]
+
+
+def find_key_unknown(ck, f: Facts):
+    """A key that is no field of the data it guards and is a near miss of one that
+    is (`ordr_id` against `order_id`). A key that resembles no field says nothing:
+    most keys name a field of data the line does not show (the catalog's earlier
+    key check, without the near miss, flagged every keyed invariant and no typo)."""
+    shapes = shape_names(f)
+    if not shapes:
+        return
+    for inv in f.recognised():
+        if inv.head not in KEYED_HEADS:
+            continue
+        keys = [a for a in field_args(inv.arg) if _NAME_RE.fullmatch(a.split(".", 1)[0])]
+        guarded = guarded_shapes(f, inv, shapes) if keys else []
+        if not guarded:
+            continue
+        fields = {}
+        for d in guarded:
+            fields.setdefault(plain_key(f.nodes[d].name), f.nodes[d].name)
+            for k, v in shapes[d].items():
+                fields.setdefault(k, v)
+        held = ", ".join(f.label(d) for d in guarded)
+        for key in keys:
+            if plain_key(key) in fields:
+                continue
+            near = near_miss(key, fields)
+            if not near:
+                continue
+            yield ck.Hit(inv.line, f"`@inv {inv.arg}`: `{key}` is no field of {held}",
+                         f"`{key}` is no field of {held}. Did you mean `{near}`?",
+                         anchor=("line", inv.line), scopes=(("inv", inv.arg),),
+                         fix=f"write `{near}`, or add `{key}` to the shape")
 
 
 # ---------------------------------------------------------------------------
@@ -674,6 +972,12 @@ SPECS = (
          "corrected `@sla`",
          satisfiers=(("call", "@fallback"), ("call", "!>"), ("call", "&?"),
                      ("block", "@any"))),
+    Spec("SGC307", "inv-key-unknown", "hint", find_key_unknown,
+         "This invariant's key is a near miss of a field of the data it guards. Which "
+         "field is the key?",
+         "A mistyped key names a field the data does not have: nothing can be "
+         "recognised by it.",
+         "the field's name as its shape writes it, or the key added to the shape"),
 )
 
 

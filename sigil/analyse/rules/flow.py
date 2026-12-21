@@ -233,6 +233,33 @@ def declared_on(facts: Facts, head: str, w, *nids: str) -> bool:
     return head in heads(facts, pairs)
 
 
+# The heads that make a repeat of an effect harmless: a key a repeat is recognised
+# by, or a merge that absorbs it (RFC 0004).
+REPEAT_SAFE = ("idempotent", "convergent")
+
+
+def repeat_safe(facts: Facts, w, *nids: str) -> bool:
+    """A repeat of w's effect changes nothing: `@inv idempotent(key)` or
+    `@inv convergent`, where declared_on reads them."""
+    return any(declared_on(facts, h, w, *nids) for h in REPEAT_SAFE)
+
+
+def declared_pure(facts: Facts, w) -> bool:
+    """`@inv pure` on the call or on its callee: the call changes nothing. A
+    host `op` is pure only where its own call says so: the component that runs
+    it does not speak for the host."""
+    pairs = list(facts.scene.call_policy(w))
+    if not is_op_call(w) and w.src != w.dst:
+        pairs += facts.mods.get(w.dst, [])
+    return "pure" in heads(facts, pairs)
+
+
+def rebuildable(facts: Facts, eff: "Effect") -> bool:
+    """The effect is a write to a store declared `@inv derived(…)`: what it leaves
+    can be recomputed from its sources, so nothing has to undo it."""
+    return bool(eff.store) and "derived" in heads(facts, facts.mods.get(eff.store, []))
+
+
 # ---------------------------------------------------------------------------
 # Calls
 # ---------------------------------------------------------------------------
@@ -382,11 +409,30 @@ def effect_owners(w, eff: Effect) -> tuple:
 def effect_of(facts: Facts, w) -> Optional[Effect]:
     """What durable effect a work wire may have: a store write, an external call,
     an emit, or a callee whose body has one (transitively). A callee with no body
-    and a non-read verb may change state (a guess). None: no effect."""
+    and a non-read verb may change state (a guess). None: no effect, or a call
+    declared `@inv pure` (on it or on its callee; rules.inv checks the claim
+    against the callee's own work)."""
     key = id(w)
     if key not in facts.effects:
         facts.effects[key] = _effect(facts, w, {key})[0]
     return facts.effects[key]
+
+
+def own_effect(facts: Facts, nid: str) -> Optional[Effect]:
+    """The first durable effect in nid's own work (its bodies and its expansion's),
+    whatever `@inv pure` says of nid: a store write, an external call, an emit, a
+    send (`~>`: it starts work nothing waits for), or a call to something that has
+    one. What rules.inv holds a `pure` claim against. None: nothing found."""
+    for ui in sorted({u for u, n in facts.prog.bodies if n == nid}):
+        for x in callee_wires(facts, ui, nid):
+            if is_route(x) or x.kind == "=>" or (x.src == x.dst and not is_op_call(x)):
+                continue
+            if x.kind == "~>":
+                return Effect(f"sends to {facts.name(x.dst)}")
+            eff = effect_of(facts, x)
+            if eff is not None:
+                return eff
+    return None
 
 
 def _effect(facts: Facts, w, seen: set) -> tuple:
@@ -439,6 +485,8 @@ def _enter(facts: Facts, w, memo: bool, stack: list) -> Optional[tuple]:
     kind = facts.kind(w.dst)
     if kind == "store":
         out = store_effect(facts, w)
+    elif kind != "event" and declared_pure(facts, w):
+        out = None
     elif is_op_call(w):
         out = (None if verb_of(facts, w).lower() in facts.read_verbs else
                Effect(f"calls {call_name(facts, w)}, which leaves the system"))
@@ -556,7 +604,8 @@ def _region_members(sim, r, strict: bool) -> list:
     mods = {n for n, _a in r.block.modifiers}
     if strict and not mods & {"any", "none"}:
         bounded = "deadline" in mods
-        return [Member(w, "parallel @all", bounded) for it in r.items
+        join = "parallel @gather" if "gather" in mods else "parallel @all"
+        return [Member(w, join, bounded) for it in r.items
                 for w in sim._flat((it,)) if is_sync(w)]
     if not strict and "any" in mods:
         return [Member(sim._flat((it,))[0], "parallel @any", False) for it in r.items
@@ -1281,7 +1330,7 @@ def match_retry_without_idempotency(ck, doc):
         if arg is None or is_value_assignment(facts, w):
             continue
         eff = effect_of(facts, w)
-        if eff is None or declared_on(facts, "idempotent", w, *effect_owners(w, eff)):
+        if eff is None or repeat_safe(facts, w, *effect_owners(w, eff)):
             continue
         what = call_name(facts, w)
         yield ck.Hit(w.line, f"{what} is retried ×{arg} and {eff.what}",
@@ -1300,7 +1349,9 @@ def retry_without_idempotency_rule(ck):
         fix="declare `@inv idempotent(key)`", family="11",
         match=lambda doc: match_retry_without_idempotency(ck, doc),
         satisfiers=(("call", "idempotent"), ("callee", "idempotent"),
-                    ("store", "idempotent"), ("block", "idempotent")),
+                    ("store", "idempotent"), ("block", "idempotent"),
+                    ("callee", "convergent"), ("store", "convergent"),
+                    ("call", "pure"), ("callee", "pure")),
         guess=("access-verb", "no-body"))
 
 
@@ -1365,8 +1416,10 @@ def duplicate_deliveries(facts: Facts) -> list:
         eff = consumer_effect(facts, w)
         if eff is None:
             continue
-        if ("idempotent" in heads(facts, facts.mods.get(w.dst, []))
-                or "dedup" in heads(facts, facts.mods.get(w.src, []))):
+        safe = heads(facts, facts.mods.get(w.dst, []))
+        if eff.store:                # a merge on the store absorbs the repeat
+            safe |= heads(facts, facts.mods.get(eff.store, [])) & {"convergent"}
+        if safe & set(REPEAT_SAFE) or "dedup" in heads(facts, facts.mods.get(w.src, [])):
             continue
         out.append(Delivery(w.src, w, eff.guess))
     return out
@@ -1396,7 +1449,7 @@ def refiring_machines(facts: Facts) -> list:
             wildcard = src is not None and src.attrs.get("pseudo") == "any"
             tw = wires.get(ref.transition)
             refires = wildcard or (t.src == t.dst and not bare_self_loop(facts, t, tw))
-            if refires and "idempotent" not in heads(facts, facts.mods.get(t.owner, [])):
+            if refires and not set(REPEAT_SAFE) & heads(facts, facts.mods.get(t.owner, [])):
                 out.append((event, t.owner, tw.line if tw else first_line(facts, t.owner)))
     return out
 
@@ -1425,7 +1478,8 @@ def duplicate_delivery_rule(ck):
             "(exactly-once = at-least-once + idempotence).",
         fix="declare `@inv idempotent(key)` or `@inv dedup(key)`", family="11",
         match=lambda doc: match_duplicate_delivery(ck, doc),
-        satisfiers=(("callee", "idempotent"), ("callee", "dedup")),
+        satisfiers=(("callee", "idempotent"), ("callee", "dedup"),
+                    ("callee", "convergent"), ("store", "convergent")),
         guess=("access-verb",))
 
 
@@ -1664,7 +1718,7 @@ def forward_recovery(facts: Facts, key: tuple, w) -> bool:
         return True
     if any(durable(facts, r.dst) for r in guarding_routes(facts, key, w)):
         return True
-    return retry_arg(facts, w) is not None and declared_on(facts, "idempotent", w, w.dst)
+    return retry_arg(facts, w) is not None and repeat_safe(facts, w, w.dst)
 
 
 def guard_targets(facts: Facts, key: tuple, w) -> set:
@@ -1689,7 +1743,7 @@ def saga_gaps(facts: Facts) -> list:
     for key, items in facts.prog.bodies.items():
         steps = [SagaStep(w, e) for w in facts.sim._flat(items)
                  if is_sync(w) and not is_route(w)
-                 for e in [effect_of(facts, w)] if e is not None]
+                 for e in [effect_of(facts, w)] if e is not None and not rebuildable(facts, e)]
         siblings = concurrent_members(facts, items)
         for j, w in enumerate(facts.sim._flat(items)):
             if not is_sync(w) or is_route(w) or not fails_itself(facts, fl, w):
@@ -1755,7 +1809,8 @@ def saga_uncompensated_rule(ck):
         fix="a `!>` naming the earlier target, `@fallback`, or `@inv atomic(…)`",
         family="12", match=lambda doc: match_saga_uncompensated(ck, doc),
         satisfiers=(("call", "!>"), ("call", "@fallback"), ("callee", "atomic"),
-                    ("block", "atomic")),
+                    ("block", "atomic"), ("call", "pure"), ("callee", "pure"),
+                    ("store", "derived")),
         guess=("access-verb", "no-body"))
 
 

@@ -213,7 +213,7 @@ contexts:
 
   arrows:
     # The closed arrow set — longest first so `<->` wins over `<`.
-    - match: '<->|->|~>|=>|!>|\?>|\*>|→'
+    - match: '<=>|<->|->|~>|=>|!>|\?>|\*>|→'
       scope: keyword.operator.sigil.arrow
     - match: ':='
       scope: keyword.operator.sigil.alias

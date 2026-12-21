@@ -39,6 +39,13 @@ using any construct you are not sure of — do not invent syntax.
 | `~{X}` | mutable | | `*>` | broadcast / fan-out |
 | `*<X>` | stream | | `&` / `&?` | strict join / race |
 
+Between two data shapes, `{A} => {B}` is a conversion and `{A} <=> {B}` one that
+holds both ways (`@inv lossless` / `drops(f, …)` say what it keeps); a field may list
+its cases (`status: hit / miss`) and `{E} := {A} / {B}` is a sum; `parallel @gather`
+runs every member and fails once. Laws go in recognised `@inv` words (`pure`,
+`derived(|S|)`, `commutative`, `convergent`, `unique(f)`, `monotonic(f)`, beside
+`idempotent(key)` and the rest): see language.md "Recognised invariants".
+
 Every document starts with a mode line — exactly `#!spec` (final: binds the
 builder, no holes; says what to build, not that it works),
 `#!sketch` (partial, holes allowed) or `#!craft` (work in progress). Titles go in

@@ -383,12 +383,55 @@ def _field(piece: str) -> Optional[tuple]:
                 return None
             optional, name = True, name[:-1].rstrip()
         g = _data_glyph(glyph)
-        if g is None or not _FIELD_NAME_RE.fullmatch(name) or name == "_":
+        if not _FIELD_NAME_RE.fullmatch(name) or name == "_":
             return None
+        if g is None:                       # `status: hit / miss`: the field's cases
+            return (name, optional, None) if _case_list(glyph) else None
         return name, optional, glyph
     if not _FIELD_NAME_RE.fullmatch(name) or name == "_":
         return None
     return name, optional, None
+
+
+def _case_list(text: str) -> tuple:
+    """The cases written after a field's `:` (`hit / miss` → ("hit", "miss")):
+    two or more plain names with `/` between, each once. () for anything else:
+    one name is no list (a field has no type), and a glyph is the field's shape."""
+    parts = [p.strip() for p in text.split("/")]
+    if len(parts) < 2 or len(set(parts)) != len(parts):
+        return ()
+    if not all(_FIELD_NAME_RE.fullmatch(p) and p != "_" for p in parts):
+        return ()
+    return tuple(parts)
+
+
+def read_field_cases(st: Statement) -> dict:
+    """{field name: its cases} for the fields of a statement that list them
+    (`status: hit / miss`, RFC 0004): a closed set of names the field takes, as
+    `{A} / {B}` is a closed set of shapes. {} when the line is no field line."""
+    if read_fields(st) is None:
+        return {}
+    out = {}
+    for piece in _split_commas(st.code.text):
+        piece = piece.strip()
+        if piece.endswith("?"):
+            piece = piece[:-1].rstrip()
+        name, sep, rest = piece.partition(":")
+        cases = _case_list(rest) if sep and _data_glyph(rest.strip()) is None else ()
+        if cases:
+            out[name.strip().rstrip("?").rstrip()] = cases
+    return out
+
+
+def sum_cases(rhs: str) -> tuple:
+    """The shapes a one-line data definition is one of (`{A} / {B} / {C}` →
+    ("A", "B", "C")), its modifiers aside; () when the right-hand side is
+    anything else."""
+    parts = [p.strip() for p in rhs.split("@", 1)[0].split("/")]
+    names = [_data_glyph(p) for p in parts]
+    if len(parts) < 2 or any(n is None for n in names) or len(set(names)) != len(names):
+        return ()
+    return tuple(names)
 
 
 def field_name(name: Optional[str], glyph: Optional[str]) -> str:

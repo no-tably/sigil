@@ -26,7 +26,7 @@ from sigil.core.graph import (  # noqa: F401  (also read as parse.<name>)
 from sigil.core.statements import (
     BlockClose, BlockMods, BlockOpen, Blank, Declaration, Definition, Doc, Flow,
     Note as NoteItem, SectionHead, StateEnd, StateHead, Walk, field_name, is_shape,
-    level_statements, read_document, read_fields)
+    level_statements, read_document, read_field_cases, read_fields, sum_cases)
 from sigil.core.comments import is_ack_line, link_text, prose_lines
 from sigil.core.tokens import lexicon, mod_pair, scan_mods
 
@@ -426,6 +426,9 @@ def _fan_out(groups: list, links: list, line_no: int) -> tuple:
         if arrow is None:
             continue
         src, dst = groups[k], groups[k + 1]
+        mutual = arrow == "<=>"          # a conversion that holds both ways
+        if mutual:
+            arrow = "=>"
         made = []
         spaths = src.get("paths") or [None] * len(src["nodes"])
         if dst.get("op"):
@@ -443,7 +446,7 @@ def _fan_out(groups: list, links: list, line_no: int) -> tuple:
                     made.append(Edge(src=s.id, dst=d.id, kind=arrow, payload=da,
                                      src_path=sp, dst_path=dp,
                                      src_join=src["join_idx"], dst_join=dst["join_idx"],
-                                     line=line_no))
+                                     line=line_no, mutual=mutual))
         link_edges[k] = made
         new_edges += made
         if k == len(groups) - 2:
@@ -945,6 +948,10 @@ class _Builder:
             return
         kind, nid, glyph = head
         sub = self._adopt(sub)
+        if it.form == "inline" and kind == "data" and glyph is None:
+            cases = sum_cases(it.rhs)       # `{Event} := {Placed} / {Paid}`: a sum
+            if cases:
+                self.graph.sums[nid] = cases
         if it.form == "inline":
             flow = bool(sub.edges)
             self.pending_expansions.append((it.name, kind, sub if flow else None, self.layer,
@@ -962,10 +969,12 @@ class _Builder:
         flow) adds none."""
         out = []
         for st in level_statements(body):
+            cases = read_field_cases(st)
             for name, optional, glyph in read_fields(st) or ():
                 node = parse_glyph(glyph, self.layer) if glyph else None
                 out.append(Field(field_name(name, glyph), optional,
-                                 node.id if node else None, node.name if node else None))
+                                 node.id if node else None, node.name if node else None,
+                                 cases.get(name, ())))
         return tuple(out)
 
     def _state_head(self, it: StateHead):
