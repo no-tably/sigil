@@ -3,7 +3,7 @@
 - **Status:** Accepted 2026-12-21 (owner sign-off: every part, and the words). Implemented
   on the branch `rfc-0004-laws-conversions`; not yet released.
 - **Date:** 2026-12-21
-- **Spec:** language.md "Arrows" (`<=>`), "Recognised invariants" (eight heads and what
+- **Spec:** language.md "Arrows" (`<=>`), "Recognised invariants" (nine heads and what
   reads them), "Data shapes" (a field's cases), "Sums", "Conversions", "Parallel
   execution" (`@gather`), "Checks" (the group table), the grammar
 - **Tools:** `check.py` (`INV_HEADS`, the catalog names), `rules/inv.py` (the
@@ -68,7 +68,7 @@ Runs (of 14) in which the gap was reported:
 | no two items share a field | 3 | 1 | `@inv unique(field)` |
 | a field only grows | 3 | 1 | `@inv monotonic(field)` |
 | report every failure, not the first | 2 | 0 | `parallel @gather` |
-| two components give the same answer on the same input | 2 | 4 | not answered: see "Candidates" |
+| two components give the same answer on the same input | 2 | 4 | `@inv agrees([A], [B])` (section 5) |
 
 The counts are my reading of each run's notes, so treat them as approximate.
 
@@ -83,7 +83,7 @@ What the trials do and do not show:
   findings, nearly all asking how a decode is undone; run 3B wrote six
   acknowledgements saying "the conversion is pure".
 - Round 2 wrote twenty free `@inv` claims. Eight are answered by this RFC, five are
-  the "same answer" gap, and the rest are single cases (lens laws, an inverse, a role
+  the "same answer" gap (section 5), and the rest are single cases (lens laws, an inverse, a role
   order, a refined type).
 - The trials are small: one run per cell, one model, gaps self-reported. They show
   which gaps recur, not how often they bite in real designs. The units round 2 still
@@ -169,6 +169,70 @@ its cases, or a `branch on {X}` whose subject is a sum, has no arm for a case an
 Every member runs to its end whatever the others do; the block fails once, after the
 last, when any failed. `@all` still fails at the first and cancels the rest.
 
+### 5. Components that agree (added after the trials' second round)
+
+`@inv agrees([A], [B], …)`: the named components give the same answer for the same
+input. It was the first of the round-2 candidates and the one gap of the table above
+this RFC had left open.
+
+**What the trials wrote, and whether its subjects can be named.** Five free claims and
+two "one interface" notes:
+
+| Run | Written | Subjects | As `agrees` |
+| --- | --- | --- | --- |
+| round2/5B | `commutes(Preview, Dispatcher)` | two components the design draws | `agrees([Preview], [Dispatcher])` |
+| round2/10B | `commutes([Legacy], [Fresh])` | two components | `agrees([Legacy], [Fresh])` |
+| round2/5B | "every channel plug-in fills one role" | three components under `[Channel]` | `agrees([EmailCh], [SmsCh], [PushCh])` |
+| round2/9B | "both handlers implement one interface" | the two `\-_` children of `[Handler]` | `agrees([LiveHandler], [FakeHandler])` |
+| 3B | `commutes(summary, rebuild)` | a store and an op; the components are `[Projector]` and `[Evolver]` | `agrees([Projector], [Evolver])`, though `\|Summary\| @inv derived(*\|EventLog\|)` says it better |
+| round2/7B | `commutes(live, backfill)` | two *paths* through one component (`[Ingest]`) | not nameable; `convergent` on the store is the claim |
+| 3B | `commutes(v1_ops, v2_ops)` | two sets of ops on one component | not nameable; the conversion `{OrderV1} => {OrderV2}` carries part of it |
+
+So four of the seven are named exactly, one loosely, and two are about paths or ops,
+which Sigil still cannot name. Those two stay free text (or, written with `agrees`,
+are reported as naming no component).
+
+**Arguments.** Components only, two or more, by glyph (`[A]`) or bare as a
+`@write(…)` list names a principal. The line it is written on is not a subject: 10B
+wrote it on the component that calls both.
+
+- *Stores are not subjects.* "These two stores hold the same" already has a head:
+  `derived(…)` when one is computed from the other, `convergent` for replicas. A second
+  way to say it would give two claims with different checks.
+- *The one-of siblings of a tree (`\-_`) are named like any component.* A bare
+  `agrees` on the parent meaning "all my one-of children" was considered and left out:
+  it would make the claim change silently when a sibling is added, and the two runs
+  that had such a group (5B, 9B) had two and three children to name.
+- *Actors, events and shapes are not subjects*: an actor is outside the design, and
+  `{A} <=> {B}` is how two shapes are said to hold the same.
+
+**What the check reads.**
+
+| | When |
+| --- | --- |
+| `inv-dangling` (SGC302) | an argument is no component the design draws (with the nearest name offered), or is a store, shape, event or actor; fewer than two distinct components are named |
+| `inv-contradicted` (SGC303) | an op both components are called with is written with unrelated data: both calls write data glyphs and none is shared, or both returns do; "related" is a conversion either way, a sum and its case, or a shape and one a field of it holds, chained |
+| satisfies | nothing |
+
+The contradiction is certain only in that narrow case, so that is all it claims. Ops
+one component lacks are not compared (5B: `whatIf` on the preview, `run` on the
+dispatcher: the claim stands unexamined), nor is a payload or return either side
+leaves unwritten, nor two sets of shapes with one in common (9B: `bind({Run})` and
+`bind({Run}, {Script})`). On 10B as written the claim is contradicted: `read` returns
+`{OldAccount}` from `[Legacy]` and `{NewAccount}` from `[Fresh]` and the document relates
+the two only in a free `roundtrip(…)` claim. Written as this RFC's conversion
+(`{NewAccount} => {OldAccount} @inv lossless`) the contradiction goes: the two agree
+up to a declared conversion.
+
+It satisfies no existing rule: none asks a question it answers (that two
+implementations agree says nothing about retries, order or compensation).
+Its use is the other one a recognised head has: it is no longer listed as "taken on
+trust", its names are checked, and it marks the pair that needs a property test.
+
+The draft's "list the pair as needing a property test" is not a finding: a finding
+that every correct use of a head raises would be noise. The export of test
+obligations is where that belongs.
+
 ## When the rules apply
 
 Severity follows the mode and the rule's tier, as for every check (language.md
@@ -195,6 +259,7 @@ with the question they answer:
 | `commutative`, `convergent` | `shared-writable-store`, `race`, `ordering-unstated` | concurrency | `#% deterministic` |
 | `convergent`, `pure` | `retry-without-idempotency`, `duplicate-delivery` | network | `#% in-process` |
 | `pure`, `derived` | `saga-uncompensated` | global | — |
+| `agrees` | nothing | — | — (its dangling and contradiction clauses are SGC302 and SGC303, global) |
 
 A head written in a document whose kind turns its question off is still read: it is
 recognised, and its contradiction is still an error in a spec. A wrong claim misleads
@@ -236,18 +301,10 @@ Made while implementing, each after checking it against real documents:
 
 ## Candidates from round 2 (not implemented; for the owner)
 
-1. **"These two components give the same answer."** Six runs of fourteen, five free
-   claims: `commutes(Preview, Dispatcher)`, `commutes([Legacy], [Fresh])`,
-   `commutes(live, backfill)`, `commutes(summary, rebuild)`, `commutes(v1_ops, v2_ops)`.
-   The draft set this aside because Sigil cannot name a path, but most of these name
-   *components*, which it can. Proposed: `@inv agrees([A], [B])` on either. The
-   checker could verify that both are called with the same payload shape and return
-   the same shape where those are written, and list the pair as needing a property
-   test. It would also cover "both plug-ins implement one interface" (two runs).
-2. **`@inv inverse(a, b)`**: an undo, a retreat for every stage. Two runs.
-3. **An order on roles** (`viewer < editor < admin`, rights upward-closed). Two runs;
+1. **`@inv inverse(a, b)`**: an undo, a retreat for every stage. Two runs.
+2. **An order on roles** (`viewer < editor < admin`, rights upward-closed). Two runs;
    `layers(…)` is for `@loc` tiers and was tried and dropped by the agent.
-4. **Checking that a call's return is the next call's input.** Not asked in round 1;
+3. **Checking that a call's return is the next call's input.** Not asked in round 1;
    three runs asked in round 2.
 
 Recurring and outside this RFC (no law or conversion): a guard on a transition by
@@ -266,4 +323,6 @@ against shared stores (three), a bound on staleness (four).
 - `name: a / b` in a shape was dropped with SGL193, so no clean document contained it.
   One name after the colon (`status: hit`) is still SGL193.
 - `@gather` on a `parallel` block was SGL040 (unknown modifier).
+- `agrees` was free text like any other word after `@inv`. No `.sigil` file at hand
+  (312, the trial designs included) uses it, so no document reads differently.
 - Rule ids added: SGC181, SGC182, SGC307, SGL200. No id is reused.

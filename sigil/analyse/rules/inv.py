@@ -13,6 +13,10 @@ module never imports it). Rules:
     SGC306 timeout-below-sla   a caller's `@timeout` below the callee's declared `@sla`
     SGC307 inv-key-unknown     a keyed `@inv` whose key is no field of the data it guards
 
+`agrees([A], [B], …)` (RFC 0004 §5) is read by SGC302 (an argument that is no
+component the design draws, fewer than two components) and SGC303 (an op both are
+called with, written with unrelated data).
+
 SGC173's declared-order clause (`@inv lock-order(…)`) lives with the lock-order
 graph in rules.state.
 
@@ -38,7 +42,8 @@ from functools import cached_property
 from typing import NamedTuple, Optional
 
 from sigil.core import graph as core_graph
-from sigil.core.lex import PREFIXES_CLASS, glyph_name_source
+from sigil.core.lex import (ANY_GLYPH_RE, GLYPH_PREFIXES, OPEN_TO_KIND, PREFIXES_CLASS,
+                            glyph_name_source)
 from sigil.analyse.rules import flow as flow_rules       # effects, for `pure`
 
 
@@ -50,7 +55,11 @@ CONVERSION_HEADS = ("lossless", "drops")
 FIELD_HEADS = ("unique", "monotonic")
 # Heads whose argument is a key or field of the data they guard (SGC307).
 KEYED_HEADS = ("idempotent", "dedup", "ordered", "cas", "unique", "monotonic")
+# Components that give the same answer for the same input: `agrees([A], [B], …)`.
+AGREES_KIND = "service"
 _NAME_RE = re.compile(r"[A-Za-z_][\w-]*")
+_BARE_NAME_RE = re.compile(r"[A-Za-z_][\w.-]*")
+_OP_NAME_RE = re.compile(r"\s*([A-Za-z_][\w.-]*)\s*\(")
 _DATA_REF_RE = re.compile(f"{PREFIXES_CLASS}?{glyph_name_source('data', 'data')}")
 _BARE_REF_RE = re.compile(r"^\s*\$\{[^}]*\}\s*$")
 _ARITHMETIC_RE = re.compile(r"[-+*/]")
@@ -373,6 +382,9 @@ def find_unchecked(ck, f: Facts):
 
 def find_dangling(ck, f: Facts):
     for inv in f.recognised():
+        if inv.head == "agrees":
+            yield from unnamed_subject_hits(ck, f, inv)
+            continue
         missing = [r for r in glyph_refs(inv.arg) if not drawn(f, r)]
         if missing:
             yield from (undrawn_hit(ck, f, inv, r) for r in missing)
@@ -430,6 +442,63 @@ def unowned_hits(ck, f: Facts, inv: Inv):
                 ck, inv, f"`{ref.text}` is in `@inv {inv.arg}` but no `@owns` acquires it",
                 f"No `@owns` acquires `{ref.text}`. Which resource does the order mean?",
                 f"name a resource an `@owns` acquires, or drop `{ref.text}` from the order")
+
+
+class Subject(NamedTuple):
+    """One argument of `agrees(…)`: as written, the kind of glyph it writes (None
+    for a bare name, "" for what is neither), its name, and the component it names."""
+    text: str
+    kind: Optional[str]
+    name: str
+    nid: Optional[str]
+
+
+def agree_subjects(f: Facts, inv: Inv) -> list:
+    """The arguments of `agrees(…)`, in written order. A component is named by
+    its glyph (`[A]`) or, as a `@write(…)` list names a principal, bare (`A`)."""
+    out = []
+    for text in paren_args(inv.arg):
+        body = text.lstrip(GLYPH_PREFIXES).strip()
+        m = ANY_GLYPH_RE.fullmatch(body)
+        if m:
+            kind, name = OPEN_TO_KIND.get(body[0], ""), body[1:-1].strip()
+        elif _BARE_NAME_RE.fullmatch(body):
+            kind, name = None, body
+        else:
+            kind, name = "", body
+        ids = f.ids_named(AGREES_KIND, name) if kind in (None, AGREES_KIND) else []
+        out.append(Subject(text, kind, name, ids[0] if ids else None))
+    return out
+
+
+def unnamed_subject_hits(ck, f: Facts, inv: Inv):
+    """`agrees(…)` naming what is no component the design draws, or fewer than
+    two components: there is nothing to compare."""
+    found = agree_subjects(f, inv)
+    for s in found:
+        if s.nid is not None:
+            continue
+        if s.kind in (None, AGREES_KIND):
+            names = sorted({n.name for n in f.nodes.values() if n.kind == AGREES_KIND})
+            near = ck.nearest_name(s.name, names)
+            hint = f" Did you mean `[{near}]`?" if near else ""
+            yield dangling_hit(
+                ck, inv, f"`@inv {inv.arg}` names `{s.text}`, which is no component "
+                         "the design draws",
+                f"No component is called `{s.name}`.{hint or ' Which component is meant?'}",
+                f"write `[{near}]`" if near else "name a component the design draws")
+        else:
+            yield dangling_hit(
+                ck, inv, f"`@inv {inv.arg}` names `{s.text}`, which is no component: "
+                         "`agrees` compares what components answer",
+                f"`{s.text}` is no component. Which components give the same answer?",
+                "name the components (`[A]`, `[B]`); `derived(…)` says one store is "
+                "computed from another, `{A} <=> {B}` that two shapes hold the same")
+    if len({s.text if s.nid is None else s.nid for s in found}) < 2:
+        yield dangling_hit(
+            ck, inv, f"`@inv {inv.arg}` names fewer than two components",
+            "`agrees` compares components. Which ones give the same answer?",
+            "two or more components in parentheses (`@inv agrees([A], [B])`)")
 
 
 def conversions_at(f: Facts, line: int) -> list:
@@ -520,6 +589,8 @@ def find_contradicted(ck, f: Facts):
             yield from order_bound_hits(ck, f, inv)
         elif inv.head == "drops":
             yield from kept_field_hits(ck, f, inv)
+        elif inv.head == "agrees":
+            yield from disagreeing_hits(ck, f, inv)
         elif inv.head in FIELD_HEADS and not field_args(inv.arg):
             yield contradicted_hit(
                 ck, inv, f"`@inv {inv.arg}` names no field",
@@ -670,6 +741,93 @@ def underived_hits(ck, f: Facts, inv: Inv):
                     f"{f.label(src)} writes {f.label(sid)}. Where does it read {named}?",
                     f"a flow from {named} to {f.label(src)}, another source in "
                     "`derived(…)`, or drop `derived`")
+
+
+def data_names(text: Optional[str]) -> tuple:
+    """The data glyphs a payload or a return writes, by name, in written order."""
+    return tuple(dict.fromkeys((m.group("data") or "").strip()
+                               for m in _DATA_REF_RE.finditer(text or "")))
+
+
+def signatures(f: Facts, nid: str) -> dict:
+    """{op name: (data it is called with, data it returns)} over every call into a
+    component that names an op, each the names written on any such call."""
+    out = {}
+    for w in f.flows:
+        call = w.call
+        m = _OP_NAME_RE.match(call.op or "") if w.dst == nid and call is not None else None
+        if not m:
+            continue
+        takes, gives = out.setdefault(m.group(1), ([], []))
+        takes += [n for n in data_names(call.op) if n not in takes]
+        gives += [n for n in data_names(call.returns) if n not in gives]
+    return out
+
+
+def related_shapes(f: Facts) -> dict:
+    """{data name: the names it is related to, itself included}: joined by a
+    conversion (either way), as a sum and one of its cases, or as a shape and a
+    shape one of its fields holds; closed over chains of those."""
+    group = {}
+
+    def join(a: str, b: str):
+        ga, gb = group.setdefault(a, {a}), group.setdefault(b, {b})
+        if ga is not gb:
+            ga |= gb
+            for x in gb:
+                group[x] = ga
+
+    name = lambda nid: f.nodes[nid].name if nid in f.nodes else ""
+    for g, _o, _l in f.doc.graphs:
+        for e in g.edges:
+            if (e.kind == "=>" and not e.implied and f.kind(e.src) == "data"
+                    and f.kind(e.dst) == "data"):
+                join(name(e.src), name(e.dst))
+        for did, cases in (getattr(g, "sums", None) or {}).items():
+            for case in cases:
+                join(name(did), case)
+        for did, fields in (getattr(g, "shapes", None) or {}).items():
+            for fld in fields:
+                if fld.glyph:
+                    join(name(did), fld.glyph)
+    return group
+
+
+def apart(mine: list, theirs: list, related: dict) -> bool:
+    """Both sides write data and no shape of one is, or is related to, one of the
+    other's."""
+    if not mine or not theirs:
+        return False
+    return not any(b in related.get(a, {a}) for a in mine for b in theirs)
+
+
+def disagreeing_hits(ck, f: Facts, inv: Inv):
+    """`@inv agrees([A], [B])` where an op both are called with is written with
+    unrelated data: called with shapes that share nothing, or returning shapes
+    that share nothing, and no conversion, sum or field relating them. Ops only
+    one of them has, and data either leaves unwritten, are not compared."""
+    ids = list(dict.fromkeys(s.nid for s in agree_subjects(f, inv) if s.nid is not None))
+    sigs = {nid: signatures(f, nid) for nid in ids}
+    related = related_shapes(f) if len(ids) > 1 else {}
+    shown = lambda names: ", ".join("`{" + n + "}`" for n in names)
+    for i, a in enumerate(ids):
+        for b in ids[i + 1:]:
+            for op, (a_takes, a_gives) in sigs[a].items():
+                if op not in sigs[b]:
+                    continue
+                b_takes, b_gives = sigs[b][op]
+                for verb, mine, theirs in (("is called with", a_takes, b_takes),
+                                           ("returns", a_gives, b_gives)):
+                    if not apart(mine, theirs, related):
+                        continue
+                    yield contradicted_hit(
+                        ck, inv, f"`{op}` on {f.label(a)} {verb} {shown(mine)}, on "
+                                 f"{f.label(b)} {shown(theirs)}, yet they are declared "
+                                 f"`@inv {inv.arg}`",
+                        f"`{op}` {verb} {shown(mine)} on {f.label(a)} and "
+                        f"{shown(theirs)} on {f.label(b)}. How do they agree?",
+                        "a conversion between the shapes (`{A} => {B}`, `{A} <=> {B}`), "
+                        "the same shape on both, or drop `agrees`")
 
 
 def order_bound_hits(ck, f: Facts, inv: Inv):

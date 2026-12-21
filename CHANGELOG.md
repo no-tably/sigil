@@ -18,6 +18,11 @@ closed, and the checks read it.
   `drops(field, …)` on a conversion. Each is checked against the wiring where it can
   be: a `pure` component that writes, a `derived` store an actor writes, a
   `commutative` store overwritten with a carried value are `inv-contradicted`.
+- **`@inv agrees([A], [B], …)`.** The named components give the same answer for the
+  same input: an old and a new implementation, a dry run and the real one, the
+  plug-ins behind one role. A name that is no component of the design is
+  `inv-dangling`; an op both are called with, written with unrelated data on the two
+  (no shared shape and no conversion between them), is `inv-contradicted`.
 - **Conversions between shapes.** `{A} => {B}` between two data glyphs declares that
   an A can be turned into a B, and `{A} <=> {B}` that they hold the same
   information. `conversion-loss-unstated` (SGC181) asks about a field the target

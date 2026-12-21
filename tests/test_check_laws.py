@@ -3,7 +3,8 @@
 each satisfies in the flow and state rules, and what contradicts it), SGC307
 inv-key-unknown, the conversions between shapes (`=>` and `<=>` between data,
 SGC181 conversion-loss-unstated), a shape's closed cases and sums (SGC182
-branch-not-exhaustive), and `parallel @gather`.
+branch-not-exhaustive), `parallel @gather`, and `agrees([A], [B])` (components
+that give the same answer for the same input).
 
 Run:  python3 -m unittest discover tests
 """
@@ -47,7 +48,7 @@ def statements(text: str, rule: str) -> list:
 class Registry(unittest.TestCase):
     def test_the_heads_are_recognised(self):
         for head in ("pure", "derived", "commutative", "convergent", "unique",
-                     "monotonic", "lossless", "drops"):
+                     "monotonic", "lossless", "drops", "agrees"):
             self.assertIn(head, ck.INV_HEADS)
 
     def test_the_rules_are_registered_global_and_tiered(self):
@@ -367,6 +368,126 @@ class Cases(unittest.TestCase):
         text = (self.BRANCH % ("", "")).replace("#!spec", "#!sketch")
         self.assertNotIn("branch-not-exhaustive", names(text, "sketch"))
         self.assertIn("branch-not-exhaustive", names(text, "craft"))
+
+
+class Agrees(unittest.TestCase):
+    """`@inv agrees([A], [B], …)`: the named components give the same answer for
+    the same input."""
+    BASE = """
+        #!spec
+        {Old} := { id, full_name }
+        {New} := { id, given, family }
+        (Client) -> [Router] : fetch(id) => {Old} @timeout(5s)
+        [Router] @sla(p99<1s)
+        [Router] -> [Legacy] : read(id) => %s
+        [Router] -> [Fresh] : read(id) => %s
+        [Router] -> [Legacy] : apply({Change}) => {Ack}
+        [Router] -> [Fresh] : apply(%s) => {Ack}
+        %s
+    """
+
+    def text(self, last: str, returns: str = "{Old}", takes: str = "{Change}",
+             legacy: str = "{Old}") -> str:
+        return self.BASE % (legacy, returns, takes, last)
+
+    def hits(self, text: str) -> list:
+        return [(n, l) for n, l in found(text) if n.startswith("inv-")]
+
+    def test_it_is_recognised_and_stands_where_the_shapes_match(self):
+        self.assertEqual(self.hits(self.text("[Router] @inv agrees([Legacy], [Fresh])")), [])
+
+    def test_it_is_written_on_any_line_and_names_components_bare_too(self):
+        for last in ("[Legacy] @inv agrees([Legacy], [Fresh])",
+                     "[Router] @inv agrees(Legacy, Fresh)",
+                     "(Client) @inv agrees([Fresh], [Legacy], [Router])"):
+            self.assertEqual(self.hits(self.text(last)), [], last)
+
+    def test_it_answers_no_other_rule(self):
+        with_it = set(found(self.text("[Router] @inv agrees([Legacy], [Fresh])")))
+        without = set(found(self.text("")))
+        self.assertEqual(with_it, without)
+
+    def test_a_component_the_design_never_draws_dangles(self):
+        text = self.text("[Router] @inv agrees([Legacy], [Frehs])")
+        self.assertEqual(self.hits(text), [("inv-dangling", 10)])
+        said = statements(text, "inv-dangling")
+        self.assertEqual(len(said), 1)
+        self.assertIn("`[Frehs]`, which is no component the design draws", said[0])
+        fix = [f.hit.fix for f in ck.check(doc(text), mode="spec").findings
+               if f.rule.name == "inv-dangling"]
+        self.assertEqual(fix, ["write `[Fresh]`"])
+
+    def test_a_bare_word_that_is_no_component_dangles(self):
+        text = self.text("[Router] @inv agrees(live, backfill)")
+        self.assertEqual(self.hits(text), [("inv-dangling", 10)] * 2)
+
+    def test_fewer_than_two_components_dangles(self):
+        for last in ("[Router] @inv agrees", "[Router] @inv agrees()",
+                     "[Router] @inv agrees([Legacy])",
+                     "[Router] @inv agrees([Legacy], [Legacy])"):
+            said = statements(self.text(last), "inv-dangling")
+            self.assertEqual(len(said), 1, last)
+            self.assertIn("names fewer than two components", said[0])
+
+    def test_a_store_a_shape_an_event_or_an_actor_is_no_subject(self):
+        for other in ("|Accounts|", "{Old}", "<Changed>", "(Client)"):
+            text = self.text(f"[Router] @inv agrees([Legacy], [Fresh], {other})")
+            said = statements(text, "inv-dangling")
+            self.assertEqual(len(said), 1, other)
+            self.assertIn(f"`{other}`, which is no component:", said[0])
+
+    def test_an_op_both_have_returning_unrelated_shapes_contradicts_it(self):
+        text = self.text("[Router] @inv agrees([Legacy], [Fresh])", returns="{New}")
+        self.assertEqual(self.hits(text), [("inv-contradicted", 10)])
+        self.assertEqual(statements(text, "inv-contradicted"), [
+            "`read` on `[Legacy]` returns `{Old}`, on `[Fresh]` `{New}`, yet they "
+            "are declared `@inv agrees([Legacy], [Fresh])`"])
+
+    def test_an_op_both_have_called_with_unrelated_shapes_contradicts_it(self):
+        text = self.text("[Router] @inv agrees([Legacy], [Fresh])", takes="{Patch}, n")
+        self.assertEqual(self.hits(text), [("inv-contradicted", 10)])
+        self.assertIn("`apply` on `[Legacy]` is called with `{Change}`, on `[Fresh]` "
+                      "`{Patch}`", statements(text, "inv-contradicted")[0])
+
+    def test_every_pair_of_several_is_compared(self):
+        text = self.text("[Third] @inv agrees([Legacy], [Third], [Fresh])\n"
+                         "        [Router] -> [Third] : read(id) => {New}")
+        self.assertEqual(len(statements(text, "inv-contradicted")), 2)
+
+    def test_a_relation_between_the_shapes_answers_it(self):
+        for relation in ("{Old} => {New} @inv lossless", "{New} <=> {Old}",
+                         "{Either} := {Old} / {New}",
+                         "{Wrapped} := { at, old: {Old} }\n"
+                         "        {Wrapped} => {New} @inv drops(at, old)"):
+            text = self.text("[Router] @inv agrees([Legacy], [Fresh])\n        " + relation,
+                             returns="{New}")
+            self.assertNotIn("inv-contradicted", names(text), relation)
+
+    def test_a_shared_shape_among_several_stands(self):
+        text = self.text("[Router] @inv agrees([Legacy], [Fresh])",
+                         returns="{New} / {Old}", takes="{Change}, {Hint}")
+        self.assertEqual(self.hits(text), [])
+
+    def test_what_is_not_written_or_not_shared_is_not_compared(self):
+        text = """
+            #!spec
+            (Support) -> [Preview] : whatIf({Request}) => {Report} @timeout(5s)
+            [Preview] @sla(p99<1s)
+            (Team) -> [Dispatcher] : run({Plan}) @timeout(5s)
+            [Dispatcher] @sla(p99<1s)
+            (Team) -> [Dispatcher] : status(id) => {State} @timeout(5s)
+            (Support) -> [Preview] : status(id) @timeout(5s)
+            [Preview] @inv agrees([Preview], [Dispatcher])
+        """
+        self.assertEqual([n for n in names(text) if n.startswith("inv-")], [])
+
+    def test_it_is_hidden_in_a_sketch_asked_in_craft_and_an_error_in_a_spec(self):
+        text = self.text("[Router] @inv agrees([Legacy], [Fresh])", returns="{New}")
+        sev = {mode: [(f.severity, f.hidden) for f in ck.check(doc(text), mode=mode).findings
+                      if f.rule.name == "inv-contradicted"]
+               for mode in ("sketch", "craft", "spec")}
+        self.assertEqual(sev, {"sketch": [("info", True)], "craft": [("warn", False)],
+                               "spec": [("error", False)]})
 
 
 class Gather(unittest.TestCase):

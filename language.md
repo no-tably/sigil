@@ -1087,6 +1087,7 @@ instead (last column).
 | `monotonic(field)` | the field only grows | — |
 | `lossless` | a conversion loses nothing (see "Conversions") | `<=>`, when it holds both ways |
 | `drops(field, …)` | a conversion forgets exactly these fields | — |
+| `agrees([A], [B], …)` | the named components give the same answer for the same input | — |
 
 Other risks already have notation and get no `@inv` head: a bound (`^N`), a rate or
 latency (`@sla`), ownership (`@owns`, `@write(…)`), a time bound (`@timeout`,
@@ -1095,7 +1096,7 @@ state (`$`), a reply (`=>`), and "ignored on purpose" (the self-loop `S -<T>-> S
 Anything else written after `@inv` (`sorted`, `>= 0`) is a claim for readers
 that tools list as unchecked.
 
-**What the last eight state, and what reads them** (RFC 0004):
+**What the last nine state, and what reads them** (RFC 0004):
 
 - `pure` goes on a component, or on one call. A call to a pure component has no
   effect: nothing has to undo it when a later step fails, and it may be retried
@@ -1117,6 +1118,22 @@ that tools list as unchecked.
   or of a record (`unique:field` reads the same). `monotonic` on a machine's owner
   or its events states how out-of-order arrivals resolve: by a field that only
   grows.
+- `agrees([A], [B], …)` names two or more components and may be written on any
+  line (on one of them, or on what chooses between them). It states that they
+  can stand in for each other: an old and a new implementation during a
+  migration, a dry run and the real one, the plug-ins behind one role. A
+  component is named by its glyph, or bare as in a `@write(…)` list. Stores and
+  shapes are not compared this way: `derived(…)` says one store is computed from
+  another, and `{A} <=> {B}` that two shapes hold the same. The check compares
+  what is written: for an op both components are called with, the data glyphs
+  they are called with, and the data glyphs they return. Where both write data
+  and no shape on one side is one on the other, or related to it by a conversion,
+  a sum or a field that holds it, the claim is contradicted
+  (`inv-contradicted`); declaring the conversion (`{Old} => {New}`) answers it.
+  Ops only one of them has, and data left unwritten, are not compared. A name
+  that is no component the design draws, or fewer than two components, is
+  `inv-dangling`. It answers no other rule: that two components agree is a
+  property to test, and the claim marks the pair that needs the test.
 - A key or field these heads and `idempotent`, `dedup`, `ordered`, `cas` name
   that is one edit away from a field of the data on its line, and is none of its
   fields, is reported as a likely typo (`inv-key-unknown`, a hint).

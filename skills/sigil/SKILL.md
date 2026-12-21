@@ -43,7 +43,8 @@ Between two data shapes, `{A} => {B}` is a conversion and `{A} <=> {B}` one that
 holds both ways (`@inv lossless` / `drops(f, …)` say what it keeps); a field may list
 its cases (`status: hit / miss`) and `{E} := {A} / {B}` is a sum; `parallel @gather`
 runs every member and fails once. Laws go in recognised `@inv` words (`pure`,
-`derived(|S|)`, `commutative`, `convergent`, `unique(f)`, `monotonic(f)`, beside
+`derived(|S|)`, `commutative`, `convergent`, `unique(f)`, `monotonic(f)`,
+`agrees([A], [B])`, beside
 `idempotent(key)` and the rest): see language.md "Recognised invariants".
 
 Every document starts with a mode line — exactly `#!spec` (final: binds the

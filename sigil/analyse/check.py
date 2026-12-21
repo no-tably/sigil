@@ -204,7 +204,9 @@ INV_HEADS = frozenset({
     "retry-budget", "limit", "concurrency", "consistent",
     # RFC 0004: laws of an operation, a store's writes, its items and a conversion.
     "pure", "derived", "commutative", "convergent", "unique", "monotonic",
-    "lossless", "drops"})
+    "lossless", "drops",
+    # RFC 0004 follow-up: components that give the same answer for the same input.
+    "agrees"})
 
 LAYERS = {"0": "meta", "1": "structural", "2": "behavioural", "3": "invariant",
           "4": "export"}
