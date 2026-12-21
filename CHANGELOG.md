@@ -23,6 +23,11 @@ closed, and the checks read it.
   plug-ins behind one role. A name that is no component of the design is
   `inv-dangling`; an op both are called with, written with unrelated data on the two
   (no shared shape and no conversion between them), is `inv-contradicted`.
+- **`@inv inverse(a, b)`.** `b` undoes `a`: two ops as calls write them
+  (`inverse(apply, undo)`), or two events a machine moves on
+  (`inverse(<Advance>, <Retreat>)`). A name that is no op and no event is
+  `inv-dangling`; a machine move on the first event that the second does not take
+  back is `inv-contradicted`.
 - **Conversions between shapes.** `{A} => {B}` between two data glyphs declares that
   an A can be turned into a B, and `{A} <=> {B}` that they hold the same
   information. `conversion-loss-unstated` (SGC181) asks about a field the target

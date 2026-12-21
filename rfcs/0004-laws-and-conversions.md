@@ -3,7 +3,7 @@
 - **Status:** Accepted 2026-12-21 (owner sign-off: every part, and the words). Implemented
   on the branch `rfc-0004-laws-conversions`; not yet released.
 - **Date:** 2026-12-21
-- **Spec:** language.md "Arrows" (`<=>`), "Recognised invariants" (nine heads and what
+- **Spec:** language.md "Arrows" (`<=>`), "Recognised invariants" (ten heads and what
   reads them), "Data shapes" (a field's cases), "Sums", "Conversions", "Parallel
   execution" (`@gather`), "Checks" (the group table), the grammar
 - **Tools:** `check.py` (`INV_HEADS`, the catalog names), `rules/inv.py` (the
@@ -83,7 +83,7 @@ What the trials do and do not show:
   findings, nearly all asking how a decode is undone; run 3B wrote six
   acknowledgements saying "the conversion is pure".
 - Round 2 wrote twenty free `@inv` claims. Eight are answered by this RFC, five are
-  the "same answer" gap (section 5), and the rest are single cases (lens laws, an inverse, a role
+  the "same answer" gap (section 5), and the rest are single cases (lens laws, an inverse (section 6), a role
   order, a refined type).
 - The trials are small: one run per cell, one model, gaps self-reported. They show
   which gaps recur, not how often they bite in real designs. The units round 2 still
@@ -233,6 +233,63 @@ The draft's "list the pair as needing a property test" is not a finding: a findi
 that every correct use of a head raises would be noise. The export of test
 obligations is where that belongs.
 
+### 6. An undo (added after the trials' second round)
+
+`@inv inverse(a, b)`: b undoes a. The second round-2 candidate.
+
+**What the trials wrote, and what the two names are.**
+
+| Run | Written | What a and b name | As `inverse` |
+| --- | --- | --- | --- |
+| round2/8B | `@inv inverse(makePatch, undo)` on `[Undoer]` | two op names: `makePatch` is called on `[Patcher]`, `undo` on `[Api]` and `[Undoer]` | as written |
+| round2/10B | "every stage has a retreat" (eight transition lines and a comment) | two events one machine moves on, `<Advance>` and `<Retreat>` | `inverse(<Advance>, <Retreat>)` |
+
+No other `.sigil` file at hand uses the word after `@inv`. So the names are op verbs
+and a machine's triggers. Neither run named a component, a store or a shape, and each
+of those has its own way to say it: `{A} <=> {B}` for two shapes that convert both
+ways, `!>` for the route that compensates.
+
+**Arguments.** Exactly two, what is done and then what undoes it. An op is named bare,
+as a call writes it (`undo`, or `undo()`). An event is named by its glyph
+(`<Retreat>`) or bare; a trigger that only a `state` block names counts. A bare name
+that is both is the op. The same name twice is allowed (a toggle undoes itself). The
+line it is written on is not a subject: 8B wrote it on the component that performs
+the undo.
+
+**What the check reads.**
+
+| | When |
+| --- | --- |
+| `inv-dangling` (SGC302) | an argument is no op a call is written with and no event (the nearest name is offered), or is a component, store, shape or actor; the arguments are not two |
+| `inv-contradicted` (SGC303) | both are events, one machine names both, and it has a move `S -<a>-> T` between two named states where no `<b>` transition out of T returns to S or ends the machine: `<b>` leads elsewhere, or T drops it |
+| satisfies | nothing |
+
+*Two ops are taken as stated.* What an op undoes is its effect, and no call writes
+that. Comparing shapes was tried on 8B and is wrong there: `makePatch` takes
+`{EditRequest}` and returns `{Patch}`, `undo` takes `{UndoRequest}` and returns
+`{Undone}`, and the design is right (the undo reads the patch from the log and submits
+the opposite edit). A rule that asked for `undo` to take what `makePatch` returns
+would have been a false error on the one real use. For ops the head is a checked name
+and a marked pair for a property test, as `agrees` is.
+
+*Two events are judged against the machine.* That is 10B's law, and its note asks for
+exactly this check. On 10B the claim stands both ways round (`inverse(<Advance>,
+<Retreat>)` and `inverse(<Retreat>, <Advance>)`); with the `Retired -<Retreat>->
+NewReads` line removed it is contradicted at `Retired`. What is not judged, because
+the machine does not say what there is to return to: a move out of `+` or `_`, a move
+into `$`, and a self-loop (an event "ignored on purpose"). An undo that ends the
+machine (`T -<b>-> $`) is accepted: for a record's lifecycle, undone and gone can be
+the same thing (8B's `Committed -<EditUndone>-> $`). Where several `<b>` transitions
+leave T, one that returns is enough. A machine that never names `<b>` is not judged,
+and neither is a pair of one op and one event.
+
+*It answers no existing rule.* `saga-uncompensated` asks what undoes an earlier step
+when a later one fails, and is answered by a route that does it (`!>`), `@fallback`
+or `atomic`. A declared inverse says an undo exists; it does not say anything calls it
+on that failure, so it is not an answer. In 8B the undo is a user's request, never a
+compensation. `fragile-compensation` asks whether a compensating call is retried, which
+the claim does not touch.
+
 ## When the rules apply
 
 Severity follows the mode and the rule's tier, as for every check (language.md
@@ -259,7 +316,7 @@ with the question they answer:
 | `commutative`, `convergent` | `shared-writable-store`, `race`, `ordering-unstated` | concurrency | `#% deterministic` |
 | `convergent`, `pure` | `retry-without-idempotency`, `duplicate-delivery` | network | `#% in-process` |
 | `pure`, `derived` | `saga-uncompensated` | global | — |
-| `agrees` | nothing | — | — (its dangling and contradiction clauses are SGC302 and SGC303, global) |
+| `agrees`, `inverse` | nothing | — | — (their dangling and contradiction clauses are SGC302 and SGC303, global) |
 
 A head written in a document whose kind turns its question off is still read: it is
 recognised, and its contradiction is still an error in a spec. A wrong claim misleads
@@ -301,10 +358,12 @@ Made while implementing, each after checking it against real documents:
 
 ## Candidates from round 2 (not implemented; for the owner)
 
-1. **`@inv inverse(a, b)`**: an undo, a retreat for every stage. Two runs.
-2. **An order on roles** (`viewer < editor < admin`, rights upward-closed). Two runs;
+`@inv inverse(a, b)` (an undo, a retreat for every stage; two runs) was the first of
+these and is section 6.
+
+1. **An order on roles** (`viewer < editor < admin`, rights upward-closed). Two runs;
    `layers(…)` is for `@loc` tiers and was tried and dropped by the agent.
-3. **Checking that a call's return is the next call's input.** Not asked in round 1;
+2. **Checking that a call's return is the next call's input.** Not asked in round 1;
    three runs asked in round 2.
 
 Recurring and outside this RFC (no law or conversion): a guard on a transition by
@@ -323,6 +382,10 @@ against shared stores (three), a bound on staleness (four).
 - `name: a / b` in a shape was dropped with SGL193, so no clean document contained it.
   One name after the colon (`status: hit`) is still SGL193.
 - `@gather` on a `parallel` block was SGL040 (unknown modifier).
+- `inverse` was free text too. One file at hand uses it (round2/8B,
+  `inverse(makePatch, undo)`): both names are ops its calls write, so it loses its
+  "taken on trust" line (SGC301) and gains nothing. The check output of the other 311
+  files is unchanged.
 - `agrees` was free text like any other word after `@inv`. No `.sigil` file at hand
   (312, the trial designs included) uses it, so no document reads differently.
 - Rule ids added: SGC181, SGC182, SGC307, SGL200. No id is reused.

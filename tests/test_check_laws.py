@@ -3,8 +3,8 @@
 each satisfies in the flow and state rules, and what contradicts it), SGC307
 inv-key-unknown, the conversions between shapes (`=>` and `<=>` between data,
 SGC181 conversion-loss-unstated), a shape's closed cases and sums (SGC182
-branch-not-exhaustive), `parallel @gather`, and `agrees([A], [B])` (components
-that give the same answer for the same input).
+branch-not-exhaustive), `parallel @gather`, `agrees([A], [B])` (components
+that give the same answer for the same input) and `inverse(a, b)` (b undoes a).
 
 Run:  python3 -m unittest discover tests
 """
@@ -48,7 +48,7 @@ def statements(text: str, rule: str) -> list:
 class Registry(unittest.TestCase):
     def test_the_heads_are_recognised(self):
         for head in ("pure", "derived", "commutative", "convergent", "unique",
-                     "monotonic", "lossless", "drops", "agrees"):
+                     "monotonic", "lossless", "drops", "agrees", "inverse"):
             self.assertIn(head, ck.INV_HEADS)
 
     def test_the_rules_are_registered_global_and_tiered(self):
@@ -483,6 +483,155 @@ class Agrees(unittest.TestCase):
 
     def test_it_is_hidden_in_a_sketch_asked_in_craft_and_an_error_in_a_spec(self):
         text = self.text("[Router] @inv agrees([Legacy], [Fresh])", returns="{New}")
+        sev = {mode: [(f.severity, f.hidden) for f in ck.check(doc(text), mode=mode).findings
+                      if f.rule.name == "inv-contradicted"]
+               for mode in ("sketch", "craft", "spec")}
+        self.assertEqual(sev, {"sketch": [("info", True)], "craft": [("warn", False)],
+                               "spec": [("error", False)]})
+
+
+class Inverse(unittest.TestCase):
+    """`@inv inverse(a, b)`: b undoes a. Two ops as calls write them, or two
+    events a machine moves on."""
+    OPS = """
+        #!spec
+        (Member) -> [Api] : edit({EditRequest}) => {Receipt} @timeout(5s)
+        (Member) -> [Api] : undo({UndoRequest}) => {Undone} @timeout(5s)
+        [Api] @sla(p99<1s)
+        [Api] -> [Patcher] : makePatch({EditRequest}) => {Patch}
+        [Api] -> [Undoer] : undo({UndoRequest}) => {Undone}
+        %s
+    """
+    MACHINE = """
+        #!spec
+        (Operator) ~> <Begin>
+        (Operator) ~> <Advance>
+        (Operator) ~> <Retreat>
+        %s
+        state [Controller] {
+          +         -<Begin>->   Legacy
+          Legacy    -<Advance>-> Dual
+          Dual      -<Advance>-> Retired
+          %s
+          Dual      -<Retreat>-> Legacy
+          Legacy    -<Retreat>-> Legacy
+          Retired   -<Advance>-> Retired
+        }
+    """
+    BACK = "Retired   -<Retreat>-> Dual"
+    CLAIM = "[Controller] @inv inverse(<Advance>, <Retreat>)"
+
+    def hits(self, text: str) -> list:
+        return [(n, l) for n, l in found(text) if n.startswith("inv-")]
+
+    def machine(self, claim: str = CLAIM, back: str = BACK) -> str:
+        return self.MACHINE % (claim, back)
+
+    def test_two_ops_are_recognised_and_taken_as_stated(self):
+        for last in ("[Undoer] @inv inverse(makePatch, undo)",
+                     "[Api] @inv inverse(makePatch(), undo())",
+                     "[Api] @inv inverse(edit, edit)"):
+            self.assertEqual(self.hits(self.OPS % last), [], last)
+
+    def test_it_answers_no_other_rule(self):
+        with_it = set(found(self.OPS % "[Undoer] @inv inverse(makePatch, undo)"))
+        self.assertEqual(with_it, set(found(self.OPS % "")))
+
+    def test_a_name_no_call_is_written_with_dangles(self):
+        text = self.OPS % "[Undoer] @inv inverse(makePatch, undoo)"
+        self.assertEqual(self.hits(text), [("inv-dangling", 7)])
+        said = statements(text, "inv-dangling")
+        self.assertIn("`undoo`, which is no op a call is written with and no event", said[0])
+        fix = [f.hit.fix for f in ck.check(doc(text), mode="spec").findings
+               if f.rule.name == "inv-dangling"]
+        self.assertEqual(fix, ["write `undo`"])
+
+    def test_a_component_a_store_or_a_shape_is_no_step(self):
+        for other in ("[Undoer]", "|EditLog|", "{Patch}", "(Member)"):
+            said = statements(self.OPS % f"[Undoer] @inv inverse(makePatch, {other})",
+                              "inv-dangling")
+            self.assertEqual(len(said), 1, other)
+            self.assertIn(f"`{other}`, which is no op and no event", said[0])
+
+    def test_anything_but_two_arguments_dangles(self):
+        for last in ("[Undoer] @inv inverse", "[Undoer] @inv inverse()",
+                     "[Undoer] @inv inverse(undo)",
+                     "[Undoer] @inv inverse(edit, makePatch, undo)"):
+            said = statements(self.OPS % last, "inv-dangling")
+            self.assertEqual(len(said), 1, last)
+            self.assertIn("does not name two things", said[0])
+
+    def test_two_events_a_machine_takes_back_stand(self):
+        self.assertEqual(self.hits(self.machine()), [])
+        for claim in ("[Controller] @inv inverse(Advance, Retreat)",
+                      "(Operator) @inv inverse(<Retreat>, <Advance>)"):
+            self.assertEqual(self.hits(self.machine(claim)), [], claim)
+
+    def test_an_event_no_machine_names_and_nothing_draws_dangles(self):
+        text = self.machine("[Controller] @inv inverse(<Advance>, <Retrat>)")
+        self.assertEqual(self.hits(text), [("inv-dangling", 5)])
+        self.assertIn("`<Retrat>`, which is no event the design draws",
+                      statements(text, "inv-dangling")[0])
+        fix = [f.hit.fix for f in ck.check(doc(text), mode="spec").findings
+               if f.rule.name == "inv-dangling"]
+        self.assertEqual(fix, ["write `<Retreat>`"])
+
+    def test_a_trigger_only_a_machine_names_is_an_event(self):
+        text = self.machine("[Controller] @inv inverse(<Begin>, <Halt>)",
+                            "Retired   -<Halt>-> Dual")
+        self.assertEqual(self.hits(text), [])
+
+    def test_a_move_the_undo_drops_contradicts_it(self):
+        text = self.machine(back="")
+        self.assertEqual(self.hits(text), [("inv-contradicted", 5)])
+        self.assertEqual(statements(text, "inv-contradicted"), [
+            "`[Controller]` moves `Dual` to `Retired` on `<Advance>`, and `<Retreat>` "
+            "is dropped in `Retired`, not back to `Dual`, yet they are declared "
+            "`@inv inverse(<Advance>, <Retreat>)`"])
+
+    def test_a_move_the_undo_takes_elsewhere_contradicts_it(self):
+        text = self.machine(back="Retired   -<Retreat>-> Legacy")
+        said = statements(text, "inv-contradicted")
+        self.assertEqual(len(said), 1)
+        self.assertIn("`<Retreat>` leads to `Legacy`, not back to `Dual`", said[0])
+
+    def test_an_undo_that_ends_the_machine_or_a_wildcard_that_returns_stands(self):
+        for back in ("Retired   -<Retreat>-> $", "_         -<Retreat>-> Dual"):
+            self.assertNotIn("inv-contradicted", names(self.machine(back=back)), back)
+
+    def test_one_of_two_transitions_on_the_undo_returning_is_enough(self):
+        back = ("Retired   -<Retreat>-> Legacy @inv guarded\n"
+                "          Retired   -<Retreat>-> Dual @inv guarded")
+        self.assertNotIn("inv-contradicted", names(self.machine(back=back)))
+
+    def test_starts_ends_and_self_loops_are_not_judged(self):
+        text = """
+            #!spec
+            (User) ~> <Open>
+            (User) ~> <Close>
+            {Ticket} @inv inverse(<Open>, <Close>)
+            state {Ticket} {
+              +      -<Open>->  Active
+              Active -<Open>->  Active
+              Active -<Close>-> Closed
+              Closed -<Open>->  $
+            }
+        """
+        self.assertEqual([n for n in names(text) if n.startswith("inv-")], [])
+
+    def test_a_machine_that_never_names_the_undo_is_not_judged(self):
+        text = self.machine("[Controller] @inv inverse(<Advance>, <Rewind>)\n"
+                            "        (Operator) ~> <Rewind>")
+        self.assertEqual(self.hits(text), [])
+
+    def test_an_op_and_an_event_are_not_compared(self):
+        text = self.machine("[Controller] @inv inverse(<Advance>, rollback)\n"
+                            "        (Operator) -> [Controller] : rollback(id) @timeout(5s)",
+                            back="")
+        self.assertEqual(self.hits(text), [])
+
+    def test_it_is_hidden_in_a_sketch_asked_in_craft_and_an_error_in_a_spec(self):
+        text = self.machine(back="")
         sev = {mode: [(f.severity, f.hidden) for f in ck.check(doc(text), mode=mode).findings
                       if f.rule.name == "inv-contradicted"]
                for mode in ("sketch", "craft", "spec")}

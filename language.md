@@ -1088,6 +1088,7 @@ instead (last column).
 | `lossless` | a conversion loses nothing (see "Conversions") | `<=>`, when it holds both ways |
 | `drops(field, …)` | a conversion forgets exactly these fields | — |
 | `agrees([A], [B], …)` | the named components give the same answer for the same input | — |
+| `inverse(a, b)` | `b` undoes `a`: two ops, or two events a machine moves on | `{A} <=> {B}`, for two shapes |
 
 Other risks already have notation and get no `@inv` head: a bound (`^N`), a rate or
 latency (`@sla`), ownership (`@owns`, `@write(…)`), a time bound (`@timeout`,
@@ -1096,7 +1097,7 @@ state (`$`), a reply (`=>`), and "ignored on purpose" (the self-loop `S -<T>-> S
 Anything else written after `@inv` (`sorted`, `>= 0`) is a claim for readers
 that tools list as unchecked.
 
-**What the last nine state, and what reads them** (RFC 0004):
+**What the last ten state, and what reads them** (RFC 0004):
 
 - `pure` goes on a component, or on one call. A call to a pure component has no
   effect: nothing has to undo it when a later step fails, and it may be retried
@@ -1134,6 +1135,19 @@ that tools list as unchecked.
   that is no component the design draws, or fewer than two components, is
   `inv-dangling`. It answers no other rule: that two components agree is a
   property to test, and the claim marks the pair that needs the test.
+- `inverse(a, b)` names what is done and then what undoes it, and may be written
+  on any line. Two ops are named bare, as calls write them
+  (`@inv inverse(apply, undo)`); two events by glyph or bare
+  (`@inv inverse(<Advance>, <Retreat>)`). A name that is no op a call is written
+  with and no event, a component, store or shape, or anything but two arguments
+  is `inv-dangling`. Two ops are taken as stated: what an op undoes is its effect,
+  which no call writes. Two events are read against each machine that names both:
+  for every move `S -<a>-> T` between two named states, some `<b>` transition out
+  of `T` returns to `S` or ends the machine. Where `<b>` leads elsewhere, or `T`
+  drops it, the claim is contradicted (`inv-contradicted`); the transition
+  `T -<b>-> S` answers it. Moves out of `+` or `_`, moves into `$` and self-loops
+  are not judged. It answers no other rule: an undo that exists is not a route
+  that calls it, so a step that can fail after an effect still needs its `!>`.
 - A key or field these heads and `idempotent`, `dedup`, `ordered`, `cas` name
   that is one edit away from a field of the data on its line, and is none of its
   fields, is reported as a likely typo (`inv-key-unknown`, a hint).

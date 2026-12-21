@@ -17,6 +17,10 @@ module never imports it). Rules:
 component the design draws, fewer than two components) and SGC303 (an op both are
 called with, written with unrelated data).
 
+`inverse(a, b)` (RFC 0004 §6: b undoes a) is read by SGC302 (an argument that is
+no op a call is written with and no event, or not two arguments) and SGC303 (two
+events of one machine: a move on the first that the second does not take back).
+
 SGC173's declared-order clause (`@inv lock-order(…)`) lives with the lock-order
 graph in rules.state.
 
@@ -45,6 +49,7 @@ from sigil.core import graph as core_graph
 from sigil.core.lex import (ANY_GLYPH_RE, GLYPH_PREFIXES, OPEN_TO_KIND, PREFIXES_CLASS,
                             glyph_name_source)
 from sigil.analyse.rules import flow as flow_rules       # effects, for `pure`
+from sigil.analyse.rules import state as state_rules     # machines, for `inverse`
 
 
 SYNC_KINDS = ("->", "→", "<->", "*>", "?>")       # the caller waits (as rules.flow)
@@ -60,6 +65,7 @@ AGREES_KIND = "service"
 _NAME_RE = re.compile(r"[A-Za-z_][\w-]*")
 _BARE_NAME_RE = re.compile(r"[A-Za-z_][\w.-]*")
 _OP_NAME_RE = re.compile(r"\s*([A-Za-z_][\w.-]*)\s*\(")
+_OP_ARG_RE = re.compile(r"([A-Za-z_][\w.-]*)\s*(?:\(\s*\))?")    # `undo`, `undo()`
 _DATA_REF_RE = re.compile(f"{PREFIXES_CLASS}?{glyph_name_source('data', 'data')}")
 _BARE_REF_RE = re.compile(r"^\s*\$\{[^}]*\}\s*$")
 _ARITHMETIC_RE = re.compile(r"[-+*/]")
@@ -385,6 +391,9 @@ def find_dangling(ck, f: Facts):
         if inv.head == "agrees":
             yield from unnamed_subject_hits(ck, f, inv)
             continue
+        if inv.head == "inverse":
+            yield from unnamed_step_hits(ck, f, inv)
+            continue
         missing = [r for r in glyph_refs(inv.arg) if not drawn(f, r)]
         if missing:
             yield from (undrawn_hit(ck, f, inv, r) for r in missing)
@@ -501,6 +510,91 @@ def unnamed_subject_hits(ck, f: Facts, inv: Inv):
             "two or more components in parentheses (`@inv agrees([A], [B])`)")
 
 
+class Step(NamedTuple):
+    """One argument of `inverse(…)`: as written, what it names ("op", "event", ""
+    for a glyph that is neither, None for a name the design never writes) and
+    the name."""
+    text: str
+    kind: Optional[str]
+    name: str
+
+
+def op_names(f: Facts) -> list:
+    """The op names calls are written with (`: name(…)`), in written order."""
+    found = (_OP_NAME_RE.match(w.call.op or "") for w in f.flows if w.call is not None)
+    return list(dict.fromkeys(m.group(1) for m in found if m))
+
+
+def trigger_name(label: str) -> str:
+    """A transition's trigger as an event name: `<Advance>` → "Advance"."""
+    return label[1:-1].strip() if label.startswith("<") and label.endswith(">") else ""
+
+
+def event_names(f: Facts) -> list:
+    """The events the design draws and the triggers its machines name."""
+    drawn = [n.name for n in f.nodes.values() if n.kind == "event"]
+    triggers = [trigger_name(t.label) for m in state_rules.facts_of(f.doc).machines
+                for t in m.transitions]
+    return list(dict.fromkeys(n for n in drawn + triggers if n))
+
+
+def inverse_steps(f: Facts, inv: Inv) -> list:
+    """The arguments of `inverse(…)`, in written order. An op is named bare, as a
+    call writes it (`undo`, `undo()`); an event by its glyph (`<Retreat>`) or
+    bare. A bare name that is both is the op."""
+    ops, events = set(op_names(f)), {n.lower() for n in event_names(f)}
+    out = []
+    for text in paren_args(inv.arg):
+        body = text.lstrip(GLYPH_PREFIXES).strip()
+        bare = _OP_ARG_RE.fullmatch(body)
+        if bare:
+            name = bare.group(1)
+            kind = "op" if name in ops else "event" if name.lower() in events else None
+        elif ANY_GLYPH_RE.fullmatch(body) and OPEN_TO_KIND.get(body[0]) == "event":
+            name = body[1:-1].strip()
+            kind = "event" if name.lower() in events else None
+        else:
+            name, kind = body, ""
+        out.append(Step(text, kind, name))
+    return out
+
+
+def unnamed_step_hits(ck, f: Facts, inv: Inv):
+    """`inverse(…)` naming what is no op a call is written with and no event, or
+    not naming two things: there is nothing to pair."""
+    found = inverse_steps(f, inv)
+    for s in found:
+        if s.kind:
+            continue
+        if s.kind is None:
+            glyph = s.text.lstrip(GLYPH_PREFIXES).startswith("<")
+            known = event_names(f) if glyph else op_names(f) + event_names(f)
+            near = ck.nearest_name(s.name, sorted(known))
+            shown = f"<{near}>" if near and (glyph or near not in op_names(f)) else near
+            what = "no event the design draws" if glyph else (
+                "no op a call is written with and no event")
+            yield dangling_hit(
+                ck, inv, f"`@inv {inv.arg}` names `{s.text}`, which is {what}",
+                f"`{s.text}` is {what}." + (f" Did you mean `{shown}`?" if near else
+                                           " What does it name?"),
+                f"write `{shown}`" if near else "name an op some call is written with "
+                                                "(`: undo(…)`), or an event")
+        else:
+            yield dangling_hit(
+                ck, inv, f"`@inv {inv.arg}` names `{s.text}`, which is no op and no "
+                         "event: `inverse` pairs what is done with what undoes it",
+                f"`{s.text}` is no op and no event. What is done, and what undoes it?",
+                "name the two ops as calls write them (`inverse(apply, undo)`) or the "
+                "two events (`inverse(<Advance>, <Retreat>)`); `{A} <=> {B}` says two "
+                "shapes convert both ways")
+    if len(found) != 2:
+        yield dangling_hit(
+            ck, inv, f"`@inv {inv.arg}` does not name two things: what is done, then "
+                     "what undoes it",
+            "`inverse` pairs what is done with what undoes it. Which two?",
+            "two ops or two events in parentheses (`@inv inverse(apply, undo)`)")
+
+
 def conversions_at(f: Facts, line: int) -> list:
     """The conversions written on a line: a `=>` between two data glyphs."""
     return [e for g, _o, _l in f.doc.graphs for e in g.edges
@@ -591,6 +685,8 @@ def find_contradicted(ck, f: Facts):
             yield from kept_field_hits(ck, f, inv)
         elif inv.head == "agrees":
             yield from disagreeing_hits(ck, f, inv)
+        elif inv.head == "inverse":
+            yield from not_taken_back_hits(ck, f, inv)
         elif inv.head in FIELD_HEADS and not field_args(inv.arg):
             yield contradicted_hit(
                 ck, inv, f"`@inv {inv.arg}` names no field",
@@ -828,6 +924,44 @@ def disagreeing_hits(ck, f: Facts, inv: Inv):
                         f"{shown(theirs)} on {f.label(b)}. How do they agree?",
                         "a conversion between the shapes (`{A} => {B}`, `{A} <=> {B}`), "
                         "the same shape on both, or drop `agrees`")
+
+
+def labelled(t, name: str) -> bool:
+    return trigger_name(t.label).lower() == name.lower()
+
+
+def not_taken_back_hits(ck, f: Facts, inv: Inv):
+    """`@inv inverse(<A>, <B>)` over a machine that names both triggers: a move
+    `S -<A>-> T` between two named states where no `<B>` transition out of T
+    returns to S or ends the machine (it goes elsewhere, or T drops `<B>`).
+    Moves out of `+` and `_`, moves into `$` and self-loops are not judged: the
+    machine does not say what state there is to return to. Two ops are taken as
+    stated: what an op undoes is its effect, which no call writes."""
+    steps = inverse_steps(f, inv)
+    if len(steps) != 2 or any(s.kind != "event" for s in steps):
+        return
+    did, undo = steps[0].name, steps[1].name
+    for m in state_rules.facts_of(f.doc).machines:
+        if not any(labelled(t, undo) for t in m.transitions):
+            continue
+        for t in m.transitions:
+            if not labelled(t, did) or t.src == t.dst:
+                continue
+            if t.src not in m.states or t.dst not in m.states:
+                continue
+            back = [b for b in m.outgoing(t.dst) if labelled(b, undo)]
+            if any(b.dst == t.src or b.dst in m.end for b in back):
+                continue
+            src, dst = m.name(t.src), m.name(t.dst)
+            where = (f"leads to `{m.name(back[0].dst)}`" if back else
+                     f"is dropped in `{dst}`")
+            yield contradicted_hit(
+                ck, inv, f"`{m.owner_glyph}` moves `{src}` to `{dst}` on `{t.label}`, "
+                         f"and `<{undo}>` {where}, not back to `{src}`, yet they are "
+                         f"declared `@inv {inv.arg}`",
+                f"After `{src} -{t.label}-> {dst}`, `<{undo}>` {where}. How does it "
+                f"undo the move?",
+                f"a transition `{dst} -<{undo}>-> {src}`, or drop `inverse`")
 
 
 def order_bound_hits(ck, f: Facts, inv: Inv):
