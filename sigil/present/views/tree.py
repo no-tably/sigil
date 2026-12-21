@@ -1387,8 +1387,8 @@ def _bundle_lanes(lanes, joins: dict) -> list:
             out.setdefault(key(ln), []).append(ln)
         return out.values()
 
-    def look(ln):
-        return (ln.wire.role, ln.wire.kind, ln.wire.colour)
+    def look(ln):                               # a trunk has one stroke and one source mark
+        return (ln.wire.role, ln.wire.kind, ln.wire.colour, _both_ways(ln.wire))
 
     rest = [ln for ln in lanes if not _bundlable(ln, joins)]
     out, single = [], []
@@ -1473,11 +1473,20 @@ def _plug_rows(lanes) -> dict:
 EMIT_MARK = "›"          # the source of a lane that carries an emitted event
 
 
+def _both_ways(w) -> bool:
+    """A head at both ends: a call and its reply (`<->`), or a conversion that
+    holds both ways (`<=>`, Edge.mutual) — as the flow and graph views read it."""
+    return w.kind == "<->" or bool(getattr(w.edge, "mutual", False))
+
+
 def _source_mark(w) -> str:
     """The mark at a lane's source tap: `›` for an emitted event (a failure
-    emission keeps its ✖), else the arrow's own source mark."""
+    emission keeps its ✖), `▶` for a wire that holds both ways (_both_ways; its
+    row also gets the ◀), else the arrow's own source mark."""
     if w.role == "emit" and w.kind != "!>":
         return EMIT_MARK
+    if _both_ways(w):
+        return kit.SOURCE_MARK["<->"]
     return kit.SOURCE_MARK.get(w.kind, "●")
 
 
@@ -1497,21 +1506,21 @@ def _draw_lanes(cv: kit.Canvas, lanes, ends, *, muted_sources: bool = False):
             cv.path([(ln.x, ln.lo), (ln.x, ln.hi)], ln.wire.kind, ln.style)
             verticals |= {(ln.x, y) for y in range(ln.lo, ln.hi + 1)}
 
-    taps = {}                                   # y → [(lane x, kind, style, role, mark)]
+    taps = {}                                   # y → [(lane x, kind, style, role, mark, both ways)]
     source_style = {}                           # (x, y) → its source mark's style
     for ln in lanes:
-        mark = _source_mark(ln.wire)
+        mark, both = _source_mark(ln.wire), _both_ways(ln.wire)
         if ln.bound:                            # a run out to its plug, which says which way
             for y in ln.sy or ln.dy:
                 taps.setdefault(y, []).append((ln.x, ln.wire.kind, ln.style, "src",
-                                               ln.bound[0]))
+                                               ln.bound[0], False))
             continue
         for y in ln.sy:
-            taps.setdefault(y, []).append((ln.x, ln.wire.kind, ln.style, "src", mark))
+            taps.setdefault(y, []).append((ln.x, ln.wire.kind, ln.style, "src", mark, both))
             if muted_sources:
                 source_style[(ln.x, y)] = kit.wire_style(ln.wire, "inactive")
         for y in ln.dy:
-            taps.setdefault(y, []).append((ln.x, ln.wire.kind, ln.style, "dst", mark))
+            taps.setdefault(y, []).append((ln.x, ln.wire.kind, ln.style, "dst", mark, both))
 
     heads = []
     for y, row_taps in taps.items():
@@ -1527,17 +1536,17 @@ def _draw_lanes(cv: kit.Canvas, lanes, ends, *, muted_sources: bool = False):
         into = set()
         # nearest first: the lane whose stroke reaches the ◀ owns the cells it
         # shares with farther incoming lanes, so the colours follow the lines
-        for x1, kind, style, role, _mark in sorted(order, key=lambda t: t[0]):
+        for x1, kind, style, role, _mark, _both in sorted(order, key=lambda t: t[0]):
             if role == "dst":
                 into |= cv.run(ends[y] + 2, x1, y, kind, style, hops)
         nearest = min((t[0] for t in row_taps if t[3] == "dst"), default=-1)
         into = {cell for cell in into if cell[0] <= nearest}
-        for x1, kind, style, role, _mark in order:
+        for x1, kind, style, role, _mark, both in order:
             if role == "src":
-                x0 = ends[y] + (2 if kind == "<->" else 1)
+                x0 = ends[y] + (2 if both else 1)
                 cv.run(x0, x1, y, kind, style, hops, fixed=into)
-        for x1, kind, style, role, mark in order:
-            both = kind == "<->" and role == "src"
+        for x1, kind, style, role, mark, both in order:
+            both = both and role == "src"
             if role == "src":
                 heads.append((x1, y, mark, source_style.get((x1, y), style)))
             # one ◀ per row, in the colour of the lane whose stroke runs into it
