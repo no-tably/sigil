@@ -206,6 +206,7 @@ if (out.errors.length === 0) {
   reg.setFlag('sigil-display', 'auto')
   await step('hc display', () => command.handler('display', ctx))
   await step('hc opens', () => call({ file, view: 'tree' }))
+  await step('hc reused, flow named', () => call({ view: 'flow' }))
   await step('hc reused', () => call({ view: 'graph' }))
   process.env.HC_TERMINAL_SOCKET = file // not a socket: the core is down, so not hc
   await step('hc stale socket', () => command.handler('display', ctx))

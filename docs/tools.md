@@ -1106,7 +1106,11 @@ the new value and the next view draws there.
   only a new session opens a second view). A run starts where the agent asked: the
   file's flags carry `frame` and `play` as `sigil view`'s `--frame` and `--play` (a run
   with neither starts on its last frame, as in the pane), and the reply reads the
-  run at that frame. From there the split's own keys drive it.
+  run at that frame. From there the split's own keys drive it. The live view opens
+  as it was last left unless a flag says otherwise, so the file's flags always
+  carry the view once a call, a word or a key has named one (`--flow` too, though
+  it is the default). A view nobody has named is left out, and the live view opens
+  in its saved one.
 - `auto`, the default, picks `multiplex` inside a multiplexer and `mod` otherwise.
   The multiplexer is the first of: Herdr Core (`HC_TERMINAL_ID` set and
   `HC_TERMINAL_SOCKET` naming a socket that is there; `HERDR_ENV` is unset inside it),
