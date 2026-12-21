@@ -89,6 +89,7 @@ from functools import cached_property
 from typing import Callable, Iterator, NamedTuple, Optional
 
 from sigil.core import graph as core_graph
+from sigil.analyse.rules import inv as inv_rules       # field_args, for `unique(field)`
 from sigil.analyse.rules import state as state_rules   # the shared static facts
 
 # The modifiers that bound a wait on a join (catalog §3 SGC206 "Declare").
@@ -813,6 +814,17 @@ def machine_drops(m, d: Delivery, ds: list) -> bool:
     return step(m, state, d.label)[1]
 
 
+def begins_another(m, d: Delivery) -> bool:
+    """d is an event that begins a record of m (a `+` trigger) and met the run's
+    record already begun and not ended, where no transition took it. A run is
+    one record's story, so when the design says there are many, one per key
+    (TraceFacts.per_key), this is another record beginning, not an event this
+    one dropped (RFC 0006). At `$` the `+` transitions take it (step): the
+    record after this one."""
+    return (not d.accepted and d.state not in m.start and d.state not in m.end
+            and any(t.label == d.label for t in m.transitions if t.src in m.start))
+
+
 class Drops(NamedTuple):
     early: list              # dropped while the owner is in `+` (an ordering question)
     always: list             # dropped in every order (no reordering explains it)
@@ -1055,7 +1067,8 @@ def machine_notes(tf: "TraceFacts", ds: tuple) -> tuple:
         m = tf.machines.get(owner)
         if m is None:
             continue
-        mine = [d for d in ds if d.owner == owner]
+        many = owner in tf.per_key
+        mine = [d for d in ds if d.owner == owner and not (many and begins_another(m, d))]
         pairs = Reorders(m, mine)
         split = drops(m, mine, pairs)
         seen = set()
@@ -1078,7 +1091,13 @@ def race_notes(tf: "TraceFacts", rf: RunFacts) -> tuple:
     def open_one(c: Clash) -> bool:
         ident = c.writer.wire
         return (ident in tf.wires and c.other.wire in tf.wires and ident not in found
-                and not resolved(st, f, c))
+                and not own_instance(c) and not resolved(st, f, c))
+
+    def own_instance(c: Clash) -> bool:
+        """A write against its own copy (an entry with concurrent callers) into
+        a store each instance of that entry has one of (RFC 0007)."""
+        return c.writer is c.other and rf.entries.get(c.writer.episode) in f.private(
+            c.writer.store, tf.principal(tf.wires[c.writer.wire]))
 
     for c in iter_clashes(rf.accesses, tf.episodes_self_concurrent(rf), rf.together, open_one):
         found[c.writer.wire] = c
@@ -1200,6 +1219,20 @@ class TraceFacts:
     def _ordering_declared(self) -> dict:
         st, f = state_rules, self.state
         return {owner: ordering_declared(st, f, m) for owner, m in self.machines.items()}
+
+    @cached_property
+    def per_key(self) -> frozenset:
+        """The owners of the machines that are one per key: a record (a data
+        glyph) that states `@inv unique(field)`, on its own line or after its
+        block's `}`. No two records share the field, so each has a machine of
+        its own and the run's is one of them (RFC 0006)."""
+        st, f = state_rules, self.state
+
+        def keyed(m) -> bool:
+            args = st.inv_args(f.mods.get(m.owner, ())) + st.state_block_invs(m)
+            return any(st.inv_head(a) == "unique" and inv_rules.field_args(a) for a in args)
+
+        return frozenset(m.owner for m in f.machines if m.data and keyed(m))
 
     def ordering_declared(self, owner: str) -> bool:
         """The machine's order is stated (SGC205 asks nothing of it)."""

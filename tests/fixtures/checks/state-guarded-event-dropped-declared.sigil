@@ -1,0 +1,12 @@
+#!craft
+# SGC140 guarded-event-dropped — the guard names only the state that takes <Paid>.
+# expect: 10:SGC205
+# expect: 11:SGC147
+
+[Checkout] ~> <Placed>
+[Payments] ?> {Order}.state = Open ~> <Paid>
+
+state {Order} {
+  +     -<Placed>->  Open
+  Open  -<Paid>->    Settled
+}

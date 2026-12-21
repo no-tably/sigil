@@ -18,10 +18,32 @@ closed, and the checks read it.
   `drops(field, …)` on a conversion. Each is checked against the wiring where it can
   be: a `pure` component that writes, a `derived` store an actor writes, a
   `commutative` store overwritten with a carried value are `inv-contradicted`.
+- **`@inv agrees([A], [B], …)`.** The named components give the same answer for the
+  same input: an old and a new implementation, a dry run and the real one, the
+  plug-ins behind one role. A name that is no component of the design is
+  `inv-dangling`; an op both are called with, written with unrelated data on the two
+  (no shared shape and no conversion between them), is `inv-contradicted`.
+- **`@inv inverse(a, b)`.** `b` undoes `a`: two ops as calls write them
+  (`inverse(apply, undo)`), or two events a machine moves on
+  (`inverse(<Advance>, <Retreat>)`). A name that is no op and no event is
+  `inv-dangling`; a machine move on the first event that the second does not take
+  back is `inv-contradicted`.
+- **`@inv ranks(a < b < c)`.** An order on roles, lowest first: whoever may do a
+  thing, everyone ranked above may too. The names are principals of the permission
+  graph or the cases of a field (`role: viewer / editor / admin`). A store whose
+  `@read(…)` / `@write(…)` list names a principal and not one ranked above it is
+  `inv-contradicted`; a name the design never writes is `inv-dangling`.
 - **Conversions between shapes.** `{A} => {B}` between two data glyphs declares that
   an A can be turned into a B, and `{A} <=> {B}` that they hold the same
   information. `conversion-loss-unstated` (SGC181) asks about a field the target
   does not have.
+- **Where a conversion's fields go.** A conversion may carry a body,
+  `{OrderV1} => {OrderV2} { … }`, with one line per renamed, split, merged or
+  defaulted field: `name => given_name, family_name`, `total => amount`,
+  `_ => currency` (`_`: no source). A field a line names is not lost; `lossless` on
+  a conversion with a body is `inv-contradicted` by a field that goes nowhere;
+  `conversion-unsourced-field` (SGC183, a hint) asks about a required field of the
+  target nothing fills. A line that is no mapping is lint SGL201.
 - **Closed cases.** A field may list the names it takes (`status: hit / miss`), a
   one-line `{Event} := {Placed} / {Paid}` is a sum, and `branch-not-exhaustive`
   (SGC182) names the cases no arm of a `branch on` takes.
@@ -29,6 +51,34 @@ closed, and the checks read it.
   any did: for validation that reports every problem, not the first.
 - **`inv-key-unknown`** (SGC307, a hint): a keyed invariant whose key is one edit
   away from a field of the data on its line.
+- **`stale-derived-read`** (SGC137, a hint): a component writes a source of a
+  `derived(…)` store and then reads that store, which another component keeps.
+  `@inv consistent(read-your-writes)` or `consistent(eventual)` answers it.
+- **How stale a copy may be** ([RFC 0008](./rfcs/0008-staleness-bounds.md), a draft).
+  `@inv consistent(eventual, lag<5s)` on a store says it is at most five seconds
+  behind what it copies. `lag-bound-unmet` (SGC308, advisory) reports a write into
+  the store whose stated worst case, or a writer whose `@sla` percentile, is above
+  the bound; a bound that is no duration is `inv-contradicted`.
+- **Only in certain states** ([RFC 0005](./rfcs/0005-state-guards.md), a draft). No
+  notation is added: a condition on a glyph's `.state` (`?> {Order}.state = Placed`)
+  is now read against the machine that glyph owns. `guard-state-unknown` (SGC149,
+  advisory) reports a condition on a state the machine does not have, and
+  `guarded-event-dropped` (SGC140, advisory) a guarded raise of an event in a state
+  where no transition takes it. A condition written as a transition's `@inv` is
+  its guard, and is no longer listed by `inv-unchecked`.
+- **One store per instance** ([RFC 0007](./rfcs/0007-instance-stores.md), a draft). No
+  notation is added: a store written under a component in a composition tree
+  (`[Phone]×N` with `\-> |Local|` beneath it) exists once per instance of that
+  component, and a store written outside every tree once for all. `race` (SGC204)
+  and `lost-update` (SGC133) no longer count the parent's instances as contending
+  for such a store, and a part of a component that has instances is now read as
+  running once in each, so the shared store it reaches is asked about.
+- **One machine per record** ([RFC 0006](./rfcs/0006-addressed-events.md), a draft). No
+  notation is added: `@inv unique(field)` on a record that owns a state machine
+  (`{Order} @inv unique(order_id)`) says each record has a machine of its own. The
+  event that begins a record, arriving while the one a run follows is already
+  begun, then begins another: `event-ignored` (SGC203) and `ordering-unstated`
+  (SGC205) leave it out, and no state has to list it as ignored.
 
 ### Fixed
 

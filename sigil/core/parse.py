@@ -21,10 +21,11 @@ from sigil.core.lex import (  # noqa: F401  (also read as parse.<name> by the mo
     ALIAS_REF, BLOCK_SENTINEL, BRANCH_RE, GLYPH_BRACKETS, GLYPH_RE, OP_TARGET_RE,
     OPEN_TO_KIND, strip_comment)
 from sigil.core.graph import (  # noqa: F401  (also read as parse.<name>)
-    Access, Block, Declared, Dropped, Edge, Field, Graph, Join, Node, Note, Section, TreeEntry,
+    Access, Block, Declared, Dropped, Edge, Field, Graph, Join, Mapping, Node, Note, Section,
+    TreeEntry,
     Trigger, mk_id, walk_breadth, walk_depth)
 from sigil.core.statements import (
-    BlockClose, BlockMods, BlockOpen, Blank, Declaration, Definition, Doc, Flow,
+    BlockClose, BlockMods, BlockOpen, Blank, Declaration, Definition, Doc, Flow, MapLine,
     Note as NoteItem, SectionHead, StateEnd, StateHead, Walk, field_name, is_shape,
     level_statements, read_document, read_field_cases, read_fields, sum_cases)
 from sigil.core.comments import is_ack_line, link_text, prose_lines
@@ -651,6 +652,8 @@ class _Frame:
         self.idx = idx
         self.arm = None           # branch: index of the arm being read
         self.subjects = []        # subjects of the body's own statements
+        self.converts = None      # a conversion's body: the edges it is the body of
+        self.maps = []            # … and its lines, as Mapping
 
 
 class _Builder:
@@ -688,6 +691,7 @@ class _Builder:
         # continuation lines after it take.
         self.frames: list = []
         self.after_block = None
+        self.after_mapping = ()           # the conversion whose body's `}` was just read
         # Composition tree state: open branches as (column, tree index), and the last
         # plain glyph line a branch could hang under: [column, node id, tree index|None,
         # line].
@@ -756,6 +760,8 @@ class _Builder:
                 self._block_close(it.line)
             elif isinstance(it, BlockMods):
                 self._block_mods(it)
+            elif isinstance(it, MapLine):
+                self._map_line(it)
         return self._end(self.doc.end)
 
     def _end(self, n: int) -> Graph:
@@ -765,7 +771,7 @@ class _Builder:
                 self._drop(k, "unclosed")
         while self.frames:                  # a block left open at the end of the text
             if self.frames[-1].idx is None:
-                self.frames.pop()
+                self._block_close(n - 1)
             else:
                 self._close_block(n - 1)
         self._detach()
@@ -1005,10 +1011,14 @@ class _Builder:
         ordinary flows (recorded as the block's members / edges / arms). A dialect
         keyword's block is no Block: its statements are read as if it were not
         there."""
+        self.after_mapping = ()
         if it.kind == "keyword":
             self.frames.append(_Frame(None))
             return
         k = it.line
+        if it.kind == "mapping":
+            self._mapping_open(it)
+            return
         refs, mods, owned = [], [], []
         if it.kind == "owns":
             # The header is itself a statement: the owner node (+ its @owns modifier).
@@ -1045,9 +1055,34 @@ class _Builder:
         if it.kind != "owns":               # the owns header attached to its owner
             self.attach_block(len(self.graph.blocks) - 1, k, it.rest)
 
+    def _mapping_open(self, it: BlockOpen):
+        """`{A} => {B} {`: the header is the conversion, an ordinary statement; its
+        body is no Block (it draws nothing) and its lines become the conversion's
+        Edge.mapping when the body closes."""
+        out = {}
+        self._flow_line(it.line, it.header, None, out=out)
+        fr = _Frame(None)
+        fr.converts = [e for e in out.get("edges", ()) if e.kind == "=>" and not e.implied]
+        for e in fr.converts:
+            e.mapping = ()
+        self.frames.append(fr)
+
+    def _map_line(self, it: MapLine):
+        """A line of a conversion's body: it draws nothing, and the comments
+        waiting above it are its own."""
+        fr = self.frames[-1] if self.frames else None
+        if fr is not None and fr.converts is not None and it.sources is not None:
+            fr.maps.append(Mapping(it.sources, it.targets, self.ln(it.line)))
+        self.anchor = None
+        self.attach(None, it.line)
+
     def _block_close(self, k: int):
+        self.after_mapping = ()
         if self.frames and self.frames[-1].idx is None:
-            self.frames.pop()
+            fr = self.frames.pop()
+            for e in fr.converts or ():
+                e.mapping = tuple(fr.maps)
+            self.after_mapping = tuple(fr.converts or ())
             return
         self._close_block(k)
 
@@ -1067,7 +1102,13 @@ class _Builder:
         self.after_block = fr.idx
 
     def _block_mods(self, it: BlockMods):
-        """`} @inv …` after a block's `}`: the block's own modifiers."""
+        """`} @inv …` after a block's `}`: the block's own modifiers; after a
+        conversion's body, the conversion's."""
+        if self.after_mapping:
+            for e in self.after_mapping:
+                for p in scan_mods(it.text.strip()):
+                    _add_mod(e.mods, p)
+            return
         if self.after_block is None:
             return
         b = self.graph.blocks[self.after_block]

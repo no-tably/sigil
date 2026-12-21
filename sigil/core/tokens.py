@@ -209,6 +209,42 @@ def glyph_spans(text: str) -> list:
             for kind, pat in GLYPH_PATTERNS.items() for m in pat.finditer(code)]
 
 
+class StateCondition(NamedTuple):
+    """A condition on a glyph's state, as written (`{Order}.state = Placed`,
+    `[Link].state ∈ {Up, Slow}`, `{Order}.state != Paid`): the glyph's `kind` and
+    `name`, the state names it lists, `negated` for `!=` and `∉`, and its columns
+    in the text."""
+    kind: str
+    name: str
+    values: tuple
+    negated: bool
+    start: int
+    end: int
+
+
+_STATE_CONDITION_RE = re.compile(
+    r"\.state(?![\w.])\s*(∈|∉|!=|==|=(?![=>]))\s*(\{[^{}]*\}|[A-Za-z_][\w-]*)")
+_STATE_NAME_RE = re.compile(r"[A-Za-z_][\w-]*$")
+
+
+def state_conditions(text: str) -> list:
+    """Every condition on a glyph's `.state` that `text` (a line's code) writes,
+    in column order. What is compared with no state name (`.state == 3`, `.state >=
+    2`) is no such condition, and a set's member that is no plain name is left out."""
+    code = mask_strings(text)
+    out = []
+    for span in glyph_spans(code):
+        m = _STATE_CONDITION_RE.match(code, span.end)
+        if m is None:
+            continue
+        listed = m.group(2)
+        items = listed[1:-1].split(",") if listed.startswith("{") else [listed]
+        values = tuple(v.strip() for v in items if _STATE_NAME_RE.match(v.strip()))
+        out.append(StateCondition(span.kind, span.name, values, m.group(1) in ("!=", "∉"),
+                                  span.start, m.end()))
+    return sorted(out, key=lambda c: c.start)
+
+
 # ---------------------------------------------------------------------------
 # Tokens
 # ---------------------------------------------------------------------------

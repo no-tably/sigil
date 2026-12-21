@@ -88,6 +88,7 @@ class Severity(unittest.TestCase):
         "SGL194": "warn",       # a `{X}.f` naming no field of X's shape (0.6.10)
         "SGL195": "error",      # a name holding a control or format character (0.6.11)
         "SGL200": "error",      # `<=>` anywhere but between two data glyphs (RFC 0004)
+        "SGL201": "error",      # a line of a conversion's body that is no mapping (RFC 0004)
     }
 
     def test_table_matches_the_catalog(self):

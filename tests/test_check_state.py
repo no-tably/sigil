@@ -92,7 +92,8 @@ class Registration(unittest.TestCase):
     TIERS = {
         "SGC003": "advisory", "SGC131": "advisory", "SGC132": "binding",
         "SGC133": "advisory", "SGC134": "advisory", "SGC135": "advisory",
-        "SGC136": "hint", "SGC141": "binding", "SGC142": "hint", "SGC143": "binding",
+        "SGC136": "hint", "SGC137": "hint", "SGC140": "advisory", "SGC149": "advisory",
+        "SGC141": "binding", "SGC142": "hint", "SGC143": "binding",
         "SGC144": "advisory", "SGC145": "hint", "SGC146": "hint", "SGC147": "advisory",
         "SGC148": "advisory", "SGC151": "advisory", "SGC152": "advisory",
         "SGC153": "hint", "SGC171": "advisory", "SGC172": "advisory",
@@ -284,6 +285,8 @@ class Fixtures(unittest.TestCase):
                  "ambiguous-transition-invs": "SGC143", "no-exit-self-loop": "SGC144",
                  "no-exit-retention": "SGC144", "async-cycle-scheduled": "SGC152",
                  "shared-data-order-chained": "SGC136", "unbounded-loop-pop": "SGC153",
+                 "stale-derived-read-in-step": "SGC137",
+                 "guarded-event-dropped-self-loop": "SGC140",
                  "unbounded-recursion-exit": "SGC151",
                  "shared-writable-store-unknown-declared": "SGC131",
                  "race-from-data": "SGC204", "expansion-escape-outer-bound": "SGC172",
@@ -299,6 +302,109 @@ class Fixtures(unittest.TestCase):
                 errors = [d.format() for d in lint.lint(path.read_text(encoding="utf-8"))
                           .diagnostics if d.severity == "error"]
                 self.assertEqual(errors, [])
+
+
+class InstanceStores(unittest.TestCase):
+    """RFC 0007: a store written as a part of a component that has instances
+    exists once per instance, and that component's count does not make the
+    instance's own parts contend for it."""
+
+    FLEET = """
+        [Region]×3
+            \\-> [Router]
+            \\-> [Pool]×5
+                \\-> [Worker]
+            \\-> [Cluster]×4
+                \\-> [Api]
+                \\-> |Disk|
+        [Api] -> |Disk| : get() => {Row}
+        [Api] -> |Disk| : put(${state.n})
+        [Router] -> |Disk| : put({Row})
+        [Worker] -> |Disk| : put({Row})
+        [Batch] -> |Disk| : put({Row})
+        """
+
+    def facts(self, text):
+        return cs.facts_of(ck.Doc(textwrap.dedent(text).lstrip("\n"), "spec", 2, frozenset()))
+
+    def test_a_store_s_home_is_its_ancestors_nearest_first(self):
+        f = self.facts(self.FLEET)
+        self.assertEqual(f.home("Disk_store"), ("Cluster_service", "Region_service"))
+        self.assertEqual(f.home("Region_service"), ())
+        self.assertEqual(f.home("Batch_service"), ())
+
+    def test_private_is_what_the_store_and_the_principal_share(self):
+        f = self.facts(self.FLEET)
+        both = frozenset({"Cluster_service", "Region_service"})
+        self.assertEqual(f.private("Disk_store", "Api_service"), both)
+        self.assertEqual(f.private("Disk_store", "Cluster_service"), both)
+        self.assertEqual(f.private("Disk_store", "Router_service"), frozenset({"Region_service"}))
+        self.assertEqual(f.private("Disk_store", "Batch_service"), frozenset())
+
+    def test_only_counts_inside_the_instance_make_its_parts_contend(self):
+        f = self.facts(self.FLEET)
+        self.assertFalse(f.overlaps_itself("Api_service", "Disk_store"))       # one per cluster
+        self.assertFalse(f.overlaps_itself("Router_service", "Disk_store"))    # one per region
+        self.assertTrue(f.overlaps_itself("Worker_service", "Disk_store"))     # five pools a region
+        self.assertFalse(f.overlaps_itself("Batch_service", "Disk_store"))     # one, outside
+
+    def test_a_part_of_an_instanced_component_runs_concurrently(self):
+        f = self.facts(self.FLEET)
+        for part in ("Router_service", "Pool_service", "Worker_service", "Api_service"):
+            self.assertIn(part, f.concurrent)
+        self.assertNotIn("Batch_service", f.concurrent)
+
+    def test_a_data_part_is_no_concurrent_caller(self):
+        f = self.facts("""
+            [Ship]
+                \\-*-> [Bullet]
+                    \\-& {Damage}
+            {Damage} -> [Combat] -> |Score| : put({Hit})
+            """)
+        self.assertNotIn("Combat_service", f.concurrent)
+
+    def test_lost_update_is_not_asked_of_an_instance_s_own_store(self):
+        f = self.facts(self.FLEET)
+        self.assertEqual(list(cs.find_lost_update(ck, f)), [])
+        flat = self.facts(self.FLEET.replace("        \\-> |Disk|\n", ""))
+        self.assertEqual([h.line for h in cs.find_lost_update(ck, flat)], [8])
+
+    def test_a_store_under_two_parents_reads_as_before(self):
+        f = self.facts("""
+            [Phone]×N
+                \\-> [Replica]
+                \\-> |Local|
+            [Tablet]
+                \\-> |Local|
+            [Replica] -> |Local| : put({Item})
+            """)
+        self.assertEqual(f.home("Local_store"), ())
+        self.assertTrue(f.overlaps_itself("Replica_service", "Local_store"))
+
+    def test_a_tree_without_instances_changes_nothing(self):
+        f = self.facts("""
+            [Catalog]
+                \\-> [Index]
+                \\-> |Listings|
+            (Shopper) -> [Index] -> |Listings| : put({Item})
+            """)
+        self.assertEqual(f.concurrent, frozenset())
+        self.assertFalse(f.overlaps_itself("Index_service", "Listings_store"))
+
+    def test_many_callers_of_one_instance_still_contend(self):
+        rep = check_state("""
+            [Phone]×N
+                \\-> [Replica]
+                \\-> |Local|
+            (Member)×N -> [Replica] : add()
+            [Replica] -> |Local| : put({Item})
+            """, mode="spec")
+        self.assertEqual(found(rep, "SGC204"), [(5, "SGC204")])
+
+    def test_the_instanced_entry_s_own_store(self):
+        path = _FIXTURES / "trace-204-instance-entry.sigil"
+        rep = ck.check(path.read_text(encoding="utf-8"), registry=state_registry())
+        self.assertEqual(found(rep, "SGC204"), [(8, "SGC204")])
 
 
 def with_flow(text, mode=None):

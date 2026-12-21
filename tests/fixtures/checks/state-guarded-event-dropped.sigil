@@ -1,0 +1,13 @@
+#!craft
+# SGC140 guarded-event-dropped — <Paid> may be raised while the order is Settled, where nothing takes it.
+# expect: 8:SGC140
+# expect: 11:SGC205
+# expect: 12:SGC147
+
+[Checkout] ~> <Placed>
+[Payments] ?> {Order}.state ∈ {Open, Settled} ~> <Paid>
+
+state {Order} {
+  +     -<Placed>->  Open
+  Open  -<Paid>->    Settled
+}

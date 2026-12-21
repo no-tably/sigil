@@ -40,11 +40,18 @@ using any construct you are not sure of — do not invent syntax.
 | `*<X>` | stream | | `&` / `&?` | strict join / race |
 
 Between two data shapes, `{A} => {B}` is a conversion and `{A} <=> {B}` one that
-holds both ways (`@inv lossless` / `drops(f, …)` say what it keeps); a field may list
+holds both ways (`@inv lossless` / `drops(f, …)` say what it keeps; a body
+`{A} => {B} { old => new, _ => added }` says where renamed fields go); a field may list
 its cases (`status: hit / miss`) and `{E} := {A} / {B}` is a sum; `parallel @gather`
 runs every member and fails once. Laws go in recognised `@inv` words (`pure`,
-`derived(|S|)`, `commutative`, `convergent`, `unique(f)`, `monotonic(f)`, beside
-`idempotent(key)` and the rest): see language.md "Recognised invariants".
+`derived(|S|)`, `commutative`, `convergent`, `unique(f)`, `monotonic(f)`,
+`agrees([A], [B])`, `inverse(a, b)`, `ranks(a < b)`, beside
+`idempotent(key)` and the rest; how stale a copy may be is
+`consistent(eventual, lag<5s)`): see language.md "Recognised invariants".
+Something that happens only in certain states is a guard on the owner's state
+(`[Orders] ?> {Order}.state = Placed -> …`) or a condition on the transition
+(`DualWrite -<Advance>-> NewReads @inv {Diffs}.quiet`); the checks read both
+against the machine.
 
 Every document starts with a mode line — exactly `#!spec` (final: binds the
 builder, no holes; says what to build, not that it works),
@@ -237,7 +244,9 @@ a section list with a lane per flow, so use flow, or slice first.
    `\-<rel>` branches (`\->` contains, `\-&` has, `\-*->` spawns, `\-{cond}-?` when,
    `\-$` from data, `\-@` attached, `\-{cond}-!` alerts when, `\-*-=` spawns and
    gathers, `\-_` one of; `\-(N)->` gives a sibling N shares, `×N` stays the count)
-   — and keep the wiring in ordinary flows. A flow to a bare name reaches every
+   — and keep the wiring in ordinary flows. A store under a parent with a count
+   (`[Phone]×N` with `\-> |Local|`) is one per instance; a store outside every tree
+   is one for all. A flow to a bare name reaches every
    occurrence; a path with no spaces (`[Bullet]/{Transform}`) reaches only the
    occurrences under that parent.
 6. Write a shape for data that other parts read: `{Doc} := { path, text, note?,
@@ -536,7 +545,9 @@ are errors); in sketch they are hidden (`--all` shows them).
      `depth <= N`, …), `@owns |S|`, `@read(…)` / `@write(…)`, a `^N` bound, an
      `@sla`, a `?>` exit, a terminal state `$`, a consumer for an event, a
      self-loop that ignores an event on purpose (several at once as a trigger list,
-     `Built -<Planned, Passed>-> Built`; after the end, `$ -<Passed>-> $`) — whatever
+     `Built -<Planned, Passed>-> Built`; after the end, `$ -<Passed>-> $`; for the event
+     that begins a record arriving again, `{Order} @inv unique(order_id)`, which says
+     it begins another order) — whatever
      the user's answer says is true of the system. `@cap(…)` is a capability
      requirement, not a bound: it resolves no finding;
    - or **acknowledge** it, when the user accepts the risk: a comment

@@ -414,6 +414,20 @@ of the lender's** (`child ⊆ parent`). The forms:
 The narrowing argument is `read` or `write` (anything else is `SGL144`).
 Delegation chains end at the top entity. No hierarchy keyword is introduced.
 
+### Ranked roles — `@inv ranks(…)`
+
+Where the principals are ordered (a viewer, an editor, an admin), the order is an
+invariant, not a keyword: `@inv ranks(Viewer < Editor < Admin)`, lowest first.
+It states that whoever is listed for a store, everyone ranked above may do the
+same, and the check holds each `@read(…)` / `@write(…)` list to it (see
+"Recognised invariants"). The lists stay the record of who may do what; the
+order adds no access of its own.
+
+```
+|Docs| @read(Viewer, Editor, Admin) @write(Editor, Admin)
+[Policy] @inv ranks(Viewer < Editor < Admin)
+```
+
 ### Dynamic membership — generic roles
 
 When the principal set is **not known at design time** (N workers created at
@@ -542,7 +556,9 @@ state {Name} {
   fields as the shape and the machine as `{Quest}`'s own. An owner whose `:=`
   holds members (`[Checkout] := { [Cart] -> [Pay] }`) keeps them, and its machine
   nests beside them as a `states` part.
-- Per-transition modifiers: `×N` (retry count), `@inv`, `@timeout`, etc.
+- Per-transition modifiers: `×N` (retry count), `@inv`, `@timeout`, etc. A
+  condition written as a transition's `@inv` is its **guard**: the transition is
+  taken only while the condition holds (see "Only in certain states" below).
 
 Lifecycle is just a state machine with `+` and `$`. No separate keyword.
 
@@ -621,6 +637,31 @@ state [Checkout] {
 
 With no such flows, the event still drives every machine naming the trigger.
 
+**One machine per record.** A record's machine is one of many: each order has its
+own. A run follows one record, and every event in the run is that record's. Say
+that the record is told apart by a field with `@inv unique(field)`, on the record's
+own line or after the block's `}` ([RFC 0006](./rfcs/0006-addressed-events.md)):
+
+```
+#!sketch
+[Shop] ~> <Placed>
+{Order} @inv unique(order_id)
+
+state {Order} {
+  +     -<Placed>->  Open
+  Open  -<Paid>->    Settled
+}
+```
+
+An event that begins a record (`<Placed>`, a trigger of a `+` transition) and
+arrives while the record the run follows is already begun then begins another
+order. This one does not drop it, so no state has to list it as ignored, and
+`event-ignored` and `ordering-unstated` leave it out. A state with a transition
+for it still takes it (`Open -<Placed>-> Open` says a repeat for the same order
+is seen and ignored), and any other event is the record's own wherever it
+arrives. Only a record (`{X}`) is read this way: a component's machine is its
+modes. `sigil view --sim` still runs one record.
+
 **Typo hint.** Matching ignores case. Lint `SGL091` (info) flags a trigger that
 matches no event but is one edit away from one (two edits for names of five or more
 characters): "trigger <Payed> matches no event; did you mean <Paid>?". A trigger
@@ -630,6 +671,49 @@ outside the document.
 **When to use `state` blocks.** Any time an entity, component, task, job, document, session, or record can be in one of several named modes — use a `state` block. Triggers: the words "state," "status," "phase," "lifecycle," "mode," or any enumeration like "live/disputed/retracted," "pending/running/done," "draft/published/archived." Do not model these as actor glyphs `(X)`, data glyphs `{X}`, or ad-hoc tags. The state block is the single canonical place lifecycle information lives.
 
 **Referencing states inline.** To filter, predicate, or gate on an entity's current state from outside the state block, use the `.field` accessor: `{Fact}.state = live`, `{Order}.status ∈ {pending, active}`, `{Task}.phase != archived`. This works inside `@inv`, `branch on`, guard conditions, and loop terminators. A comparison after a `.field` (`=`, `!=`, `==`, `>=`, `<=`, `>`, `<`) reads as `∈` does: `?> {Fact}.state = live -> [E]` and `?> {Fact}.state ∈ {live} -> [E]` draw the same flow. Do not introduce new glyph shorthands for states — the state block defines them, the `.field` accessor references them.
+
+**Only in certain states.** Three things say that something happens only in
+certain states. None adds notation: each is the state block, the `.state` accessor
+or a per-transition `@inv` ([RFC 0005](./rfcs/0005-state-guards.md)).
+
+- *A transition taken only while a condition holds.* Write the condition as the
+  transition's `@inv`. With no other transition for that trigger from that state,
+  the trigger does nothing there while the condition does not hold. To say what it
+  does otherwise, write the second transition with its own condition; the two are
+  then a choice, and `sigil view --sim` and `sigil check` run both.
+
+  ```
+  #!sketch
+  (Operator) ~> <Advance>
+  state [Migration] {
+    +          -<Advance>->  DualWrite
+    DualWrite  -<Advance>->  NewReads   @inv {Diffs}.quiet
+    DualWrite  -<Advance>->  DualWrite  @inv not {Diffs}.quiet    # stays until the diffs are quiet
+  }
+  ```
+
+  A condition on a transition is not listed as an unchecked invariant: it says what
+  the machine does, not a law a check could hold the design to. Two transitions
+  from one state on one trigger with no condition on each stay ambiguous
+  (`ambiguous-transition`).
+- *A flow that runs only while a record is in a state.* Guard it on the owner's
+  `.state`: `[Orders] ?> {Order}.state = Placed -> (Gateway) : charge({Order})`,
+  `<LocalChange> ?> [Link].state != Offline -> [Sync]`. The forms are `= S`,
+  `!= S`, `∈ {S, T}` and `∉ {S, T}`; a state's name is matched as a trigger's is,
+  ignoring case.
+- *An event raised only in certain states.* Guard the raise:
+  `[Orders] ?> {Order}.state = Placed ~> <Paid>`.
+
+The checks read these conditions against the machine the glyph owns, wherever they
+are written (a `?>` guard, a transition's `@inv`, any other `@inv`, a loop's
+condition). `guard-state-unknown` (SGC149) reports a condition that names a state
+the machine does not have. `guarded-event-dropped` (SGC140) reports a guarded raise
+of an event that drives the machine, when the guard lets through a state where no
+transition takes that event; narrow the guard, or give that state a transition (a
+self-loop to ignore the event on purpose). Both are advisory, and neither judges a
+glyph that owns no machine, a field other than `.state`, or a value that is no
+plain name. A run does not decide a `?>` by the machine's state: a guard is taken
+or not as the scenario says, as every `?>` is.
 
 ### Loops
 
@@ -902,8 +986,47 @@ names:
   field of A, or `lossless` / `drops(…)` on a line with no conversion, is
   `inv-dangling`.
 
-`lossless` is taken as stated: with fields renamed or split between the two shapes
-no comparison of names can refute it, so it still wants its round-trip test in code.
+`lossless` on a conversion written this way is taken as stated: with fields renamed
+or split between the two shapes no comparison of names can refute it, so it still
+wants its round-trip test in code.
+
+A conversion may carry a body that says where the fields go that the two shapes do
+not share by name:
+
+```
+#!sketch
+{OrderV1} := { id, name, total, note? }
+{OrderV2} := { id, given_name, family_name, amount, currency }
+
+{OrderV1} => {OrderV2} {
+  name  => given_name, family_name     # split
+  total => amount                      # renamed
+  _     => currency                    # no source: a default is needed
+} @inv drops(note)
+```
+
+Each line is `fields => fields`: the fields of A on the left, the fields of B they
+go to on the right, comma-separated, written as a shape writes them (a name, or a
+glyph alone for a field named after it). Several on the left merge
+(`first, last => full_name`). `_` on the left, as in a `branch on` arm, stands for
+"nothing": the fields on the right have no source. A field of the same name in both
+shapes needs no line, and a field that goes nowhere is `drops(…)`, not a line. The
+body is names only and draws nothing: every view and the Mermaid export show the
+conversion as they do without it. The conversion's modifiers go before the `{` or
+after the `}`. `<=>` takes a body too. A line that is no mapping is lint
+**SGL201** (error): nothing is read from it.
+
+With a body the conversion has said where its fields go, so the checks hold it to
+that (still only where both shapes are written):
+
+- a field a line names on the left is not lost: `conversion-loss-unstated` asks only
+  about the fields left over, and asks under `<=>` too;
+- `lossless` is `inv-contradicted` when a field of A is not in B by name, is on the
+  left of no line, and is in no `drops(…)`;
+- **`conversion-unsourced-field`** (SGC183, hint): a field B requires (no `?`) that
+  A does not have by name and no line has on its right. Name its source, write
+  `_ => field` when there is none, or mark the field optional. A conversion with no
+  body is not asked: a target that holds more than its source is the usual case.
 
 ---
 
@@ -977,6 +1100,11 @@ an optional `*-`. A count stays the ordinary cardinality token on the child's li
   it applies to every occurrence — exactly how a system in an entity-component-system
   design touches every entity that has the component. A qualified path narrows that
   (next section).
+- A part exists **once per instance** of its parent. Under `[Phone]×N`, a
+  `\-> |Local|` is one list on each phone, and a `\-> [Replica]` is one replica on
+  each: N of them in all, without a `×N` of their own. A store written outside
+  every tree exists once for the whole design, whatever the counts of the
+  components that use it (see "One per instance" below).
 - `X := { … }` and composition trees are complementary: `:=` zooms into how a
   component *works* (its internal flows); a composition tree states what it
   *consists of*. A document can use both; viewers nest expansions under their node.
@@ -990,6 +1118,43 @@ spawned instances, systems wired to components), UI component trees, deployment
 topology (region → cluster → service), fan-out/fan-in services, failover pairs,
 organisational structure, document or scene graphs — anything that is both a
 hierarchy and a network.
+
+### One per instance
+
+A count on a component (`[Phone]×N`, a generic role, a spawned `\-*-> [Bullet]`)
+says there are many of it. The tree says what each one has. Write a store under the
+component and every instance has its own; write it outside the tree and all of them
+use the one.
+
+```
+#!sketch
+[Phone]×N
+    \-> [Replica]
+    \-> |Local|                     # one list per phone
+    \-> |Outbox|                    # one outbox per phone
+[Replica] -> |Local|  : merge({Op})
+[Replica] -> |Outbox| : append({Op})
+[Replica] -> [Server] : sync({Batch}) => {Batch}
+[Server]  -> |Master| : merge({Op})  # one master, reached by every phone
+```
+
+The checks that ask whether two writes can meet (`race`, `lost-update`) read it:
+
+- **A part of a component that has instances runs once in each**, so what it calls
+  outside its parent is called by all of them at once: `[Server]` above is asked how
+  writes to `|Master|` are resolved.
+- **The parent's count does not make an instance's own parts contend for the
+  instance's own store.** N phones are N lists, so `[Replica]` is not asked about
+  `|Local|` on that account.
+- **What happens inside one instance is still judged.** Two arrivals that reach the
+  same store on one phone, a part with a count of its own (`\-> [Worker]×3`), or
+  many callers of one instance (`(Member)×N -> [Replica]`) are concurrent as
+  before.
+- **A writer from outside the parent reaches every instance's store** and is judged
+  as before.
+
+A store written under two different parents is one kind of store in each of them
+(above); the checks then read it as they did before, as one store.
 
 ### Qualified paths
 
@@ -1078,7 +1243,7 @@ instead (last column).
 | `retry-budget(p)` | retries are capped at a share `p` of traffic | — |
 | `limit(N)` | a data result is capped (a page size) | `^N` on a stream result |
 | `concurrency <= N` | at most `N` spawned tasks at once | `×N` on the child, `^N` upstream |
-| `consistent(model)` | the read model a reader accepts | — |
+| `consistent(model)`, `consistent(model, lag<t)` | the read model a reader accepts; with `lag<t`, the most a store may be behind what it copies | — |
 | `pure` | the same input gives the same output and nothing else happens | — |
 | `derived(\|S\|, …)` | everything in this store can be recomputed from the named stores | — |
 | `commutative` | writes to this store give the same result in any order | — |
@@ -1087,15 +1252,34 @@ instead (last column).
 | `monotonic(field)` | the field only grows | — |
 | `lossless` | a conversion loses nothing (see "Conversions") | `<=>`, when it holds both ways |
 | `drops(field, …)` | a conversion forgets exactly these fields | — |
+| `agrees([A], [B], …)` | the named components give the same answer for the same input | — |
+| `inverse(a, b)` | `b` undoes `a`: two ops, or two events a machine moves on | `{A} <=> {B}`, for two shapes |
+| `ranks(a < b < c)` | whoever may do a thing, everyone ranked above may too (lowest first) | `layers(…)`, for `@loc` tiers |
 
 Other risks already have notation and get no `@inv` head: a bound (`^N`), a rate or
 latency (`@sla`), ownership (`@owns`, `@write(…)`), a time bound (`@timeout`,
 `@deadline`), a handled failure (`!>`, `@fallback`), an exit (`?>`), a terminal
 state (`$`), a reply (`=>`), and "ignored on purpose" (the self-loop `S -<T>-> S`).
 Anything else written after `@inv` (`sorted`, `>= 0`) is a claim for readers
-that tools list as unchecked.
+that tools list as unchecked. The one exception is a condition on a transition
+(`Open -<pay>-> Settled @inv {Bill}.full`), which is the transition's guard and is
+not listed (see "Only in certain states").
 
-**What the last eight state, and what reads them** (RFC 0004):
+**How stale a copy may be** (RFC 0008). `consistent(…)` on a store takes one more
+argument, `lag<t` (or `lag<=t`): the store is at most `t` behind what it copies.
+`|Totals| @inv consistent(eventual, lag<5s)` reads "totals are at most five seconds
+behind"; `consistent(lag<5s)` alone says the same. It answers what
+`consistent(eventual)` answers (`stale-read`, `stale-derived-read`), and the check
+holds it against the times the design states on what fills the store
+(`lag-bound-unmet`, advisory): a write into the store whose worst case is above the
+bound (its attempts × its `@timeout`, plus the waits between them, cut to its
+`@deadline`), and a writer whose `@sla` declares a percentile above it. A write
+that states no `@timeout` or `@deadline` is not judged, and neither is a read, a
+`!>` route into the store, or a bound written on a component or a call (taken as
+stated). A bound that is no positive duration (`lag<soon`) is `inv-contradicted`.
+`@sla` stays the latency of a call; `lag` is the age of data.
+
+**What the last eleven state, and what reads them** (RFC 0004):
 
 - `pure` goes on a component, or on one call. A call to a pure component has no
   effect: nothing has to undo it when a later step fails, and it may be retried
@@ -1106,6 +1290,12 @@ that tools list as unchecked.
   model, a totals table). A write to it leaves nothing to undo when a later step
   fails: it can be rebuilt. The check asks that it name a source, that no actor
   writes it directly, and that every writer is reached by data from a source.
+  A component that writes a source and then, in the same episode, reads the
+  derived store that another component keeps may not see its own write
+  (`stale-derived-read`, a hint). `@inv consistent(read-your-writes)` or
+  `consistent(eventual)` on the derived store or the reader answers it. Nothing
+  is asked when the reader keeps the store itself, calls its keeper before it
+  reads, or no writer of the store is drawn.
 - `commutative` and `convergent` go on a store with several writers, and answer
   the question `serialised`, `cas` and `ordered` answer, the other way: no order
   is needed. `convergent` also says a repeat is harmless, so it answers what
@@ -1114,9 +1304,55 @@ that tools list as unchecked.
   a carried value (`: ${x}`) contradicts either; arithmetic over the store's own
   state (`${state.n} + 1`) contradicts `convergent`, since a repeat counts twice.
 - `unique(field)` and `monotonic(field)` name a field of the items a store holds
-  or of a record (`unique:field` reads the same). `monotonic` on a machine's owner
+  or of a record (`unique:field` reads the same). `unique` on a record that owns
+  a machine says each record has a machine of its own (see "One machine per
+  record"). `monotonic` on a machine's owner
   or its events states how out-of-order arrivals resolve: by a field that only
   grows.
+- `agrees([A], [B], …)` names two or more components and may be written on any
+  line (on one of them, or on what chooses between them). It states that they
+  can stand in for each other: an old and a new implementation during a
+  migration, a dry run and the real one, the plug-ins behind one role. A
+  component is named by its glyph, or bare as in a `@write(…)` list. Stores and
+  shapes are not compared this way: `derived(…)` says one store is computed from
+  another, and `{A} <=> {B}` that two shapes hold the same. The check compares
+  what is written: for an op both components are called with, the data glyphs
+  they are called with, and the data glyphs they return. Where both write data
+  and no shape on one side is one on the other, or related to it by a conversion,
+  a sum or a field that holds it, the claim is contradicted
+  (`inv-contradicted`); declaring the conversion (`{Old} => {New}`) answers it.
+  Ops only one of them has, and data left unwritten, are not compared. A name
+  that is no component the design draws, or fewer than two components, is
+  `inv-dangling`. It answers no other rule: that two components agree is a
+  property to test, and the claim marks the pair that needs the test.
+- `inverse(a, b)` names what is done and then what undoes it, and may be written
+  on any line. Two ops are named bare, as calls write them
+  (`@inv inverse(apply, undo)`); two events by glyph or bare
+  (`@inv inverse(<Advance>, <Retreat>)`). A name that is no op a call is written
+  with and no event, a component, store or shape, or anything but two arguments
+  is `inv-dangling`. Two ops are taken as stated: what an op undoes is its effect,
+  which no call writes. Two events are read against each machine that names both:
+  for every move `S -<a>-> T` between two named states, some `<b>` transition out
+  of `T` returns to `S` or ends the machine. Where `<b>` leads elsewhere, or `T`
+  drops it, the claim is contradicted (`inv-contradicted`); the transition
+  `T -<b>-> S` answers it. Moves out of `+` or `_`, moves into `$` and self-loops
+  are not judged. It answers no other rule: an undo that exists is not a route
+  that calls it, so a step that can fail after an effect still needs its `!>`.
+- `ranks(a < b < c)` orders roles, lowest first, and may be written on any line:
+  whoever may do a thing, everyone ranked above may do it too. Several chains,
+  comma-separated, give an order that is not a single line
+  (`ranks(Viewer < Admin, Auditor < Admin)`). A role is a principal of the
+  permission graph, named bare as a `@write(…)` list names it or by its glyph
+  (`[Editor]`, `(Admin)`), or a case a field lists
+  (`role: viewer / editor / admin`, for roles that are data). A name that is
+  neither, a store, shape or event, or an order of fewer than two names is
+  `inv-dangling`. For principals the check reads the stores' lists: where
+  `@read(…)` or `@write(…)` names a principal, each one ranked above must have
+  that access too, by the list, a `@borrow`, `@owns`, or a flow it draws; if not,
+  the claim is contradicted (`inv-contradicted`), and adding the name to the list
+  answers it. Reading and writing are judged apart. A name ranked above itself is
+  contradicted too. Cases are ordered and taken as stated: no list names them. It
+  answers no other rule.
 - A key or field these heads and `idempotent`, `dedup`, `ordered`, `cas` name
   that is one edit away from a field of the data on its line, and is none of its
   fields, is reported as a likely typo (`inv-key-unknown`, a hint).
@@ -1158,6 +1394,10 @@ cardinality, and its place says which:
   another;
 - trailing a flow with no payload (`[Api] -> [Shard] ×4`) — read as cardinality of
   the destination; lint notes it (SGL187) and suggests the glued `[Shard]×4`.
+
+A store that each instance has for itself is written under the component in a
+composition tree ("One per instance"); a store written anywhere else is shared by
+all of them.
 
 ```
 #!sketch
@@ -1287,7 +1527,7 @@ Each composition check (below) belongs to one group:
 
 | Group | Off for | Rules |
 | --- | --- | --- |
-| global | — | SGC001–004, 090, 113, 121, 122, 132, 141–143, 148, 151, 161, 162, 167, 171, 172, 174, 176, 177, 181, 182, 201–203, 301–304, 307, 401, 402, and every dialect rule |
+| global | — | SGC001–004, 090, 113, 121, 122, 132, 137, 140–143, 148, 149, 151, 161, 162, 167, 171, 172, 174, 176, 177, 181, 182, 201–203, 301–304, 307, 308, 401, 402, and every dialect rule |
 | network | `in-process` | SGC101–104, 111, 112, 114, 135, 165, 206, 306 |
 | concurrency | `deterministic` | SGC123, 131, 133, 134, 136, 173, 204, 205 |
 | traffic | `library`, `job` | SGC163, 166 |
@@ -1359,6 +1599,8 @@ as its witness (`dropped in the Ticket=Done run`). A state start replays the epi
 that brought the machine there, so an event on a way from the machine's initial
 state to the start state that arrives again (`<Opened>` meeting a `{Ticket}` begun in
 `Done`) is that replay, not an event dropped (`event-ignored`, SGC203, skips it).
+Nor is the event that begins a record, meeting one already begun, when the record
+states `@inv unique(field)`: it begins another (see "One machine per record").
 *Invariant* rules check the document's own `@inv` lines where
 the head is a recognised one (see "Recognised invariants" under "Invariants,
 capabilities, resource ownership"); any other `@inv` is listed as unchecked, never
@@ -2063,6 +2305,9 @@ field       := name '?'? (':' DATA '?'?)? | DATA '?'?       # names only, no typ
              | name '?'? ':' name ('/' name)+               # the field's closed cases
 sum         := DATA ':=' DATA ('/' DATA)+ (mod)*            # one of these shapes
 conversion  := DATA ('=>' | '<=>') DATA (mod)*              # @inv lossless / drops(…)
+             | DATA ('=>' | '<=>') DATA (mod)* '{' mapping* '}' (mod)*
+mapping     := ('_' | fname (',' fname)*) '=>' fname (',' fname)*   # where fields go;
+fname       := name | DATA                                 # `_`: no source
 block       := name '{' stmt* '}' (mod)*
 # Any block's closing `}` may carry modifiers for the whole block
 # (`} @deadline(3s)`, `} @inv terminates`); an expansion's go to its entity.

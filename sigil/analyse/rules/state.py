@@ -14,6 +14,8 @@ sigil.analyse.check itself (passed in, so this module never imports it). Rules:
     SGC134 held-across-call          an owned resource held across a long call
     SGC135 stale-read                write the primary, read the async replica
     SGC136 shared-data-order         one data glyph written twice per tick
+    SGC137 stale-derived-read        write a source, read the store derived from it
+    SGC140 guarded-event-dropped     an event raised in a state where nothing takes it
     SGC141 unreachable-state         nothing enters a state
     SGC142 dead-end-state            a stuck state in a machine that uses `$`
     SGC143 ambiguous-transition      one state, one trigger, two targets
@@ -22,6 +24,7 @@ sigil.analyse.check itself (passed in, so this module never imports it). Rules:
     SGC146 undriven-transition       a trigger nothing in the design raises
     SGC147 wait-without-timeout      a state waiting with no deadline
     SGC148 wildcard-leaves-terminal  `_ -<T>->` also leaves a final state
+    SGC149 guard-state-unknown       a condition on a state its machine does not have
     SGC151 unbounded-recursion       a recursion with no stated bound
     SGC152 async-cycle               a message loop with no stated stop
     SGC153 unbounded-loop            a `loop @while` nothing ends
@@ -51,6 +54,7 @@ from typing import NamedTuple, Optional
 from sigil.core import graph as core_graph
 from sigil.core.graph import header_only
 from sigil.core.lex import GLYPH_BRACKETS, GLYPH_PATTERNS, PREFIXES_CLASS
+from sigil.core.tokens import glyph_spans, state_conditions
 
 
 # ---------------------------------------------------------------------------
@@ -694,30 +698,74 @@ class Facts:
     def entries_reaching_wire(self, w) -> list:
         return [e for e in self.entries if id(w) in self.reach[e][1]]
 
+    # -- instances, and the stores each one has (RFC 0007) -------------------
+
     @cached_property
-    def concurrent(self) -> frozenset:
+    def places(self) -> dict:
+        """{node id: [its ancestors' ids, nearest first]}: one chain per place the
+        node has in a composition tree (a root's chain is empty)."""
+        out = {}
+        for g, _o, _l, _t in self.units:
+            tree = getattr(g, "tree", None) or []
+            for t in tree:
+                chain, p = [], t.parent
+                while p is not None:
+                    chain.append(tree[p].node)
+                    p = tree[p].parent
+                out.setdefault(t.node, []).append(tuple(chain))
+        return out
+
+    def home(self, nid: str) -> tuple:
+        """The components a node is a part of, nearest first: its ancestors in
+        the composition tree. () for a node in no tree, a root, or a name written
+        under different parents (each parent's own, read as before)."""
+        chains = set(self.places.get(nid, ()))
+        return next(iter(chains)) if len(chains) == 1 else ()
+
+    @cached_property
+    def instanced(self) -> frozenset:
+        """The nodes with instances of their own: cardinality or a generic role
+        on a node that acts, a cardinality on a flow into it, a spawned child."""
+        out = {nid for nid, n in self.nodes.items() if n.kind not in ("store", "state")
+               and (self.many_callers(nid) or n.params)}
+        out |= {w.dst for w in self.flows if getattr(w.edge, "card", None)}
+        out |= {t.node for g, _o, _l, _t in self.units
+                for t in getattr(g, "tree", None) or [] if spawned(t)}
+        return frozenset(out)
+
+    def private(self, sid: str, principal: str) -> frozenset:
+        """The components whose instance count does not multiply principal's
+        accesses to store sid: those the store is a part of that the principal is
+        a part of too, or is. Each of their instances has its own store, used by
+        its own principal. Empty for a store in no tree and for a principal
+        outside the store's parents (it reaches every instance's store)."""
+        home = self.home(sid)
+        if not home:
+            return frozenset()
+        mine = (principal,) + self.home(principal)
+        return frozenset(a for a in home if a in mine)
+
+    def concurrent_but(self, private: frozenset) -> frozenset:
         """The nodes that may run concurrently with themselves (catalog §1.4
-        concurrent(n)): cardinality, a spawn, a generic role, a stream feed,
-        `(User)×N` entry, or two or more arrivals; propagated down the work
-        wires."""
-        roots = set()
-        for nid, n in self.nodes.items():
-            if n.kind in ("store", "state"):
-                continue
-            if self.many_callers(nid) or n.params:
+        concurrent(n)), the instance counts of `private` left out: cardinality, a
+        spawn, a generic role, a part of a component that has instances, a stream
+        feed, a `(User)×N` entry, or two or more arrivals; propagated down the
+        work wires."""
+        found = self._concurrent.get(private)
+        if found is not None:
+            return found
+        own = self.instanced - private
+        roots = set(own)
+        for nid, chains in self.places.items():
+            if self.kind(nid) in ("service", "actor") and any(
+                    a in own for chain in chains for a in chain):
                 roots.add(nid)
         for w in self.flows:
-            if getattr(w.edge, "card", None):
-                roots.add(w.dst)
             src = self.nodes.get(w.src)
             if src is not None and src.is_stream and src.kind == "event":
                 roots.add(w.dst)
-        for g, _o, _l, _t in self.units:
-            for t in getattr(g, "tree", None) or []:
-                if spawned(t):
-                    roots.add(t.node)
         for e in self.entries:
-            if self.many_callers(e):
+            if e not in private and self.many_callers(e):
                 roots |= self.reach[e][0]
         for nid in self.nodes:
             if len(self.entries_reaching(nid)) >= 2:
@@ -726,7 +774,25 @@ class Facts:
         for w in self.flows:
             if self.kind(w.dst) not in ("store", "data"):
                 succ.setdefault(w.src, []).append(w.dst)
-        return frozenset(bfs(sorted(roots), lambda x: succ.get(x, ())))
+        found = self._concurrent[private] = frozenset(bfs(sorted(roots), lambda x: succ.get(x, ())))
+        return found
+
+    @cached_property
+    def _concurrent(self) -> dict:
+        return {}
+
+    @property
+    def concurrent(self) -> frozenset:
+        return self.concurrent_but(frozenset())
+
+    def overlaps_itself(self, principal: str, sid: str, entry: Optional[str] = None) -> bool:
+        """Whether two of principal's accesses to store sid can run at once: it
+        is reached from an entry with concurrent callers, or runs concurrently
+        with itself, by more than the instances the store is one per (private)."""
+        private = self.private(sid, principal)
+        if entry is not None and entry not in private and self.many_callers(entry):
+            return True
+        return principal in self.concurrent_but(private)
 
     # -- call graphs ---------------------------------------------------------
 
@@ -792,6 +858,28 @@ class Facts:
         for g, owner, _l, _t in self.units:
             if g.role == "state" and owner is not None:
                 out.append(machine_view(owner, self.nodes.get(owner), g))
+        return out
+
+    @cached_property
+    def state_conditions(self) -> list:
+        """(1-based line, machine, core.tokens.StateCondition) of every condition
+        the document writes on the `.state` of a glyph that owns a machine, in
+        written order: a `?>` guard, a transition's `@inv`, any other `@inv`, a
+        loop's condition. A glyph with two machines is judged by neither."""
+        owners = {}
+        for m in self.machines:
+            for span in glyph_spans(m.owner_glyph)[:1]:
+                owners.setdefault((span.kind, span.name), []).append(m)
+        if not owners:
+            return []
+        walk, out = self.doc.walk, []
+        for k, code in enumerate(walk.codes):
+            if k in walk.declared or k in walk.quoted or ".state" not in code.text:
+                continue
+            for c in state_conditions(code.text):
+                mine = owners.get((c.kind, c.name), ())
+                if len(mine) == 1:
+                    out.append((k + 1, mine[0], c))
         return out
 
 
@@ -931,7 +1019,7 @@ def find_lost_update(ck, f: Facts):
         store = f.nodes[sid]
         for nid in sorted({p for _w, p, _m in f.store_flows.get(sid, [])}):
             w = read_modify_write(f, nid, sid)
-            if w is None or nid not in f.concurrent:
+            if w is None or not f.overlaps_itself(nid, sid):
                 continue
             if (f.heads(nid) | f.store_heads(sid)) & {"atomic", "cas"}:
                 continue
@@ -973,7 +1061,7 @@ def racing_writers(f: Facts, sid: str) -> dict:
                     if m in ("write", "rw"):
                         note(w, p, {q for _w, q, _m in theirs})
         for w, p, m in per[a]:
-            if m in ("write", "rw") and (f.many_callers(a) or p in f.concurrent):
+            if m in ("write", "rw") and f.overlaps_itself(p, sid, a):
                 note(w, p, {p})
     return out
 
@@ -1139,6 +1227,69 @@ def find_stale_read(ck, f: Facts):
                 written.append(sid)
 
 
+def returns_value(w) -> bool:
+    return bool(w.call is not None and w.call.returns) or "=>" in (w.payload or "")
+
+
+def puts(f: Facts, w, sid: str, mode: str) -> bool:
+    """The flow puts something into store sid. A principal granted both modes
+    has every flow read as "rw", so there the flow itself decides: `<->`, or a
+    verb that is no read verb on a flow into the store that returns nothing."""
+    if mode != "rw" or w.kind == "<->":
+        return mode in ("write", "rw")
+    return w.dst == sid and changes_store(f, w) and not returns_value(w)
+
+
+def derived_sources(f: Facts, sid: str) -> list:
+    """The stores `@inv derived(|S|, …)` on store sid names, sid left out."""
+    names = {m.group(1).strip() for arg in inv_args(f.mods.get(sid, ()))
+             if inv_head(arg) == "derived" for m in _STORE_REF_RE.finditer(arg)}
+    return [s for s in f.stores if s != sid and f.nodes[s].name in names]
+
+
+def called_in_step(f: Facts, nid: str) -> set:
+    """nid and every node it reaches by calls that are not sends (`~>`), never
+    through a store: what runs before nid's next line does."""
+    nxt = {}
+    for w in f.flows:
+        if w.kind != "~>" and f.kind(w.src) != "store" and f.kind(w.dst) != "store":
+            nxt.setdefault(w.src, set()).add(w.dst)
+    return set(bfs([nid], lambda n: nxt.get(n, ())))
+
+
+def find_stale_derived_read(ck, f: Facts):
+    """SGC137: a node writes a source of a store declared `@inv derived(…)` and
+    later, in the same episode, reads the derived store; another node keeps that
+    store, one the reader does not call in between; and no `@inv consistent(…)`
+    is on the store or the reader. One finding per reader and derived store."""
+    for sid in f.stores:
+        sources = derived_sources(f, sid)
+        flows = f.store_flows.get(sid, [])
+        keepers = sorted({p for w, p, m in flows if puts(f, w, sid, m)})
+        if not sources or not keepers or "consistent" in f.store_heads(sid):
+            continue
+        for nid in sorted({p for w, p, m in flows if not puts(f, w, sid, m)}):
+            if "consistent" in f.heads(nid) or called_in_step(f, nid) & set(keepers):
+                continue
+            reads = [w for w, m in node_store_flows(f, nid, sid) if m in ("read", "rw")]
+            wrote = [(w, src) for src in sources for w, m in node_store_flows(f, nid, src)
+                     if puts(f, w, src, m)]
+            hit = next(((r, src) for r in reads for w, src in sorted(wrote, key=lambda x: x[0].line)
+                        if w.line < r.line and set(f.entries_reaching_wire(w))
+                        & set(f.entries_reaching_wire(r))), None)
+            if hit is None:
+                continue
+            r, src = hit
+            by = listing(f"`{f.g(k)}`" for k in keepers)
+            yield ck.Hit(r.line, f"`{f.g(nid)}` writes `{f.g(src)}` then reads "
+                                 f"`{f.g(sid)}`, which {by} derives from it",
+                         f"`{f.g(nid)}` writes `{f.g(src)}` then reads `{f.g(sid)}`, "
+                         f"which {by} derives from it. Must it see its own write?",
+                         anchor=("wire", r.ident), scopes=store_scopes(sid, nid),
+                         fix=f"`{f.g(sid)} @inv consistent(read-your-writes)` "
+                             "or `consistent(eventual)`")
+
+
 def fork_blocks(f: Facts) -> list:
     """(graph, block index, block) of every `loop` and `parallel` block."""
     return [(g, bi, b) for g, _o, _l, _t in f.units
@@ -1260,6 +1411,76 @@ def find_ambiguous_transition(ck, f: Facts):
                          f"{targets}. Which one wins?",
                          anchor=("line", last.line), scopes=machine_scopes(m, last.src),
                          fix="distinct triggers, or a per-transition `@inv` on each")
+
+
+def state_named(m: MachineView, name: str) -> Optional[str]:
+    """The id of m's state called `name`, case ignored as a trigger's is."""
+    return next((sid for sid, n in m.states.items() if n.lower() == name.lower()), None)
+
+
+def find_guard_state_unknown(ck, f: Facts):
+    """SGC149: a condition on `X.state` lists a name that is no state of X's
+    machine. One finding per line, machine and name."""
+    seen = set()
+    for line, m, c in f.state_conditions:
+        for v in c.values:
+            if state_named(m, v) is not None or (line, m.owner, v.lower()) in seen:
+                continue
+            seen.add((line, m.owner, v.lower()))
+            o = m.owner_glyph
+            has = listing(f"`{n}`" for n in m.states.values())
+            yield ck.Hit(line, f"`{o}.state` is compared with `{v}`, which is no state "
+                               f"of `{o}` (its states: {has})",
+                         f"`{o}.state` is compared with `{v}`, which is no state of "
+                         f"`{o}` (its states: {has}). Which state is meant?",
+                         anchor=("line", line), scopes=machine_scopes(m),
+                         fix=f"a state `{o}` has, or a transition into `{v}`")
+
+
+def allowed_states(m: MachineView, c) -> list:
+    """The named states of m a condition lets through: the ones it lists, or for
+    `!=` / `∉` every other one. A listed name m does not have is left out."""
+    listed = [sid for sid in (state_named(m, v) for v in c.values) if sid is not None]
+    return [s for s in m.states if s not in listed] if c.negated else listed
+
+
+def find_guarded_event_dropped(ck, f: Facts):
+    """SGC140: a flow guarded on `X.state` raises an event that drives X's
+    machine (the guard's `?>` leads to X and the line goes on from X to the
+    event), and in a state the guard lets through no transition takes that
+    event. A self-loop takes it: the event is ignored there on purpose."""
+    by_owner = {m.owner: m for m in f.machines}
+    labels = {}
+    for tr in f.doc.graph.triggers:
+        labels.setdefault((tr.event, tr.owner), set()).add(tr.label)
+    conds = {}
+    for line, m, c in f.state_conditions:
+        conds.setdefault((line, m.owner), []).append(c)
+    for g, _o, _l, _t in f.units:
+        if g.role == "state":
+            continue
+        for e in g.edges:
+            m, mine = by_owner.get(e.dst), conds.get((e.line, e.dst), ())
+            if e.kind != "?>" or m is None or len(mine) != 1:
+                continue
+            states = allowed_states(m, mine[0])
+            for raised in g.edges:
+                takes = labels.get((raised.dst, m.owner))
+                if (raised.line != e.line or raised.src != e.dst or not takes
+                        or raised.kind not in ("->", "~>")):
+                    continue
+                dropped = [s for s in states if all(m.take(s, t) is None for t in takes)]
+                if not dropped:
+                    continue
+                ev, o = f"`{f.g(raised.dst)}`", m.owner_glyph
+                where = listing(f"`{m.name(s)}`" for s in dropped)
+                yield ck.Hit(e.line, f"{ev} is raised while `{o}` is in {where}, where "
+                                     "no transition takes it",
+                             f"{ev} is raised while `{o}` is in {where}, where no "
+                             "transition takes it. Should the guard leave that state out?",
+                             anchor=("line", e.line), scopes=machine_scopes(m, dropped[0]),
+                             fix=f"a guard that leaves out {where}, or a transition for "
+                                 f"{ev} from there (a self-loop ignores it on purpose)")
 
 
 def closed_cycles(m: MachineView) -> list:
@@ -2039,12 +2260,28 @@ SPECS = (
          "Replication lag breaks read-your-writes (DDIA ch. 5).",
          "`@inv consistent(read-your-writes)` or `consistent(eventual)` on the replica "
          "or the reader",
-         satisfiers=(("store", "consistent"), ("callee", "consistent"))),
+         satisfiers=(("store", "consistent"), ("callee", "consistent")),
+         implies=(("stale-derived-read", "node_store"),)),
     Spec("SGC136", "shared-data-order", "hint", find_shared_data_order,
          "Several systems write one data glyph in one tick. In what order?",
          "The result depends on the writers' order, which is unstated.",
          "`@inv ordered(…)` on the loop or fork, or a flow between the writers",
          satisfiers=(("block", "ordered"),)),
+    Spec("SGC137", "stale-derived-read", "hint", find_stale_derived_read,
+         "This component reads a store derived from one it has just written. Must it "
+         "see its own write?",
+         "A derived store is brought up to date by another component, after the "
+         "write (DDIA ch. 11).",
+         "`@inv consistent(read-your-writes)` or `consistent(eventual)` on the derived "
+         "store or the reader",
+         satisfiers=(("store", "consistent"), ("callee", "consistent"))),
+    Spec("SGC140", "guarded-event-dropped", "advisory", find_guarded_event_dropped,
+         "This event is raised in a state where no transition takes it. Should the "
+         "guard leave that state out?",
+         "A guard on a record's state and the record's machine are two statements of "
+         "when the event may happen; they should agree (SCR consistency checks).",
+         "a guard that names only states with a transition for the event, or a "
+         "transition for it (a self-loop ignores it on purpose)"),
     Spec("SGC141", "unreachable-state", "binding", find_unreachable_state,
          "Nothing enters this state. Which transition leads there?",
          "A state no start reaches is dead design, or a missing trigger (Harel).",
@@ -2084,6 +2321,11 @@ SPECS = (
          "A wildcard transition also leaves the final states. Is that intended?",
          "Terminal states absorb; a late event should not resurrect a finished entity.",
          "a self-loop `S -<T>-> S` on each final state"),
+    Spec("SGC149", "guard-state-unknown", "advisory", find_guard_state_unknown,
+         "This condition names a state the machine does not have. Which state is meant?",
+         "A condition on a state no transition enters never holds, or always does "
+         "(`!=`): what it gates is dead or unguarded.",
+         "a state the machine has, or a transition into the named one"),
     Spec("SGC151", "unbounded-recursion", "advisory", find_unbounded_recursion,
          "How deep can this recursion go?",
          "A recursion with no stated bound may overflow or run forever on adversarial "
