@@ -489,8 +489,8 @@ def _legend_word(hk, state) -> tuple[str, bool] | None:
         return f"depth:{'all' if depth >= kit.ALL_DEPTH else depth}", depth > 0
     if a == "layout":
         return f"layout:{state.layout}", state.layout != LAYOUTS[0]
-    if a == "pick":
-        return f"slice:{state.slice.name if state.slice else 'all'}", state.slice is not None
+    if a == "pick":                # the status bar says the slice's name whole
+        return f"slice:{_short(state.slice.name) if state.slice else 'all'}", state.slice is not None
     if a == "clear":
         return (hk.word, False) if state.focus is not None else None
     on = {"sim": state.sim_on, "checks": state.show_checks, "triggers": state.show_triggers,
@@ -499,10 +499,22 @@ def _legend_word(hk, state) -> tuple[str, bool] | None:
     return hk.word, bool(on.get(a))
 
 
-def keys_legend(state):
+SLICE_WORD = 24                                 # cells of a slice's name in the keys row
+
+
+def _short(name: str, most: int = SLICE_WORD) -> str:
+    """`name` in at most `most` cells, cut with `…`."""
+    if kit.cell_width(name) <= most:
+        return name
+    return "".join(t for t, _ in kit.clip([(name, None)], 0, most - 1)).rstrip() + "…"
+
+
+def keys_legend(state, brief: bool = False):
     """The hotkeys row for a ViewState: the view's hotkeys (hotkeys.HOTKEYS)
     that work in its view, each with the setting it shows; toggles that are
-    on, and settings off their default, are bright."""
+    on, and settings off their default, are bright. `brief`: each key and
+    its word alone (`n notes`, not `n notes:off`), for a pane the settings
+    would push keys out of."""
     dim, mid = (kit.GREY["dim"], None, False), (kit.GREY["mid"], None, False)
     row = [("keys   ", dim)]
     for hk in hotkeys.of_mode("view"):
@@ -510,6 +522,8 @@ def keys_legend(state):
         if said is None:
             continue
         word, bright = said
+        if brief:
+            word = word.partition(":")[0]
         label = view_keys() if hk.action == "view" else hk.label
         row += [(label, kit.KEY_STYLE),
                 (f" {word}  ", (kit.GREY["light"], None, bright) if bright else mid)]
@@ -2692,7 +2706,10 @@ class ViewState:
     def _keys_rows(self, cols: int, most: int) -> list:
         """The `?` rows in at most `most`: the keys (and the sim keys), then the
         view's legend (legend_rows), each wrapped to `cols`; when they don't
-        all fit, the last says `… N more` and where to see them."""
+        all fit, the last says `… N more` and where to see them (keys that
+        don't all fit: as many as do, the last row ending `…`). Keys that
+        don't fit with their settings (`n notes:off`, a slice's name) are
+        written without them (keys_legend brief), so a slice costs no key."""
         if most <= 0:
             return []
         legend = legend_rows(self.view_graph, self.view, depth=self.drawn_depth,
@@ -2701,9 +2718,22 @@ class ViewState:
                              mods=self.show_mods, drawn=self._shown(), sim=self.sim_on,
                              checks=self.show_checks,
                              calls=self._call_marks() if self.view == "tree" else None)
-        keys = [keys_legend(self)] + ([sim_keys_legend(self.player, self.follow)]
-                                      if self.sim_on else [])
-        rows = [ln for r in keys + legend for ln in wrap_legend(r, cols)]
+        def wrapped(rows):
+            return [ln for r in rows for ln in wrap_legend(r, cols)]
+
+        keys = wrapped([keys_legend(self)] + ([sim_keys_legend(self.player, self.follow)]
+                                              if self.sim_on else []))
+        if len(keys) >= most:          # the keys before their settings: every key that works
+            keys = wrapped([keys_legend(self, brief=True)]
+                           + ([sim_keys_legend()] if self.sim_on else []))
+        if len(keys) >= most:          # no room for the legend: keys, not a note of it
+            last = keys[most - 1]
+            if len(keys) > most:       # `…`: there are more keys (a taller or wider pane)
+                if kit.row_len(last) + 1 > cols and len(last) > 2:
+                    last = last[:-2]
+                last = last + [("…", (kit.GREY["mid"], None, False))]
+            return keys[:most - 1] + [last]
+        rows = keys + wrapped(legend)
         if len(rows) <= most:
             return rows
         more = f"… {len(rows) - most + 1} more (a taller pane; the legend: sigil view --once)"

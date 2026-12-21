@@ -97,7 +97,7 @@ HOTKEYS: tuple[Hotkey, ...] = (
            "pick that one (nothing typed yet)", mode="picker"),
     Hotkey("pick_all", ("0",), "0", "all", "the whole design (nothing typed yet)",
            mode="picker"),
-    Hotkey("pick_close", ("esc",), "esc", "", "close the picker", mode="picker"),
+    Hotkey("pick_close", ("esc",), "esc", "closes", "close the picker", mode="picker"),
 )
 
 
@@ -122,7 +122,7 @@ def find(action: str) -> Hotkey:
 
 
 def picker_hint() -> str:
-    """The picker's hint: `enter picks · 1–9 · 0 all · esc`."""
+    """The picker's hint: `enter picks · 1–9 · 0 all · esc closes`."""
     return " · ".join(f"{hk.label} {hk.word}".strip() for hk in of_mode("picker"))
 
 

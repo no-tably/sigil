@@ -836,7 +836,7 @@ Live keys:
 | `p` `m` `a` | payloads · modifiers · access (not the run view) |
 | `d` `s` | depth · spacing (the tree view) |
 | `l` | lint panel (a one-line count `? keys · l lint: OK` / `2E 3W` by default; the first error shows under it) |
-| `?` | the full keys and the view's legend (hidden by default; in a short pane the last row says `… N more`) |
+| `?` | the full keys and the view's legend (hidden by default; in a short pane the last row says `… N more`; keys that don't fit with their settings are written without them, `n notes`, not `n notes:off`, and where even those don't all fit the row ends with an ellipsis). The keys row is the same with a slice shown, plus `F`; the slice's name is cut to 24 cells there (the status bar says it whole). While the slice picker is open its rows take the keys' place: every character is typed into it, so only its own keys work until esc closes it |
 | `b` | the graph's boxes: auto → compact → full; the tree's wires: auto → bundle → quiet → off → all (the status bar says what is drawn) |
 | `o` | layout: wrap (the default) ↔ pan (the status bar says which); it re-homes unless you have panned |
 | `/` `{` `}` `F` | slices: `/` opens a picker (type to filter; a digit or enter picks, `0` the whole design, esc closes), `{` `}` the previous / next slice in document order, `F` the whole design again (outside the picker; the keys row lists it only while a slice is shown) |
