@@ -31,3 +31,10 @@ loop @while {Ticket}.state ∈ {Open, Closed} {
 }
 [Desk] ?> {Ticket}.state ∈ {Open,Closed} -> [Store]
 {Ticket}, {Row} -> [Desk]
+# `?` and `!` in held text: the optional mark on a field or a glyph that follows
+# a `name: …` field, the critical mark, and a hole standing alone
+{Entry} := { status: hit / miss, link? }
+{Sheet} := { rows: {Row}, {Meta}? }
+[Desk] -> [Store] : put({Row}?, note?) or ? when x != y, a &? b, urgent! ?> late
+[Desk] ?> {Ticket}? : ?
+[Desk] @inv settled? ({Ticket}! or ?)

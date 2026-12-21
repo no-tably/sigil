@@ -1154,6 +1154,8 @@ def payload_runs(text: str) -> list:
         elif role == "call":
             runs.append((tok, SYNTAX["call_name"]))
             pending = True
+        elif role == "hole":
+            runs.append((tok, (HOLE_COLOR, None, False)))
         elif tok == "(":
             parens.append(pending)
             runs.append((tok, SYNTAX["call"] if pending else SYNTAX["punct"]))

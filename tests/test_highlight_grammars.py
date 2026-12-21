@@ -408,7 +408,7 @@ class TestVim(unittest.TestCase):
         "sigilOpName", "sigilCallName", "sigilShebang", "sigilDeclMark", "sigilDeclName",
         "sigilDecl", "sigilSecName", "sigilSecRail", "sigilSecLevel", "sigilRef",
         "sigilRefBrace", "sigilString", "sigilNumber", "sigilConst",
-        "sigilComment", "sigilMeta", "sigilPunct", "sigilTag",
+        "sigilComment", "sigilMeta", "sigilHole", "sigilPunct", "sigilTag",
     }
 
     @classmethod

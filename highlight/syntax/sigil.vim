@@ -22,7 +22,7 @@ syn match sigilPunct "[:,.]"
 " A .field hugging a closing glyph ({Order}.total) — one bare name, the dot included.
 syn match sigilTag "\%([]})>|]\)\@1<=\.[A-Za-z_][[:alnum:]_-]*"
 syn match sigilPunct "!=\|>=\|<=\|=\|∈\|∉\|∪\|∩\|[<>]"
-syn match sigilModifier "[!?]"
+syn match sigilModifier "!=\@!\|?"
 
 " --- Values: constants / numbers / value operators / cardinality -----------
 syn keyword sigilConst true false null
@@ -74,7 +74,9 @@ syn region sigilArgs matchgroup=sigilPunct start="\w\@1<=(" end=")" transparent 
 syn match sigilMeta "\$\ze\%([^[:alnum:]{]\|$\)"
 syn match sigilMeta "+\ze[ \t]*-<"
 syn match sigilMeta "\%(^\|\s\)\zs_\ze\%(\s\|$\)"
-syn match sigilMeta "\%(^\|\s\)\zs?\ze\%(\s\|$\)"
+" A hole: a `?` standing alone — not the optional mark after a name or a glyph
+" (link?, {Meta}?), not `?>`.
+syn match sigilHole "\%([[:alnum:]_\]})>|&]\)\@1<!?\%([[:alnum:]_>]\)\@!"
 
 " --- Operators: arrows, :=, joins, transitions ----------------------------
 syn match sigilOperator "<=>\|<->\|->\|\~>\|=>\|!>\|?>\|\*>\|→"
@@ -165,6 +167,7 @@ hi def link sigilNumber         Number
 hi def link sigilConst          Boolean
 hi def link sigilComment        Comment
 hi def link sigilMeta           Comment
+hi def link sigilHole           Comment
 hi def link sigilPunct          Delimiter
 hi def link sigilTag            Identifier
 
