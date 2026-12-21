@@ -47,6 +47,11 @@ closed, and the checks read it.
 - **`stale-derived-read`** (SGC137, a hint): a component writes a source of a
   `derived(…)` store and then reads that store, which another component keeps.
   `@inv consistent(read-your-writes)` or `consistent(eventual)` answers it.
+- **How stale a copy may be** ([RFC 0008](./rfcs/0008-staleness-bounds.md), a draft).
+  `@inv consistent(eventual, lag<5s)` on a store says it is at most five seconds
+  behind what it copies. `lag-bound-unmet` (SGC308, advisory) reports a write into
+  the store whose stated worst case, or a writer whose `@sla` percentile, is above
+  the bound; a bound that is no duration is `inv-contradicted`.
 
 ### Fixed
 

@@ -488,7 +488,8 @@ and is section 7.
 
 Recurring and outside this RFC (no law or conversion): a guard on a transition by
 state (four runs), events addressed to one instance of a machine (four), per-instance
-against shared stores (three), a bound on staleness (four).
+against shared stores (three), a bound on staleness (four; drafted as
+[RFC 0008](./0008-staleness-bounds.md)).
 
 ## Compatibility
 

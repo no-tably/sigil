@@ -12,6 +12,11 @@ module never imports it). Rules:
     SGC304 layer-inversion     a sync call up the declared `layers(…)` order
     SGC306 timeout-below-sla   a caller's `@timeout` below the callee's declared `@sla`
     SGC307 inv-key-unknown     a keyed `@inv` whose key is no field of the data it guards
+    SGC308 lag-bound-unmet     a `consistent(lag<t)` shorter than a time stated on what fills the store
+
+`consistent(…, lag<t)` (RFC 0008: the store is at most t behind what it copies) is
+read by SGC303 (a bound that is no duration) and SGC308 (a write into the store
+whose stated worst case, or a writer's `@sla` percentile, is above the bound).
 
 `agrees([A], [B], …)` (RFC 0004 §5) is read by SGC302 (an argument that is no
 component the design draws, fewer than two components) and SGC303 (an op both are
@@ -84,6 +89,7 @@ _ARITHMETIC_RE = re.compile(r"[-+*/]")
 _GLYPH_REF_RE = re.compile(f"(?P<pre>{PREFIXES_CLASS}?)(?:{glyph_name_source('store', 'store')}"
                            f"|{glyph_name_source('event', 'event')})")
 _BOUND_RE = re.compile(r"^\s*[\w-]+\s*(?:<=|≤|<)\s*(?P<n>\S+)\s*$")
+_LAG_RE = re.compile(r"^lag\s*(?:<=|≤|<)\s*(?P<t>.*)$")
 _SLA_RE = re.compile(r"p(?P<p>\d+(?:\.\d+)?)\s*(?:<=|≤|<)\s*(?P<t>\d+(?:\.\d+)?\s*[a-z]+)")
 _OPERATOR_RE = re.compile(r"\+\+|\|\||[-+*/]")
 
@@ -164,6 +170,13 @@ def bound_ok(arg: str) -> bool:
     """`depth <= N` with N a positive integer."""
     m = _BOUND_RE.match(arg)
     return bool(m and m.group("n").isdigit() and int(m.group("n")) > 0)
+
+
+def lag_text(arg: str) -> Optional[str]:
+    """The bound of `consistent(eventual, lag<5s)` as written (`5s`): how far
+    behind its source the store may be. None when no argument states one."""
+    found = (_LAG_RE.match(a) for a in paren_args(arg))
+    return next((m.group("t").strip() for m in found if m), None)
 
 
 def value_op_over_state(payload: Optional[str]) -> bool:
@@ -783,6 +796,8 @@ def find_contradicted(ck, f: Facts):
                 f"a positive whole number after `<=` (`@inv {inv.head} <= 8`)")
         elif inv.head == "ordered" and keyless(inv.arg):
             yield from unordered_hits(ck, f, inv)
+        elif inv.head == "consistent":
+            yield from unbounded_lag_hits(ck, f, inv)
         elif inv.head == "pure":
             yield from impure_hits(ck, f, inv)
         elif inv.head == "derived":
@@ -817,6 +832,24 @@ def subjects(f: Facts, inv: Inv, kinds: tuple) -> list:
     if named:
         return named
     return [a for a in inv.actors[:1] if f.kind(a) in kinds]
+
+
+def lag_seconds(f: Facts, inv: Inv) -> Optional[float]:
+    """The seconds of the invariant's `lag<t`; None when it states none, or one
+    that is no positive duration."""
+    seconds = f.doc.sim.duration(lag_text(inv.arg))
+    return seconds if seconds else None
+
+
+def unbounded_lag_hits(ck, f: Facts, inv: Inv):
+    """`consistent(lag<t)` with a t that is no positive duration."""
+    text = lag_text(inv.arg)
+    if text is None or lag_seconds(f, inv) is not None:
+        return
+    yield contradicted_hit(
+        ck, inv, f"`@inv {inv.arg}` states no duration for its `lag`",
+        f"`lag<{text}` gives no time. How far behind may {inv.anchor} be?",
+        "a positive duration after `lag<` (`@inv consistent(eventual, lag<5s)`)")
 
 
 def immutable_hits(ck, f: Facts, inv: Inv):
@@ -1379,6 +1412,66 @@ def find_timeout_below_sla(ck, f: Facts):
 
 
 # ---------------------------------------------------------------------------
+# SGC308 lag-bound-unmet
+# ---------------------------------------------------------------------------
+
+def fills(f: Facts, sid: str) -> list:
+    """(write flow, writer) of every flow that puts something into the store, in
+    written order."""
+    sf = state_rules.facts_of(f.doc)
+    found = [(w, p) for w, p, m in sf.store_flows.get(sid, ())
+             if state_rules.puts(sf, w, sid, m)]
+    return sorted(found, key=lambda x: x[0].line)
+
+
+def timed(f: Facts, w) -> bool:
+    """The call states its own time: a `@timeout` or a `@deadline` that parses."""
+    policy = f.doc.scene.call_policy(w)
+    return any(f.doc.sim.duration(mod_arg(policy, n)) for n in ("timeout", "deadline"))
+
+
+def find_lag_unmet(ck, f: Facts):
+    """A store declared `@inv consistent(…, lag<t)`, and a time above t stated on
+    what fills it: the worst case of a write into it (its attempts × its
+    `@timeout` and the waits between them, cut to its `@deadline`), or a
+    percentile of a writer's `@sla`. One finding per write, one per writer."""
+    sim = f.doc.sim
+    durations = flow_rules.Durations(flow_rules.flow_facts(f.doc))
+    for inv in f.recognised():
+        bound = lag_seconds(f, inv) if inv.head == "consistent" else None
+        if bound is None:
+            continue
+        stated = f"lag<{lag_text(inv.arg)}"
+        for sid in (a for a in inv.actors[:1] if f.kind(a) == "store"):
+            writes = fills(f, sid)
+            for w, p in writes:
+                worst = durations.step(w) if timed(f, w) else None
+                if worst is None or worst <= bound:
+                    continue
+                took = flow_rules.fmt_seconds(worst)
+                yield ck.Hit(w.line, f"{f.label(p)} may take {took} to write "
+                                     f"{f.label(sid)}, declared `{stated}`",
+                             f"{f.label(sid)} is to be at most {lag_text(inv.arg)} behind, "
+                             f"but this write may take {took}. Which number holds?",
+                             anchor=("wire", w.ident),
+                             fix=f"a `lag` of at least {took}, or a shorter `@timeout`, "
+                                 "fewer retries or a `@deadline` on the write")
+            for p in dict.fromkeys(p for _w, p in writes):
+                over = worst_percentile(sim, mod_arg(f.mods.get(p, ()), "sla"), bound)
+                if over is None:
+                    continue
+                pct, t = over
+                yield ck.Hit(inv.line, f"{f.label(p)}, which writes {f.label(sid)}, declares "
+                                       f"p{pct:g} {t}, above the store's `{stated}`",
+                             f"{f.label(p)} writes {f.label(sid)} and declares p{pct:g} {t}; "
+                             f"the store is to be at most {lag_text(inv.arg)} behind. "
+                             "Which number holds?",
+                             anchor=("line", inv.line),
+                             fix=f"a `lag` of at least {t}, or a corrected `@sla` on "
+                                 f"{f.label(p)}")
+
+
+# ---------------------------------------------------------------------------
 # The module's rules (catalog §4)
 # ---------------------------------------------------------------------------
 
@@ -1441,6 +1534,13 @@ SPECS = (
          "A mistyped key names a field the data does not have: nothing can be "
          "recognised by it.",
          "the field's name as its shape writes it, or the key added to the shape"),
+    Spec("SGC308", "lag-bound-unmet", "advisory", find_lag_unmet,
+         "This store may fall further behind than its declared `lag`. Which number "
+         "holds?",
+         "A staleness bound shorter than the time the write that fills the store may "
+         "take is broken by design.",
+         "a `lag` at or above that time, or a shorter `@timeout`, fewer retries or a "
+         "`@deadline` on the write, or a corrected `@sla` on the writer"),
 )
 
 

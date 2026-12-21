@@ -173,7 +173,7 @@ CORE_NAMES = {
     "SGC206": "stalled-join",
     "SGC301": "inv-unchecked", "SGC302": "inv-dangling", "SGC303": "inv-contradicted",
     "SGC304": "layer-inversion", "SGC306": "timeout-below-sla",
-    "SGC307": "inv-key-unknown",
+    "SGC307": "inv-key-unknown", "SGC308": "lag-bound-unmet",
 }
 RETIRED_IDS = frozenset({"SGC105", "SGC164", "SGC305"})
 # The export readiness rules (rules.export): in the catalog's id space, run only

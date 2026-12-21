@@ -1092,7 +1092,7 @@ instead (last column).
 | `retry-budget(p)` | retries are capped at a share `p` of traffic | — |
 | `limit(N)` | a data result is capped (a page size) | `^N` on a stream result |
 | `concurrency <= N` | at most `N` spawned tasks at once | `×N` on the child, `^N` upstream |
-| `consistent(model)` | the read model a reader accepts | — |
+| `consistent(model)`, `consistent(model, lag<t)` | the read model a reader accepts; with `lag<t`, the most a store may be behind what it copies | — |
 | `pure` | the same input gives the same output and nothing else happens | — |
 | `derived(\|S\|, …)` | everything in this store can be recomputed from the named stores | — |
 | `commutative` | writes to this store give the same result in any order | — |
@@ -1111,6 +1111,20 @@ latency (`@sla`), ownership (`@owns`, `@write(…)`), a time bound (`@timeout`,
 state (`$`), a reply (`=>`), and "ignored on purpose" (the self-loop `S -<T>-> S`).
 Anything else written after `@inv` (`sorted`, `>= 0`) is a claim for readers
 that tools list as unchecked.
+
+**How stale a copy may be** (RFC 0008). `consistent(…)` on a store takes one more
+argument, `lag<t` (or `lag<=t`): the store is at most `t` behind what it copies.
+`|Totals| @inv consistent(eventual, lag<5s)` reads "totals are at most five seconds
+behind"; `consistent(lag<5s)` alone says the same. It answers what
+`consistent(eventual)` answers (`stale-read`, `stale-derived-read`), and the check
+holds it against the times the design states on what fills the store
+(`lag-bound-unmet`, advisory): a write into the store whose worst case is above the
+bound (its attempts × its `@timeout`, plus the waits between them, cut to its
+`@deadline`), and a writer whose `@sla` declares a percentile above it. A write
+that states no `@timeout` or `@deadline` is not judged, and neither is a read, a
+`!>` route into the store, or a bound written on a component or a call (taken as
+stated). A bound that is no positive duration (`lag<soon`) is `inv-contradicted`.
+`@sla` stays the latency of a call; `lag` is the age of data.
 
 **What the last eleven state, and what reads them** (RFC 0004):
 
@@ -1354,7 +1368,7 @@ Each composition check (below) belongs to one group:
 
 | Group | Off for | Rules |
 | --- | --- | --- |
-| global | — | SGC001–004, 090, 113, 121, 122, 132, 137, 141–143, 148, 151, 161, 162, 167, 171, 172, 174, 176, 177, 181, 182, 201–203, 301–304, 307, 401, 402, and every dialect rule |
+| global | — | SGC001–004, 090, 113, 121, 122, 132, 137, 141–143, 148, 151, 161, 162, 167, 171, 172, 174, 176, 177, 181, 182, 201–203, 301–304, 307, 308, 401, 402, and every dialect rule |
 | network | `in-process` | SGC101–104, 111, 112, 114, 135, 165, 206, 306 |
 | concurrency | `deterministic` | SGC123, 131, 133, 134, 136, 173, 204, 205 |
 | traffic | `library`, `job` | SGC163, 166 |

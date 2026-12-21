@@ -45,7 +45,8 @@ its cases (`status: hit / miss`) and `{E} := {A} / {B}` is a sum; `parallel @gat
 runs every member and fails once. Laws go in recognised `@inv` words (`pure`,
 `derived(|S|)`, `commutative`, `convergent`, `unique(f)`, `monotonic(f)`,
 `agrees([A], [B])`, `inverse(a, b)`, `ranks(a < b)`, beside
-`idempotent(key)` and the rest): see language.md "Recognised invariants".
+`idempotent(key)` and the rest; how stale a copy may be is
+`consistent(eventual, lag<5s)`): see language.md "Recognised invariants".
 
 Every document starts with a mode line — exactly `#!spec` (final: binds the
 builder, no holes; says what to build, not that it works),
