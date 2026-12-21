@@ -59,6 +59,13 @@ closed, and the checks read it.
   `guarded-event-dropped` (SGC140, advisory) a guarded raise of an event in a state
   where no transition takes it. A condition written as a transition's `@inv` is
   its guard, and is no longer listed by `inv-unchecked`.
+- **One store per instance** ([RFC 0007](./rfcs/0007-instance-stores.md), a draft). No
+  notation is added: a store written under a component in a composition tree
+  (`[Phone]×N` with `\-> |Local|` beneath it) exists once per instance of that
+  component, and a store written outside every tree once for all. `race` (SGC204)
+  and `lost-update` (SGC133) no longer count the parent's instances as contending
+  for such a store, and a part of a component that has instances is now read as
+  running once in each, so the shared store it reaches is asked about.
 
 ### Fixed
 

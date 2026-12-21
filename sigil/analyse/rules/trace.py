@@ -1078,7 +1078,13 @@ def race_notes(tf: "TraceFacts", rf: RunFacts) -> tuple:
     def open_one(c: Clash) -> bool:
         ident = c.writer.wire
         return (ident in tf.wires and c.other.wire in tf.wires and ident not in found
-                and not resolved(st, f, c))
+                and not own_instance(c) and not resolved(st, f, c))
+
+    def own_instance(c: Clash) -> bool:
+        """A write against its own copy (an entry with concurrent callers) into
+        a store each instance of that entry has one of (RFC 0007)."""
+        return c.writer is c.other and rf.entries.get(c.writer.episode) in f.private(
+            c.writer.store, tf.principal(tf.wires[c.writer.wire]))
 
     for c in iter_clashes(rf.accesses, tf.episodes_self_concurrent(rf), rf.together, open_one):
         found[c.writer.wire] = c

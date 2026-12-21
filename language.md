@@ -1036,6 +1036,11 @@ an optional `*-`. A count stays the ordinary cardinality token on the child's li
   it applies to every occurrence — exactly how a system in an entity-component-system
   design touches every entity that has the component. A qualified path narrows that
   (next section).
+- A part exists **once per instance** of its parent. Under `[Phone]×N`, a
+  `\-> |Local|` is one list on each phone, and a `\-> [Replica]` is one replica on
+  each: N of them in all, without a `×N` of their own. A store written outside
+  every tree exists once for the whole design, whatever the counts of the
+  components that use it (see "One per instance" below).
 - `X := { … }` and composition trees are complementary: `:=` zooms into how a
   component *works* (its internal flows); a composition tree states what it
   *consists of*. A document can use both; viewers nest expansions under their node.
@@ -1049,6 +1054,43 @@ spawned instances, systems wired to components), UI component trees, deployment
 topology (region → cluster → service), fan-out/fan-in services, failover pairs,
 organisational structure, document or scene graphs — anything that is both a
 hierarchy and a network.
+
+### One per instance
+
+A count on a component (`[Phone]×N`, a generic role, a spawned `\-*-> [Bullet]`)
+says there are many of it. The tree says what each one has. Write a store under the
+component and every instance has its own; write it outside the tree and all of them
+use the one.
+
+```
+#!sketch
+[Phone]×N
+    \-> [Replica]
+    \-> |Local|                     # one list per phone
+    \-> |Outbox|                    # one outbox per phone
+[Replica] -> |Local|  : merge({Op})
+[Replica] -> |Outbox| : append({Op})
+[Replica] -> [Server] : sync({Batch}) => {Batch}
+[Server]  -> |Master| : merge({Op})  # one master, reached by every phone
+```
+
+The checks that ask whether two writes can meet (`race`, `lost-update`) read it:
+
+- **A part of a component that has instances runs once in each**, so what it calls
+  outside its parent is called by all of them at once: `[Server]` above is asked how
+  writes to `|Master|` are resolved.
+- **The parent's count does not make an instance's own parts contend for the
+  instance's own store.** N phones are N lists, so `[Replica]` is not asked about
+  `|Local|` on that account.
+- **What happens inside one instance is still judged.** Two arrivals that reach the
+  same store on one phone, a part with a count of its own (`\-> [Worker]×3`), or
+  many callers of one instance (`(Member)×N -> [Replica]`) are concurrent as
+  before.
+- **A writer from outside the parent reaches every instance's store** and is judged
+  as before.
+
+A store written under two different parents is one kind of store in each of them
+(above); the checks then read it as they did before, as one store.
 
 ### Qualified paths
 
@@ -1286,6 +1328,10 @@ cardinality, and its place says which:
   another;
 - trailing a flow with no payload (`[Api] -> [Shard] ×4`) — read as cardinality of
   the destination; lint notes it (SGL187) and suggests the glued `[Shard]×4`.
+
+A store that each instance has for itself is written under the component in a
+composition tree ("One per instance"); a store written anywhere else is shared by
+all of them.
 
 ```
 #!sketch

@@ -1,0 +1,9 @@
+#!craft
+# RFC 0007 instance stores: every phone runs a replica, and the list it keeps is
+# written outside the tree, so it reads as one list all the phones write.
+# expect: 9:SGC204
+
+[Phone]×N
+    \-> [Replica]
+[Replica] -> |Local| : read() => {Item}
+[Replica] -> |Local| : write({Item})

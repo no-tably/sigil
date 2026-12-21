@@ -1,0 +1,16 @@
+#!craft
+# RFC 0007 instance stores: a writer outside the phone reaches every phone's list,
+# so its writes are judged as before; three replicas inside one phone contend too.
+# expect: 11:SGC204
+# expect: 16:SGC204
+
+[Phone]×N
+    \-> [Sync]
+    \-> |Local|
+[Sync] -> [Server] : sync({Batch}) => {Batch}
+[Server] -> |Local| : push({Batch})
+
+[Tablet]×N
+    \-> [Replica]×3
+    \-> |Notes|
+[Replica] -> |Notes| : write({Item})

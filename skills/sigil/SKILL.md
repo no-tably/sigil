@@ -243,7 +243,9 @@ a section list with a lane per flow, so use flow, or slice first.
    `\-<rel>` branches (`\->` contains, `\-&` has, `\-*->` spawns, `\-{cond}-?` when,
    `\-$` from data, `\-@` attached, `\-{cond}-!` alerts when, `\-*-=` spawns and
    gathers, `\-_` one of; `\-(N)->` gives a sibling N shares, `×N` stays the count)
-   — and keep the wiring in ordinary flows. A flow to a bare name reaches every
+   — and keep the wiring in ordinary flows. A store under a parent with a count
+   (`[Phone]×N` with `\-> |Local|`) is one per instance; a store outside every tree
+   is one for all. A flow to a bare name reaches every
    occurrence; a path with no spaces (`[Bullet]/{Transform}`) reaches only the
    occurrences under that parent.
 6. Write a shape for data that other parts read: `{Doc} := { path, text, note?,

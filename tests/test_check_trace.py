@@ -383,6 +383,14 @@ class Races(unittest.TestCase):
         self.assertEqual(tf.self_concurrent(tf.runs[0]), frozenset({1}))
         self.assertTrue(list(ct.race_hits(ck, d)))
 
+    def test_an_instanced_entry_does_not_race_on_its_own_store(self):
+        # RFC 0007: each phone has its own |Local|; all of them write |Shared|
+        d = make_doc(fixture("trace-204-instance-entry.sigil"))
+        tf = ct.trace_facts(ck, d)
+        self.assertEqual(tf.self_concurrent(tf.runs[0]), frozenset({1}))
+        stores = {tf.wires[h.anchor[1]].dst for h in ct.race_hits(ck, d)}
+        self.assertEqual(stores, {"Shared_store"})
+
     def test_examples_md_running_flag_is_quiet(self):
         text = (ROOT / "examples.md").read_text(encoding="utf-8")
         start = text.index("[Loop]  -> ~|running| : true")

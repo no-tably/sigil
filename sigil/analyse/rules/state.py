@@ -698,30 +698,74 @@ class Facts:
     def entries_reaching_wire(self, w) -> list:
         return [e for e in self.entries if id(w) in self.reach[e][1]]
 
+    # -- instances, and the stores each one has (RFC 0007) -------------------
+
     @cached_property
-    def concurrent(self) -> frozenset:
+    def places(self) -> dict:
+        """{node id: [its ancestors' ids, nearest first]}: one chain per place the
+        node has in a composition tree (a root's chain is empty)."""
+        out = {}
+        for g, _o, _l, _t in self.units:
+            tree = getattr(g, "tree", None) or []
+            for t in tree:
+                chain, p = [], t.parent
+                while p is not None:
+                    chain.append(tree[p].node)
+                    p = tree[p].parent
+                out.setdefault(t.node, []).append(tuple(chain))
+        return out
+
+    def home(self, nid: str) -> tuple:
+        """The components a node is a part of, nearest first: its ancestors in
+        the composition tree. () for a node in no tree, a root, or a name written
+        under different parents (each parent's own, read as before)."""
+        chains = set(self.places.get(nid, ()))
+        return next(iter(chains)) if len(chains) == 1 else ()
+
+    @cached_property
+    def instanced(self) -> frozenset:
+        """The nodes with instances of their own: cardinality or a generic role
+        on a node that acts, a cardinality on a flow into it, a spawned child."""
+        out = {nid for nid, n in self.nodes.items() if n.kind not in ("store", "state")
+               and (self.many_callers(nid) or n.params)}
+        out |= {w.dst for w in self.flows if getattr(w.edge, "card", None)}
+        out |= {t.node for g, _o, _l, _t in self.units
+                for t in getattr(g, "tree", None) or [] if spawned(t)}
+        return frozenset(out)
+
+    def private(self, sid: str, principal: str) -> frozenset:
+        """The components whose instance count does not multiply principal's
+        accesses to store sid: those the store is a part of that the principal is
+        a part of too, or is. Each of their instances has its own store, used by
+        its own principal. Empty for a store in no tree and for a principal
+        outside the store's parents (it reaches every instance's store)."""
+        home = self.home(sid)
+        if not home:
+            return frozenset()
+        mine = (principal,) + self.home(principal)
+        return frozenset(a for a in home if a in mine)
+
+    def concurrent_but(self, private: frozenset) -> frozenset:
         """The nodes that may run concurrently with themselves (catalog §1.4
-        concurrent(n)): cardinality, a spawn, a generic role, a stream feed,
-        `(User)×N` entry, or two or more arrivals; propagated down the work
-        wires."""
-        roots = set()
-        for nid, n in self.nodes.items():
-            if n.kind in ("store", "state"):
-                continue
-            if self.many_callers(nid) or n.params:
+        concurrent(n)), the instance counts of `private` left out: cardinality, a
+        spawn, a generic role, a part of a component that has instances, a stream
+        feed, a `(User)×N` entry, or two or more arrivals; propagated down the
+        work wires."""
+        found = self._concurrent.get(private)
+        if found is not None:
+            return found
+        own = self.instanced - private
+        roots = set(own)
+        for nid, chains in self.places.items():
+            if self.kind(nid) in ("service", "actor") and any(
+                    a in own for chain in chains for a in chain):
                 roots.add(nid)
         for w in self.flows:
-            if getattr(w.edge, "card", None):
-                roots.add(w.dst)
             src = self.nodes.get(w.src)
             if src is not None and src.is_stream and src.kind == "event":
                 roots.add(w.dst)
-        for g, _o, _l, _t in self.units:
-            for t in getattr(g, "tree", None) or []:
-                if spawned(t):
-                    roots.add(t.node)
         for e in self.entries:
-            if self.many_callers(e):
+            if e not in private and self.many_callers(e):
                 roots |= self.reach[e][0]
         for nid in self.nodes:
             if len(self.entries_reaching(nid)) >= 2:
@@ -730,7 +774,25 @@ class Facts:
         for w in self.flows:
             if self.kind(w.dst) not in ("store", "data"):
                 succ.setdefault(w.src, []).append(w.dst)
-        return frozenset(bfs(sorted(roots), lambda x: succ.get(x, ())))
+        found = self._concurrent[private] = frozenset(bfs(sorted(roots), lambda x: succ.get(x, ())))
+        return found
+
+    @cached_property
+    def _concurrent(self) -> dict:
+        return {}
+
+    @property
+    def concurrent(self) -> frozenset:
+        return self.concurrent_but(frozenset())
+
+    def overlaps_itself(self, principal: str, sid: str, entry: Optional[str] = None) -> bool:
+        """Whether two of principal's accesses to store sid can run at once: it
+        is reached from an entry with concurrent callers, or runs concurrently
+        with itself, by more than the instances the store is one per (private)."""
+        private = self.private(sid, principal)
+        if entry is not None and entry not in private and self.many_callers(entry):
+            return True
+        return principal in self.concurrent_but(private)
 
     # -- call graphs ---------------------------------------------------------
 
@@ -957,7 +1019,7 @@ def find_lost_update(ck, f: Facts):
         store = f.nodes[sid]
         for nid in sorted({p for _w, p, _m in f.store_flows.get(sid, [])}):
             w = read_modify_write(f, nid, sid)
-            if w is None or nid not in f.concurrent:
+            if w is None or not f.overlaps_itself(nid, sid):
                 continue
             if (f.heads(nid) | f.store_heads(sid)) & {"atomic", "cas"}:
                 continue
@@ -999,7 +1061,7 @@ def racing_writers(f: Facts, sid: str) -> dict:
                     if m in ("write", "rw"):
                         note(w, p, {q for _w, q, _m in theirs})
         for w, p, m in per[a]:
-            if m in ("write", "rw") and (f.many_callers(a) or p in f.concurrent):
+            if m in ("write", "rw") and f.overlaps_itself(p, sid, a):
                 note(w, p, {p})
     return out
 

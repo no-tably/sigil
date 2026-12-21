@@ -1,0 +1,14 @@
+#!craft
+# RFC 0007 instance stores: the list is a part of the phone, so each phone has its
+# own and the phones do not contend for it. The one master they all reach is still
+# asked about.
+# expect: 14:SGC204
+
+[Phone]×N
+    \-> [Replica]
+    \-> |Local|
+[Replica] -> |Local| : read() => {Item}
+[Replica] -> |Local| : write({Item})
+[Replica] -> [Server] : sync({Batch}) => {Batch}
+[Server] -> |Master| : read() => {Batch}
+[Server] -> |Master| : write({Batch})
