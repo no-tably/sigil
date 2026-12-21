@@ -86,6 +86,20 @@ closed, and the checks read it.
   arrow of its own, and lint reports it anywhere but between two data glyphs (SGL200).
 - **A conversion between two shapes was reported as unreached work.** It declares
   what the data is; no entry has to start it.
+- **A view the agent names always wins over the saved one.** The Claude Code mod and
+  the pi extension pass a named view to the live view as a flag, flow included; a
+  request that names no view still opens the live view as it was last left.
+- **A slice no longer pushes keys out of the keys row.** Its name is cut to 24 cells
+  there (the status bar says it whole), and keys that do not fit with their settings
+  are written without them.
+- **`F` turns the slice off and on.** `F` (or `f`) shows the whole design, then goes
+  back to the slice it left; before, it only cleared.
+- **The tree view draws `{A} <=> {B}` with a head at both ends**, as the flow and
+  graph views do.
+- **`?` and `!` after a `name: …` field colour the same everywhere**: in `sigil
+  highlight`, the live views and the editor grammars
+  (`{Entry} := { status: hit / miss, link? }`). The vim grammar gains a `sigilHole`
+  group.
 
 ## 0.8.1 — 2026-12-20
 

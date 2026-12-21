@@ -1,6 +1,6 @@
 # RFC 0005 — State guards
 
-- **Status:** Draft, implemented on lane/check (awaiting owner sign-off)
+- **Status:** Draft, implemented on rfc-0004-laws-conversions (awaiting owner sign-off)
 - **Date:** 2026-12-21
 - **Spec:** language.md "State machines (and lifecycle)" ("Only in certain
   states"; the per-transition modifiers line) · "Recognised invariants" (the note

@@ -1,6 +1,6 @@
 # RFC 0008 — Staleness bounds
 
-- **Status:** Draft, implemented on lane/check (not yet decided by the owner; see
+- **Status:** Draft, implemented on rfc-0004-laws-conversions (not yet decided by the owner; see
   "Open questions")
 - **Date:** 2026-12-21
 - **Spec:** language.md "Recognised invariants" (the `consistent` row and "How stale

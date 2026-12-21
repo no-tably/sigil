@@ -935,7 +935,7 @@ a **sum**: the data is one of those shapes.
 {Placed}    := { order_id, lines }
 {Cancelled} := { order_id, reason }
 {Event}     := {Placed} / {Cancelled}
-{Entry}     := { link?, status: hit / miss }
+{Entry}     := { status: hit / miss, link? }
 
 branch on {Event} {
   Placed    => [Orders] -> |Open| : add({Event})

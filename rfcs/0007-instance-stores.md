@@ -1,6 +1,6 @@
 # RFC 0007 — Instance stores
 
-- **Status:** Draft, implemented on lane/check (awaiting owner sign-off)
+- **Status:** Draft, implemented on rfc-0004-laws-conversions (awaiting owner sign-off)
 - **Date:** 2026-12-21
 - **Spec:** language.md "Composition trees" (the "once per instance" bullet under
   Semantics, and "One per instance") · the cardinality note under "Call

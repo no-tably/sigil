@@ -1,6 +1,6 @@
 # RFC 0006 — Addressed events
 
-- **Status:** Draft, implemented on lane/check (awaiting owner sign-off)
+- **Status:** Draft, implemented on rfc-0004-laws-conversions (awaiting owner sign-off)
 - **Date:** 2026-12-21
 - **Spec:** language.md "State machines (and lifecycle)" ("One machine per
   record") · the `unique(field)` bullet under "Recognised invariants" · the
