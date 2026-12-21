@@ -1123,6 +1123,12 @@ that tools list as unchecked.
   model, a totals table). A write to it leaves nothing to undo when a later step
   fails: it can be rebuilt. The check asks that it name a source, that no actor
   writes it directly, and that every writer is reached by data from a source.
+  A component that writes a source and then, in the same episode, reads the
+  derived store that another component keeps may not see its own write
+  (`stale-derived-read`, a hint). `@inv consistent(read-your-writes)` or
+  `consistent(eventual)` on the derived store or the reader answers it. Nothing
+  is asked when the reader keeps the store itself, calls its keeper before it
+  reads, or no writer of the store is drawn.
 - `commutative` and `convergent` go on a store with several writers, and answer
   the question `serialised`, `cas` and `ordered` answer, the other way: no order
   is needed. `convergent` also says a repeat is harmless, so it answers what
@@ -1348,7 +1354,7 @@ Each composition check (below) belongs to one group:
 
 | Group | Off for | Rules |
 | --- | --- | --- |
-| global | — | SGC001–004, 090, 113, 121, 122, 132, 141–143, 148, 151, 161, 162, 167, 171, 172, 174, 176, 177, 181, 182, 201–203, 301–304, 307, 401, 402, and every dialect rule |
+| global | — | SGC001–004, 090, 113, 121, 122, 132, 137, 141–143, 148, 151, 161, 162, 167, 171, 172, 174, 176, 177, 181, 182, 201–203, 301–304, 307, 401, 402, and every dialect rule |
 | network | `in-process` | SGC101–104, 111, 112, 114, 135, 165, 206, 306 |
 | concurrency | `deterministic` | SGC123, 131, 133, 134, 136, 173, 204, 205 |
 | traffic | `library`, `job` | SGC163, 166 |

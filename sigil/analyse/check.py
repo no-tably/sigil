@@ -154,7 +154,7 @@ CORE_NAMES = {
     "SGC123": "race-loser-effects",
     "SGC131": "shared-writable-store", "SGC132": "undeclared-access",
     "SGC133": "lost-update", "SGC134": "held-across-call", "SGC135": "stale-read",
-    "SGC136": "shared-data-order",
+    "SGC136": "shared-data-order", "SGC137": "stale-derived-read",
     "SGC141": "unreachable-state", "SGC142": "dead-end-state",
     "SGC143": "ambiguous-transition", "SGC144": "no-exit", "SGC145": "orphan-event",
     "SGC146": "undriven-transition", "SGC147": "wait-without-timeout",

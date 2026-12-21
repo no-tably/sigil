@@ -56,6 +56,7 @@ class Registry(unittest.TestCase):
         reg = ck.default_registry()
         want = {"SGC181": ("conversion-loss-unstated", "advisory"),
                 "SGC182": ("branch-not-exhaustive", "advisory"),
+                "SGC137": ("stale-derived-read", "hint"),
                 "SGC307": ("inv-key-unknown", "hint")}
         for rid, (name, tier) in want.items():
             self.assertEqual((reg[rid].name, reg[rid].tier), (name, tier))
@@ -161,6 +162,103 @@ class Derived(unittest.TestCase):
                             "        |Cache| @inv derived(|Links|)\n")
         self.assertTrue(any("`(Admin)` writes `|Cache|` directly" in s
                             for s in statements(text, "inv-contradicted")))
+
+
+class StaleDerivedRead(unittest.TestCase):
+    """SGC137: a component writes a source and then reads the store another
+    component derives from it."""
+    BASE = """
+        #!spec
+        (Client) -> [Orders] : place({Order}) => {Row} @timeout(5s)
+        [Orders] @sla(p99<1s)
+        [Orders] -> |Log| : append({Order})
+        |Log| ~> [Projector] : project({Order})
+        [Projector] -> |Summary| : upsert({Row})
+        [Orders] -> |Summary| : find({Order}) => {Row}
+    """
+    DERIVED = "        |Summary| @inv derived(|Log|)\n"
+
+    def test_a_reader_of_its_own_write_is_asked(self):
+        got = statements(self.BASE + self.DERIVED, "stale-derived-read")
+        self.assertEqual(got, ["`[Orders]` writes `|Log|` then reads `|Summary|`, which "
+                               "`[Projector]` derives from it"])
+
+    def test_it_is_a_hint(self):
+        rep = ck.check(doc(self.BASE + self.DERIVED), mode="spec")
+        self.assertEqual([f.severity for f in rep.findings
+                          if f.rule.name == "stale-derived-read"], ["info"])
+        self.assertNotIn("stale-derived-read", names(self.BASE + self.DERIVED, "sketch"))
+
+    def test_a_store_not_declared_derived_is_not_asked(self):
+        self.assertNotIn("stale-derived-read", names(self.BASE))
+
+    def test_consistent_answers_it_on_the_store_or_the_reader(self):
+        for line in ("|Summary| @inv consistent(eventual)",
+                     "|Summary| @inv consistent(read-your-writes)",
+                     "[Orders] @inv consistent(eventual)"):
+            with self.subTest(line=line):
+                text = self.BASE + self.DERIVED + f"        {line}\n"
+                self.assertNotIn("stale-derived-read", names(text))
+
+    def test_an_acknowledgement_covers_it(self):
+        text = self.BASE.replace(
+            "find({Order}) => {Row}",
+            "find({Order}) => {Row}   # accepts: stale-derived-read — the reply is "
+            "built from the command") + self.DERIVED
+        self.assertNotIn("stale-derived-read", names(text))
+
+    def test_a_reader_that_keeps_the_store_itself_is_not_asked(self):
+        text = self.BASE.replace("|Log| ~> [Projector] : project({Order})\n", "").replace(
+            "[Projector] -> |Summary|", "[Orders] -> |Summary|") + self.DERIVED
+        self.assertNotIn("stale-derived-read", names(text))
+
+    def test_a_reader_that_calls_the_keeper_first_is_not_asked(self):
+        text = self.BASE.replace("|Log| ~> [Projector]", "[Orders] -> [Projector]")
+        self.assertNotIn("stale-derived-read", names(text + self.DERIVED))
+
+    def test_a_store_nothing_is_drawn_writing_is_not_asked(self):
+        text = self.BASE.replace("        [Projector] -> |Summary| : upsert({Row})\n", "")
+        self.assertNotIn("stale-derived-read", names(text + self.DERIVED))
+
+    def test_a_read_before_the_write_is_not_asked(self):
+        lines = self.BASE.splitlines(keepends=True)
+        read = next(i for i, l in enumerate(lines) if "find(" in l)
+        write = next(i for i, l in enumerate(lines) if "append(" in l)
+        lines.insert(write, lines.pop(read))
+        self.assertNotIn("stale-derived-read", names("".join(lines) + self.DERIVED))
+
+    def test_a_reader_that_writes_no_source_is_not_asked(self):
+        text = self.BASE + ("        (Support) -> [Search] : search({Order}) => {Row} @timeout(5s)\n"
+                            "        [Search] -> |Summary| : find({Order}) => {Row}\n")
+        got = statements(text + self.DERIVED, "stale-derived-read")
+        self.assertEqual(len(got), 1)
+        self.assertNotIn("[Search]", got[0])
+
+    def test_a_reader_granted_both_modes_writes_only_where_a_flow_puts(self):
+        # every flow of a principal in both lists reads as "rw": a load is no write
+        text = (self.BASE.replace("[Orders] -> |Log| : append({Order})",
+                                  "[Orders] -> |Log| : load({Order}) => {Order}")
+                + "        |Log| @write(Orders) @read(Orders, Projector)\n")
+        self.assertNotIn("stale-derived-read", names(text + self.DERIVED))
+        both = self.BASE + "        |Log| @write(Orders) @read(Orders, Projector)\n"
+        self.assertIn("stale-derived-read", names(both + self.DERIVED))
+
+    def test_a_replica_fed_by_the_store_is_one_finding(self):
+        # `|Log| ~> |Summary|` is stale-read's case; the hint folds into it
+        text = """
+            #!spec
+            (Client) -> [Orders] : place({Order}) => {Row} @timeout(5s)
+            [Orders] @sla(p99<1s)
+            [Orders] -> |Log| : append({Order})
+            |Log| ~> |Summary|
+            |Log| ~> [Projector] : project({Order})
+            [Projector] -> |Summary| : upsert({Row})
+            [Orders] -> |Summary| : find({Order}) => {Row}
+            |Summary| @inv derived(|Log|)
+        """
+        got = names(text)
+        self.assertIn("stale-read", got)
+        self.assertNotIn("stale-derived-read", got)
 
 
 class Merges(unittest.TestCase):

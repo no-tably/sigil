@@ -44,6 +44,9 @@ closed, and the checks read it.
   any did: for validation that reports every problem, not the first.
 - **`inv-key-unknown`** (SGC307, a hint): a keyed invariant whose key is one edit
   away from a field of the data on its line.
+- **`stale-derived-read`** (SGC137, a hint): a component writes a source of a
+  `derived(…)` store and then reads that store, which another component keeps.
+  `@inv consistent(read-your-writes)` or `consistent(eventual)` answers it.
 
 ### Fixed
 

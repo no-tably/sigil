@@ -1,0 +1,10 @@
+#!craft
+# SGC137 stale-derived-read — a read model another component keeps, flagged.
+# expect: 9:SGC137
+
+(Client) -> [Orders] : place({Order}) => {Row}
+[Orders] -> |Log| : append({Order})
+|Log| ~> [Projector] : project({Order})
+[Projector] -> |Summary| : upsert({Row})
+[Orders] -> |Summary| : find({Order}) => {Row}
+|Summary| @inv derived(|Log|)

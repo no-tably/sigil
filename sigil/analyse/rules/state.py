@@ -14,6 +14,7 @@ sigil.analyse.check itself (passed in, so this module never imports it). Rules:
     SGC134 held-across-call          an owned resource held across a long call
     SGC135 stale-read                write the primary, read the async replica
     SGC136 shared-data-order         one data glyph written twice per tick
+    SGC137 stale-derived-read        write a source, read the store derived from it
     SGC141 unreachable-state         nothing enters a state
     SGC142 dead-end-state            a stuck state in a machine that uses `$`
     SGC143 ambiguous-transition      one state, one trigger, two targets
@@ -1139,6 +1140,69 @@ def find_stale_read(ck, f: Facts):
                 written.append(sid)
 
 
+def returns_value(w) -> bool:
+    return bool(w.call is not None and w.call.returns) or "=>" in (w.payload or "")
+
+
+def puts(f: Facts, w, sid: str, mode: str) -> bool:
+    """The flow puts something into store sid. A principal granted both modes
+    has every flow read as "rw", so there the flow itself decides: `<->`, or a
+    verb that is no read verb on a flow into the store that returns nothing."""
+    if mode != "rw" or w.kind == "<->":
+        return mode in ("write", "rw")
+    return w.dst == sid and changes_store(f, w) and not returns_value(w)
+
+
+def derived_sources(f: Facts, sid: str) -> list:
+    """The stores `@inv derived(|S|, …)` on store sid names, sid left out."""
+    names = {m.group(1).strip() for arg in inv_args(f.mods.get(sid, ()))
+             if inv_head(arg) == "derived" for m in _STORE_REF_RE.finditer(arg)}
+    return [s for s in f.stores if s != sid and f.nodes[s].name in names]
+
+
+def called_in_step(f: Facts, nid: str) -> set:
+    """nid and every node it reaches by calls that are not sends (`~>`), never
+    through a store: what runs before nid's next line does."""
+    nxt = {}
+    for w in f.flows:
+        if w.kind != "~>" and f.kind(w.src) != "store" and f.kind(w.dst) != "store":
+            nxt.setdefault(w.src, set()).add(w.dst)
+    return set(bfs([nid], lambda n: nxt.get(n, ())))
+
+
+def find_stale_derived_read(ck, f: Facts):
+    """SGC137: a node writes a source of a store declared `@inv derived(…)` and
+    later, in the same episode, reads the derived store; another node keeps that
+    store, one the reader does not call in between; and no `@inv consistent(…)`
+    is on the store or the reader. One finding per reader and derived store."""
+    for sid in f.stores:
+        sources = derived_sources(f, sid)
+        flows = f.store_flows.get(sid, [])
+        keepers = sorted({p for w, p, m in flows if puts(f, w, sid, m)})
+        if not sources or not keepers or "consistent" in f.store_heads(sid):
+            continue
+        for nid in sorted({p for w, p, m in flows if not puts(f, w, sid, m)}):
+            if "consistent" in f.heads(nid) or called_in_step(f, nid) & set(keepers):
+                continue
+            reads = [w for w, m in node_store_flows(f, nid, sid) if m in ("read", "rw")]
+            wrote = [(w, src) for src in sources for w, m in node_store_flows(f, nid, src)
+                     if puts(f, w, src, m)]
+            hit = next(((r, src) for r in reads for w, src in sorted(wrote, key=lambda x: x[0].line)
+                        if w.line < r.line and set(f.entries_reaching_wire(w))
+                        & set(f.entries_reaching_wire(r))), None)
+            if hit is None:
+                continue
+            r, src = hit
+            by = listing(f"`{f.g(k)}`" for k in keepers)
+            yield ck.Hit(r.line, f"`{f.g(nid)}` writes `{f.g(src)}` then reads "
+                                 f"`{f.g(sid)}`, which {by} derives from it",
+                         f"`{f.g(nid)}` writes `{f.g(src)}` then reads `{f.g(sid)}`, "
+                         f"which {by} derives from it. Must it see its own write?",
+                         anchor=("wire", r.ident), scopes=store_scopes(sid, nid),
+                         fix=f"`{f.g(sid)} @inv consistent(read-your-writes)` "
+                             "or `consistent(eventual)`")
+
+
 def fork_blocks(f: Facts) -> list:
     """(graph, block index, block) of every `loop` and `parallel` block."""
     return [(g, bi, b) for g, _o, _l, _t in f.units
@@ -2039,12 +2103,21 @@ SPECS = (
          "Replication lag breaks read-your-writes (DDIA ch. 5).",
          "`@inv consistent(read-your-writes)` or `consistent(eventual)` on the replica "
          "or the reader",
-         satisfiers=(("store", "consistent"), ("callee", "consistent"))),
+         satisfiers=(("store", "consistent"), ("callee", "consistent")),
+         implies=(("stale-derived-read", "node_store"),)),
     Spec("SGC136", "shared-data-order", "hint", find_shared_data_order,
          "Several systems write one data glyph in one tick. In what order?",
          "The result depends on the writers' order, which is unstated.",
          "`@inv ordered(…)` on the loop or fork, or a flow between the writers",
          satisfiers=(("block", "ordered"),)),
+    Spec("SGC137", "stale-derived-read", "hint", find_stale_derived_read,
+         "This component reads a store derived from one it has just written. Must it "
+         "see its own write?",
+         "A derived store is brought up to date by another component, after the "
+         "write (DDIA ch. 11).",
+         "`@inv consistent(read-your-writes)` or `consistent(eventual)` on the derived "
+         "store or the reader",
+         satisfiers=(("store", "consistent"), ("callee", "consistent"))),
     Spec("SGC141", "unreachable-state", "binding", find_unreachable_state,
          "Nothing enters this state. Which transition leads there?",
          "A state no start reaches is dead design, or a missing trigger (Harel).",

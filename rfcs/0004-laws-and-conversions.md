@@ -9,7 +9,7 @@
 - **Tools:** `check.py` (`INV_HEADS`, the catalog names), `rules/inv.py` (the
   contradiction and dangling clauses, SGC307), `rules/data.py` (new: SGC181, SGC182),
   `rules/flow.py` (`pure`, `derived`, `convergent` as satisfiers), `rules/state.py` and
-  `rules/trace.py` (store resolutions, order heads, conversions are not "unreached"),
+  `rules/trace.py` (store resolutions, order heads, SGC137, conversions are not "unreached"),
   `core/lex.py` and `core/parse.py` (`<=>`, `Edge.mutual`, field cases, sums),
   `core/statements.py`, `lint/hardening.py` (SGL200), `sim/engine.py` (`@gather`), the
   flow and graph views, Mermaid, the highlight grammars
@@ -125,6 +125,11 @@ What reads each:
 
 `lossless` or `drops` on a line with no conversion, `drops` naming what is no field of
 the source, and a `derived` source the design never draws are `inv-dangling` (SGC302).
+
+**SGC137 `stale-derived-read`** (hint; added after the trials, see "The two hints
+the draft left out"): a component writes a source of a `derived(…)` store and then,
+in the same episode, reads that store, which another component keeps.
+`@inv consistent(…)` on the store or the reader answers it.
 
 **SGC307 `inv-key-unknown`** (hint): the key of `idempotent`, `dedup`, `ordered`,
 `cas`, `unique` or `monotonic` is no field of the shaped data on its line and is one
@@ -356,14 +361,17 @@ Severity follows the mode and the rule's tier, as for every check (language.md
 | --- | --- | --- | --- | --- | --- |
 | SGC181 `conversion-loss-unstated` | advisory | hidden | asked (warn) | warn | — (global) |
 | SGC182 `branch-not-exhaustive` | advisory | hidden | asked (warn) | warn | — (global) |
+| SGC137 `stale-derived-read` | hint | not emitted | asked (info) | info | — (global) |
 | SGC307 `inv-key-unknown` | hint | not emitted | asked (info) | info | — (global) |
 | the new SGC303 clauses | binding | hidden | asked (warn) | **error** | — (global) |
 | the new SGC302 clauses | advisory | hidden | asked (warn) | warn | — (global) |
 | SGL200 (lint) | — | error | error | error | — |
 
-All three new rules are in the **global** group: what a shape holds, what a
+All four new rules are in the **global** group: what a shape holds, what a
 conversion keeps and which cases a branch covers do not depend on whether the system
 is a service or a library, networked or in-process, concurrent or deterministic.
+`stale-derived-read` is global where `stale-read` (SGC135) is in the network group:
+a read model kept by another component lags inside one process too.
 
 The new heads are *answers* to rules that do have groups, so a kind switches them off
 with the question they answer:
@@ -407,11 +415,65 @@ Made while implementing, each after checking it against real documents:
   reader. Until then `lossless` covers renames, and the rules compare same-named fields.
 - **A call does not inherit `pure` from a declared conversion.** `pure` is written on
   the component or the call.
-- **`convergent`'s "one merge op" hint and `derived`'s staleness hint** are left out:
-  neither had a case in the corpus to calibrate against.
+- **`convergent`'s "one merge op" hint and `derived`'s staleness hint** were left
+  out: neither had a case in the corpus to calibrate against. They were calibrated
+  afterwards on the trial designs restated with the new heads; see "The two hints the
+  draft left out". The staleness hint is SGC137; the merge hint is dropped.
 - **`commutative` with `ordered` or `cas` is not a contradiction.** It is redundant,
   not wrong, and a binding rule must be certain.
 - The tree view still draws `<=>` with one head.
+
+## The two hints the draft left out
+
+No `.sigil` file at hand writes `convergent` or `derived` yet, so each hint was
+tried on copies of the trial designs with their free claims restated: `convergent`
+on the replicated stores of 2A, 2B and 7B and on the tallies of 1A and 1B;
+`derived(…)` on the caches and tallies of 1A and 1B, the read models of 3A and 3B,
+and the averages of 7B.
+
+**"A `convergent` store written through two op names": dropped.** On the restated
+trials it says nothing: each convergent store has one writing op (`merge`, `put`,
+`add`, `bump`). Asked instead of every store in the 312 files, "is it written
+through two op names?", 25 stores answer yes, and the ones an author would most
+plausibly declare convergent are among them: the keyed, append-only records of the
+real designs, written through one op per kind of record (one has eight:
+`recordPercept`, `recordIdle`, `recordOutcome`, …), and a store with a `create`
+and a `record`. A set with `add` and `remove` and a counter with `inc` and `dec`
+are convergent with two ops by construction. An op name does not say whether two
+ops share a merge, the hint would fire on every one of these, and no declaration
+answers it: the only way to quiet it is to rename the ops, which is a check
+forbidding a shape. What it was after is already claimed where it is certain: an
+overwrite with a carried value, or arithmetic over the store's own state,
+contradicts `convergent` (SGC303).
+
+**"A read of a derived store after a write to its source": SGC137
+`stale-derived-read`, a hint.** On the restated trials it says nothing, and that is
+right: in none of them does the component that writes a source read the derived
+store (in 3A and 3B the order service appends to the log and only the support
+search reads the summary; in 1A and 1B the shortener writes the links and never
+reads the cache). With one line added to 3A and to 3B, the order service reading
+the summary after its append, it says so once in each, and is silent again with the
+`@inv consistent(eventual)` both authors had already written on that store. So the
+declaration that answers it is one the trial authors reach for unprompted.
+
+What keeps it quiet where nothing is wrong:
+
+| Case | Why nothing is asked |
+| --- | --- |
+| the reader writes the derived store itself (1B: `[Redirect]` fills its own cache) | it reads what it put |
+| the reader calls the store's keeper before it reads, by calls that are not `~>` | the store is brought up to date inside the reader's step |
+| no writer of the derived store is drawn (a database view) | nothing says the store lags |
+| the write and the read are reached by no common entry, or the read is written first | not one episode |
+| `\|P\| ~> \|R\|` is drawn and `stale-read` reports it | one defect, one finding: the hint folds into SGC135 |
+
+A write is read as every store rule reads it, with one refinement: a principal in
+both the `@read(…)` and the `@write(…)` list has each of its flows judged by the
+flow (a verb that is no read verb, returning nothing), so a `load` by a writer is
+not taken for a write. A write that returns a value (`insert_if_absent(…) => {Link}`)
+is read as a read, as `access_mode` reads it, so the hint misses it.
+
+It is a hint because it has no case in a real design yet. It reports nothing on the
+312 files, whose check output is the same before and after.
 
 ## Candidates from round 2 (not implemented; for the owner)
 
@@ -448,4 +510,4 @@ against shared stores (three), a bound on staleness (four).
   so no document reads differently.
 - `agrees` was free text like any other word after `@inv`. No `.sigil` file at hand
   (312, the trial designs included) uses it, so no document reads differently.
-- Rule ids added: SGC181, SGC182, SGC307, SGL200. No id is reused.
+- Rule ids added: SGC137, SGC181, SGC182, SGC307, SGL200. No id is reused.
