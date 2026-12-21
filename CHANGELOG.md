@@ -37,6 +37,13 @@ closed, and the checks read it.
   an A can be turned into a B, and `{A} <=> {B}` that they hold the same
   information. `conversion-loss-unstated` (SGC181) asks about a field the target
   does not have.
+- **Where a conversion's fields go.** A conversion may carry a body,
+  `{OrderV1} => {OrderV2} { … }`, with one line per renamed, split, merged or
+  defaulted field: `name => given_name, family_name`, `total => amount`,
+  `_ => currency` (`_`: no source). A field a line names is not lost; `lossless` on
+  a conversion with a body is `inv-contradicted` by a field that goes nowhere;
+  `conversion-unsourced-field` (SGC183, a hint) asks about a required field of the
+  target nothing fills. A line that is no mapping is lint SGL201.
 - **Closed cases.** A field may list the names it takes (`status: hit / miss`), a
   one-line `{Event} := {Placed} / {Paid}` is a sum, and `branch-not-exhaustive`
   (SGC182) names the cases no arm of a `branch on` takes.

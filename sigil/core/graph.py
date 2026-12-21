@@ -244,6 +244,11 @@ class Edge:
     # Written `<=>` between two data shapes (RFC 0004): a conversion (`=>`) that
     # also holds the other way, nothing lost in either direction.
     mutual: bool = False
+    # The body a conversion carries (`{A} => {B} { name => given, family }`, RFC
+    # 0004): its lines as Mapping, in written order; () for an empty body, None
+    # for a conversion written without one (nothing is said about its fields).
+    # It draws nothing: the views and Mermaid read the edge as before.
+    mapping: Optional[tuple] = None
     # A `"""…"""` block-string payload's text (the payload itself keeps the masked
     # BLOCK_SENTINEL, so what reads the payload sees one STR); None when none.
     block_string: Optional[str] = None
@@ -302,6 +307,15 @@ class Graph:
     prose: tuple = ()
     length: int = 0
     closes: dict = field(default_factory=dict)
+
+
+class Mapping(NamedTuple):
+    """One line of a conversion's body: the source fields named (`()` for `_`:
+    the targets have no source, a default is needed) and the target fields they
+    go to, names as written; `line` the 1-based source line."""
+    sources: tuple
+    targets: tuple
+    line: int
 
 
 @dataclass(frozen=True)

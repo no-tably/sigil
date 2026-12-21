@@ -669,7 +669,7 @@ class Registry(unittest.TestCase):
         reg = ck.default_registry()
         for rid in ("SGC001", "SGC002", "SGC004"):
             self.assertEqual(reg[rid].name, ck.CORE_NAMES[rid])
-        self.assertEqual(len(ck.CORE_NAMES), 64)
+        self.assertEqual(len(ck.CORE_NAMES), 65)
         self.assertLessEqual(ck.STRUCTURE_NAMES.items(), ck.CORE_NAMES.items())
         self.assertFalse(ck.RETIRED_IDS & set(ck.CORE_NAMES))
         self.assertEqual(reg["SGC001"].layer, "meta")
@@ -709,7 +709,7 @@ class Registry(unittest.TestCase):
 
     def test_rules_listing(self):
         listing = ck.registry_lines(ck.default_registry())
-        self.assertEqual(len(listing), 64)
+        self.assertEqual(len(listing), 65)
         self.assertTrue(listing[0].startswith("SGC001  ack-unknown-rule"))
 
 

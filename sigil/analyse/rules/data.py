@@ -10,8 +10,15 @@ A rule module for sigil.analyse.check: `rules(ck)` returns this module's
                                      nor `drops(…)`
     SGC182 branch-not-exhaustive     a `branch on` a field that lists its cases,
                                      or on a sum of shapes, with a case no arm takes
+    SGC183 conversion-unsourced-field  a conversion that carries a body, with a
+                                     required field of the target nothing fills
 
-Both read names only (a field's name, a case's name): nothing is typed. Both
+A conversion may carry a body saying where renamed, split, merged and defaulted
+fields go (`{A} => {B} { name => given, family }`, Edge.mapping): a field a line
+of it names as a source is not lost, and only a conversion with a body is asked
+where its target's fields come from.
+
+All read names only (a field's name, a case's name): nothing is typed. All
 judge only what is written: a glyph with no shape, a field with no cases and a
 record that is no sum are never findings. A conversion is a `=>` between two
 data glyphs with nothing calling it (`{A} => {B}`, or `{A} <=> {B}` for one that
@@ -62,7 +69,6 @@ def sums_of(f) -> dict:
 class Conversion(NamedTuple):
     edge: object
     heads: frozenset                 # the @inv heads written on it
-    drops: tuple                     # the fields `drops(…)` names, as written
 
 
 def conversions(f) -> list:
@@ -75,43 +81,70 @@ def conversions(f) -> list:
                 continue
             if f.kind(e.src) != "data" or f.kind(e.dst) != "data":
                 continue
-            args = inv_rules.mods_of(e.mods)
-            heads = frozenset(f.ck.inv_head(a) for a in args)
-            drops = tuple(x for a in args if f.ck.inv_head(a) == "drops"
-                          for x in inv_rules.paren_args(a))
-            out.append(Conversion(e, heads, drops))
+            heads = frozenset(f.ck.inv_head(a) for a in inv_rules.mods_of(e.mods))
+            out.append(Conversion(e, heads))
     return sorted(out, key=lambda c: (c.edge.line, c.edge.src, c.edge.dst))
 
 
-def lost_fields(f, c: Conversion, shapes: dict) -> list:
-    """The source's fields the target does not have by name and `drops(…)` does
-    not name, as written; [] when either shape is not written."""
-    src, dst = shapes.get(c.edge.src), shapes.get(c.edge.dst)
-    if not src or not dst:
-        return []
-    kept = {inv_rules.plain_key(x.name) for x in dst}
-    kept |= {inv_rules.plain_key(d) for d in c.drops}
-    return [x.name for x in src if inv_rules.plain_key(x.name) not in kept]
-
-
 def find_conversion_loss(ck, f):
-    shapes = shapes_of(f)
+    """A conversion with no body that says `lossless` or `<=>` has answered. One
+    with a body has said where fields go, so a field its body leaves out is asked
+    about under `<=>` too; under `lossless` that is a contradiction (SGC303)."""
     for c in conversions(f):
-        if c.edge.mutual or "lossless" in c.heads:
+        body = c.edge.mapping is not None
+        if "lossless" in c.heads or (c.edge.mutual and not body):
             continue
-        lost = lost_fields(f, c, shapes)
+        lost = inv_rules.unplaced_fields(f, c.edge)
         if not lost:
             continue
         a, b = f.label(c.edge.src), f.label(c.edge.dst)
         names = ", ".join(f"`{x}`" for x in lost)
-        fix = (f"`@inv drops({', '.join(lost)})` for what is gone, `@inv lossless` if "
-               f"{b} carries it all under other names, or `<=>` if it holds both ways")
+        if body:
+            fix = f"a line for {'it' if len(lost) == 1 else 'each'} in the body " \
+                  f"(`{lost[0]} => …`)"
+            fix += (": a conversion that holds both ways drops nothing" if c.edge.mutual
+                    else f", or `@inv drops({', '.join(lost)})` for what is gone")
+        else:
+            fix = (f"`@inv drops({', '.join(lost)})` for what is gone, `@inv lossless` "
+                   f"if {b} carries it all under other names, or `<=>` if it holds both "
+                   "ways")
         yield ck.Hit(c.edge.line, f"{a} has {names}, which {b} does not, and the "
                                   "conversion does not say what becomes of "
                                   f"{'it' if len(lost) == 1 else 'them'}",
                      f"{a} has {names} and {b} does not. Are they dropped, or carried "
                      "under another name?",
                      anchor=("line", c.edge.line), fix=fix)
+
+
+def find_unsourced_field(ck, f):
+    """A conversion that carries a body, whose target's written shape has a
+    required field nothing fills: the source has none of that name and no line
+    of the body names it as a target (`_ => field` says it has no source). A
+    conversion with no body is not asked: it has not begun to say where fields
+    go, and a target that holds more than its source is the usual case."""
+    shapes = shapes_of(f)
+    for c in conversions(f):
+        src, dst = shapes.get(c.edge.src), shapes.get(c.edge.dst)
+        if c.edge.mapping is None or not src or not dst:
+            continue
+        filled = {inv_rules.plain_key(x.name) for x in src}
+        filled |= {inv_rules.plain_key(x) for m in c.edge.mapping for x in m.targets}
+        bare = list(dict.fromkeys(x.name for x in dst if not x.optional
+                                  and inv_rules.plain_key(x.name) not in filled))
+        if not bare:
+            continue
+        a, b = f.label(c.edge.src), f.label(c.edge.dst)
+        names = ", ".join(f"`{x}`" for x in bare)
+        one = len(bare) == 1
+        yield ck.Hit(c.edge.line, f"{b} has {names}, which {a} does not, and no line of "
+                                  f"the conversion's body says where "
+                                  f"{'it comes' if one else 'they come'} from",
+                     f"Where {'does' if one else 'do'} {names} of {b} come from?",
+                     anchor=("line", c.edge.line),
+                     fix=f"a line naming {'its' if one else 'each'} source "
+                         f"(`field => {bare[0]}`), `_ => {bare[0]}` when there is none "
+                         f"(a default is needed), or `{bare[0]}?` in {b}'s shape if it "
+                         "may be absent")
 
 
 # ---------------------------------------------------------------------------
@@ -181,6 +214,14 @@ SPECS = (
         "A closed set of cases with one unhandled is a run that falls through with "
         "nothing said about it.",
         "an arm for each case, or a `_ =>` arm for the rest"),
+    inv_rules.Spec(
+        "SGC183", "conversion-unsourced-field", "hint", find_unsourced_field,
+        "This conversion's body names no source for a field its target requires. Where "
+        "does the field come from?",
+        "A required field with no source is filled by a default nobody chose, or the "
+        "conversion fails on every record.",
+        "a line of the body naming its source, `_ => field` for one that has none, or "
+        "the field marked optional (`field?`)"),
 )
 
 

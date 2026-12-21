@@ -701,6 +701,12 @@ LOOP_HEAD_RE = re.compile(r"^(loop|parallel|branch)\b")
 SCOPE_HEAD_RE = re.compile(r"^[A-Za-z_][\w.-]*\s*\{(?=\s|$)")
 # A branch arm `label => flow` (grammar: arm := (name | '_') '=>' flow).
 ARM_RE = re.compile(r'^(?P<label>_|[\w.-]+|"[^"]*")\s*=>\s*(?P<body>.*)$')
+# A conversion that carries a body (RFC 0004): `{A} => {B} {`, `{A} <=> {B} {`,
+# its modifiers before the `{` or after the `}`. The body's lines say where
+# fields go (statements.read_mapping); they are no flows.
+CONVERSION_HEAD_RE = re.compile(
+    r"^\s*" + glyph_name_source("data") + r"\s*(?:<=>|=>)\s*" + glyph_name_source("data")
+    + r"\s*(?:@.*)?$")
 
 # A composition-tree branch marker: `\\-` [`*-` spawn] [`(N)-` weight | `{cond}-`]
 # <rel>, or a bare spawn `\\-*`. Core relations are CORE_RELATIONS; the parser

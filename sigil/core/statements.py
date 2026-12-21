@@ -35,6 +35,7 @@ from sigil.core.kinds import Kind, is_kind_line, read_kind
 from sigil.core.dialects import DialectError, _hook
 from sigil.core.lex import (
     ALIAS_RE, ANY_GLYPH_RE, ARM_RE, ARROW_RE, BARE_BRANCH_RE, BLOCK_OPEN_RE,
+    CONVERSION_HEAD_RE,
     BRANCH_ANY_RE, BRANCH_PARENT_RE, BRANCH_RE, DEFINE_RE, DIALECT_COL, EXPANSION_OPEN_RE,
     CLOSERS, COMMENT_START_RE, GLYPH_PREFIXES, GLYPH_RE, LOOP_HEAD_RE, OPENERS,
     SCOPE_HEAD_RE, SECTION_RE,
@@ -83,7 +84,7 @@ class Statement(NamedTuple):
 
 
 class Block(NamedTuple):
-    """A block the walk opened: kind (alias state loop parallel branch scope owns
+    """A block the walk opened: kind (alias state loop parallel branch scope owns mapping
     keyword), the line of its `{`, whether a statement sits in it, whether a `}`
     closed it."""
     kind: str
@@ -230,9 +231,10 @@ class StateEnd(NamedTuple):
 
 
 class BlockOpen(NamedTuple):
-    """A control block's header (loop parallel branch scope owns keyword): `head`
-    its text before the `{`, `toks` the tokens of that text, `header` an owns
-    header read as a statement, `rest` the text after the `{`, `code` the span
+    """A control block's header (loop parallel branch scope owns keyword), or a
+    conversion's that opens its body (mapping): `head`
+    its text before the `{`, `toks` the tokens of that text, `header` an owns or
+    mapping header read as a statement, `rest` the text after the `{`, `code` the span
     before the `{` (`toks`' columns index it)."""
     line: int
     kind: str
@@ -245,6 +247,18 @@ class BlockOpen(NamedTuple):
 
 class BlockClose(NamedTuple):
     line: int
+
+
+class MapLine(NamedTuple):
+    """One line of a conversion's body (`{A} => {B} { name => given, family }`,
+    RFC 0004): the source fields it names and the target fields they go to, as
+    read_mapping gives them. `sources` is () for `_ => field` (the field has no
+    source) and None, with `targets`, for a line that is no mapping (lint
+    SGL201; the model reads nothing from it). `text`: the line as written."""
+    line: int
+    sources: Optional[tuple]
+    targets: Optional[tuple]
+    text: str
 
 
 class BlockMods(NamedTuple):
@@ -432,6 +446,38 @@ def sum_cases(rhs: str) -> tuple:
     if len(parts) < 2 or any(n is None for n in names) or len(set(names)) != len(names):
         return ()
     return tuple(names)
+
+
+def read_mapping(text: str) -> Optional[tuple]:
+    """A line of a conversion's body (strings masked) as (source fields, target
+    fields): `name => given, family` → (("name",), ("given", "family")); `_ =>
+    currency` → ((), ("currency",)), a target with no source. One `=>`, a
+    comma-separated list of fields either side, a field written as a data shape
+    writes it (a name, or a glyph alone). None for anything else: no `=>` or
+    another arrow, an empty side, a name twice on one side, `_` among names or
+    as the target (a field that goes nowhere is `@inv drops(…)`)."""
+    parts = ARROW_RE.split(text)
+    if len(parts) != 3 or parts[1] != "=>":
+        return None
+    sides = []
+    for side in (parts[0], parts[2]):
+        names = [_mapped_name(p.strip()) for p in _split_commas(side)]
+        if None in names or len(set(names)) != len(names):
+            return None
+        sides.append(tuple(names))
+    sources, targets = sides
+    if "_" in targets or ("_" in sources and len(sources) > 1):
+        return None
+    return (() if sources == ("_",) else sources), targets
+
+
+def _mapped_name(piece: str) -> Optional[str]:
+    """A field named on a mapping line: `_`, a plain name, or a data glyph
+    written alone (a field named after the glyph)."""
+    glyph = _data_glyph(piece)
+    if glyph is not None:
+        return glyph
+    return piece if _FIELD_NAME_RE.fullmatch(piece) else None
 
 
 def field_name(name: Optional[str], glyph: Optional[str]) -> str:
@@ -732,7 +778,7 @@ def walk_statements(lines: list, dialect=None) -> Walk:
 @dataclass
 class _Frame:
     """An open control block (or a dialect keyword's block) while its body is read."""
-    kind: str             # loop parallel branch scope owns keyword
+    kind: str             # loop parallel branch scope owns keyword mapping
     line: int
     depth: int
     content: bool = False   # any statement inside
@@ -1192,9 +1238,11 @@ class _DocReader:
         inside / closing an open block, or a flow."""
         if not code.raw.strip():
             return
-        if (self._definition(k, code, shift) or self._state_head(k, code)
-                or self._block_head(k, code, shift)):
+        mapping = bool(self.frames) and self.frames[-1].kind == "mapping"
+        if not mapping and (self._definition(k, code, shift) or self._state_head(k, code)
+                            or self._block_head(k, code, shift)):
             return
+        line = self._map_line if mapping else self._flow
         if self.frames:
             fr = self.frames[-1]
             before = fr.depth
@@ -1203,7 +1251,7 @@ class _DocReader:
                 cut = close_at(code.raw, before)
                 cut = len(code.raw) if cut is None else cut
                 if code.raw[:cut].strip():
-                    self._flow(k, code.cut(0, cut), quiet, shift)
+                    line(k, code.cut(0, cut), quiet, shift)
                 self._close(k)
                 rest = code.cut(cut + 1)
                 if rest.raw.strip():            # `} !> [X]`, `} }`, `} @inv …`
@@ -1212,7 +1260,7 @@ class _DocReader:
                     else:
                         self.statement(k, rest, quiet, shift)
                 return
-        self._flow(k, code, quiet, shift)
+        line(k, code, quiet, shift)
 
     def _mark_content(self):
         self.content = True
@@ -1362,6 +1410,8 @@ class _DocReader:
             kind = "scope"
         elif om and "@owns" in head_raw and GLYPH_RE.search(head_raw):
             kind = "owns"
+        elif om and CONVERSION_HEAD_RE.match(code.text[:om.start()]):
+            kind = "mapping"                    # `{A} => {B} {`: where its fields go
         else:
             return False
         head_text = code.text[:om.start()] if om else code.text
@@ -1370,11 +1420,11 @@ class _DocReader:
             return True
         head = code.cut(0, om.start())
         header = None
-        if kind == "owns":                      # the header is itself a statement
+        if kind in ("owns", "mapping"):         # the header is itself a statement
             header = self.w.statement(k, head, self.alias, False, shift)
             self.w.stmts.append(header)
             self._mark_content()
-        toks = tuple(tokenize_statement(head, self.w.lx)) if kind != "owns" else header.toks
+        toks = tuple(tokenize_statement(head, self.w.lx)) if header is None else header.toks
         body = code.cut(om.end())
         self.items.append(BlockOpen(k, kind, head.raw.strip(), toks, header, body.raw, head))
         glyphs = kind in ("branch", "owns") and bool(ANY_GLYPH_RE.search(head_text))
@@ -1382,6 +1432,12 @@ class _DocReader:
         if body.raw.strip():                    # statements after the header's `{`
             self.statement(k, body, shift=shift)
         return True
+
+    def _map_line(self, k: int, code: Code, quiet: bool, shift: int):
+        """A line of a conversion's body: where fields go, never a flow."""
+        self._mark_content()
+        found = read_mapping(code.text) or (None, None)
+        self.items.append(MapLine(k, found[0], found[1], code.raw.strip()))
 
     # -- flows ---------------------------------------------------------------------
 

@@ -986,8 +986,47 @@ names:
   field of A, or `lossless` / `drops(…)` on a line with no conversion, is
   `inv-dangling`.
 
-`lossless` is taken as stated: with fields renamed or split between the two shapes
-no comparison of names can refute it, so it still wants its round-trip test in code.
+`lossless` on a conversion written this way is taken as stated: with fields renamed
+or split between the two shapes no comparison of names can refute it, so it still
+wants its round-trip test in code.
+
+A conversion may carry a body that says where the fields go that the two shapes do
+not share by name:
+
+```
+#!sketch
+{OrderV1} := { id, name, total, note? }
+{OrderV2} := { id, given_name, family_name, amount, currency }
+
+{OrderV1} => {OrderV2} {
+  name  => given_name, family_name     # split
+  total => amount                      # renamed
+  _     => currency                    # no source: a default is needed
+} @inv drops(note)
+```
+
+Each line is `fields => fields`: the fields of A on the left, the fields of B they
+go to on the right, comma-separated, written as a shape writes them (a name, or a
+glyph alone for a field named after it). Several on the left merge
+(`first, last => full_name`). `_` on the left, as in a `branch on` arm, stands for
+"nothing": the fields on the right have no source. A field of the same name in both
+shapes needs no line, and a field that goes nowhere is `drops(…)`, not a line. The
+body is names only and draws nothing: every view and the Mermaid export show the
+conversion as they do without it. The conversion's modifiers go before the `{` or
+after the `}`. `<=>` takes a body too. A line that is no mapping is lint
+**SGL201** (error): nothing is read from it.
+
+With a body the conversion has said where its fields go, so the checks hold it to
+that (still only where both shapes are written):
+
+- a field a line names on the left is not lost: `conversion-loss-unstated` asks only
+  about the fields left over, and asks under `<=>` too;
+- `lossless` is `inv-contradicted` when a field of A is not in B by name, is on the
+  left of no line, and is in no `drops(…)`;
+- **`conversion-unsourced-field`** (SGC183, hint): a field B requires (no `?`) that
+  A does not have by name and no line has on its right. Name its source, write
+  `_ => field` when there is none, or mark the field optional. A conversion with no
+  body is not asked: a target that holds more than its source is the usual case.
 
 ---
 
@@ -2266,6 +2305,9 @@ field       := name '?'? (':' DATA '?'?)? | DATA '?'?       # names only, no typ
              | name '?'? ':' name ('/' name)+               # the field's closed cases
 sum         := DATA ':=' DATA ('/' DATA)+ (mod)*            # one of these shapes
 conversion  := DATA ('=>' | '<=>') DATA (mod)*              # @inv lossless / drops(…)
+             | DATA ('=>' | '<=>') DATA (mod)* '{' mapping* '}' (mod)*
+mapping     := ('_' | fname (',' fname)*) '=>' fname (',' fname)*   # where fields go;
+fname       := name | DATA                                 # `_`: no source
 block       := name '{' stmt* '}' (mod)*
 # Any block's closing `}` may carry modifiers for the whole block
 # (`} @deadline(3s)`, `} @inv terminates`); an expansion's go to its entity.

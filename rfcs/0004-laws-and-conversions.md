@@ -13,7 +13,8 @@
   `core/lex.py` and `core/parse.py` (`<=>`, `Edge.mutual`, field cases, sums),
   `core/statements.py`, `lint/hardening.py` (SGL200), `sim/engine.py` (`@gather`), the
   flow and graph views, Mermaid, the highlight grammars
-- **Tests:** `tests/test_check_laws.py`, `tests/fixtures/lint/SGL200*.sigil`
+- **Tests:** `tests/test_check_laws.py`, `tests/fixtures/lint/SGL200*.sigil`,
+  `tests/fixtures/lint/SGL201*.sigil`
 - **Evidence:** fourteen trial designs, on the `eval` branch of the category-theory
   skill's repository (`~/workspace/category-theory-evals/evals/`)
 
@@ -158,6 +159,21 @@ ends and Mermaid writes `<==>`. Anywhere but between two data glyphs it is lint
 **SGC181 `conversion-loss-unstated`** (advisory), judged only where both shapes are
 written: the source has a field the target does not have by name, and the conversion
 says neither `lossless` nor `drops(…)` naming it.
+
+**The body a conversion may carry** (deferred in the first implementation, added in
+the follow-up; see "The mapping body" below):
+
+    {OrderV1} => {OrderV2} {
+      name  => given_name, family_name
+      total => amount
+      _     => currency                # no source: a default is needed
+    } @inv lossless
+
+A line names fields of the source and the fields of the target they go to. A field
+with the same name on both sides needs no line. With a body, a mapped field is not
+lost (SGC181), `lossless` is contradicted (SGC303) by a source field that is neither
+same-named, mapped nor dropped, and **SGC183 `conversion-unsourced-field`** (hint)
+asks about a required field of the target that nothing fills.
 
 ### 3. Closed sets of cases
 
@@ -361,13 +377,14 @@ Severity follows the mode and the rule's tier, as for every check (language.md
 | --- | --- | --- | --- | --- | --- |
 | SGC181 `conversion-loss-unstated` | advisory | hidden | asked (warn) | warn | — (global) |
 | SGC182 `branch-not-exhaustive` | advisory | hidden | asked (warn) | warn | — (global) |
+| SGC183 `conversion-unsourced-field` | hint | not emitted | asked (info) | info | — (global) |
 | SGC137 `stale-derived-read` | hint | not emitted | asked (info) | info | — (global) |
 | SGC307 `inv-key-unknown` | hint | not emitted | asked (info) | info | — (global) |
 | the new SGC303 clauses | binding | hidden | asked (warn) | **error** | — (global) |
 | the new SGC302 clauses | advisory | hidden | asked (warn) | warn | — (global) |
-| SGL200 (lint) | — | error | error | error | — |
+| SGL200, SGL201 (lint) | — | error | error | error | — |
 
-All four new rules are in the **global** group: what a shape holds, what a
+All five new rules are in the **global** group: what a shape holds, what a
 conversion keeps and which cases a branch covers do not depend on whether the system
 is a service or a library, networked or in-process, concurrent or deterministic.
 `stale-derived-read` is global where `stale-read` (SGC135) is in the network group:
@@ -410,9 +427,14 @@ Made while implementing, each after checking it against real documents:
   declaration.
 - **`lossless` is never contradicted by comparing names**, since a renamed or split
   field would make it a false error.
-- **The field-mapping body is not implemented** (`{A} => {B} { name => given, family }`),
-  and with it `conversion-unsourced-field`. It needs a new block form in the statement
-  reader. Until then `lossless` covers renames, and the rules compare same-named fields.
+- **The field-mapping body was not in the first implementation**
+  (`{A} => {B} { name => given, family }`), and with it `conversion-unsourced-field`:
+  it needed a new block form in the statement reader. It was added in the follow-up;
+  see "The mapping body". Without a body `lossless` still covers renames, and the
+  rules compare same-named fields.
+- **`lossless` is contradicted by names only where the conversion carries a body.**
+  The body is where renames and splits are written, so a source field it leaves out
+  is certain to go nowhere.
 - **A call does not inherit `pure` from a declared conversion.** `pure` is written on
   the component or the call.
 - **`convergent`'s "one merge op" hint and `derived`'s staleness hint** were left
@@ -475,6 +497,66 @@ is read as a read, as `access_mode` reads it, so the hint misses it.
 It is a hint because it has no case in a real design yet. It reports nothing on the
 312 files, whose check output is the same before and after.
 
+## The mapping body
+
+**The grammar.** `{A} => {B} {` (or `<=>`), with the conversion's modifiers before
+the `{` or after the `}`, opens a body whose lines are `fields => fields`. It reuses
+what the language has: the arm form of `branch on` (`label => …`), `_` for "nothing
+here", and a field written as a shape writes it. Several sources on one line merge
+(`first, last => full_name`); several targets split.
+
+**Whether an existing document reads differently.** No. A `{` after a conversion
+closed nothing before: every body line was SGL130 (an arrow with no destination)
+and the `}` SGL122 (a stray closer), both errors, so no document that lints clean
+contains one. Over the 325 `.sigil` files at hand (this repository's fixtures and
+examples, the two downstream designs and the trial designs) none has a line ending
+in a conversion and a `{`, and the lint, check and Mermaid output of every file is
+the same before and after. One reading does change: a document that *ends* in
+`{A} => {B} {`, with no `}`, was read as the conversion with the brace ignored and
+no diagnostic; it is now SGL160 (a block never closed).
+
+**Where the mapping lives.** On the conversion's edge (`Edge.mapping`: a tuple of
+`Mapping(sources, targets, line)`, `None` for a conversion with no body). The body
+belongs to one conversion, every rule that reads conversions already walks edges,
+and no `Block` is made, so the views, the simulator and Mermaid, which read blocks
+and edges, draw what they drew. The statement reader records each body line as a
+`MapLine`; a line that is no mapping is kept there for lint (**SGL201**, error: a
+dropped line, as SGL130 was for the same text) and gives the model nothing.
+
+**What the checks read.**
+
+| | With a body |
+| --- | --- |
+| `conversion-loss-unstated` (SGC181) | a field on the left of a line is placed; asked under `<=>` too, about what the body leaves out |
+| `inv-contradicted` (SGC303) | `lossless`, and a source field not in the target by name, on the left of no line, in no `drops(…)` |
+| `conversion-unsourced-field` (SGC183, hint) | a required target field the source has not by name and no line has on its right |
+
+The contradiction is binding, so it must be certain. It is, under the body's own
+terms: the body is the place where a field under another name is written, so a
+source field it does not mention and the target does not have has nowhere to be.
+Without a body `lossless` stays taken as stated.
+
+*`conversion-unsourced-field` is asked only of a conversion with a body.* The files
+at hand cannot calibrate the wider rule: three of them write a conversion, seven
+conversions in all, two with both shapes written, and in neither does the target
+have a required field its source lacks. The one case to judge by is language.md's
+own example of a lossless conversion, `{User} => {UserRow} @inv lossless`, where
+the row has an `updated_at` the user does not: asked of every conversion, the hint
+would fire on the specification's example of "A fits inside B", and only a body
+could answer it. So it is asked where the author has begun to say where fields come
+from, and `_ => field` is the declaration that answers it.
+
+**Left out.**
+
+- *`field => _`* for a dropped field. `drops(…)` already says it and two ways to say
+  one thing give two things to check. It is SGL201, and the message names `drops`.
+- *A check that a line's names are fields of the shapes.* A misspelt source leaves
+  the real field unplaced and a misspelt target leaves the real one unsourced, so
+  the two rules above already point at the line's subject; a rule of its own would
+  be a second finding for one slip.
+- *Values and expressions* (`total * rate => amount`, a default's value). Names
+  only, as a shape is.
+
 ## Candidates from round 2 (not implemented; for the owner)
 
 `@inv inverse(a, b)` (an undo, a retreat for every stage; two runs) was the first of
@@ -511,4 +593,8 @@ against shared stores (three), a bound on staleness (four; drafted as
   so no document reads differently.
 - `agrees` was free text like any other word after `@inv`. No `.sigil` file at hand
   (312, the trial designs included) uses it, so no document reads differently.
-- Rule ids added: SGC137, SGC181, SGC182, SGC307, SGL200. No id is reused.
+- A `{` after `{A} => {B}` now opens the conversion's body. Closed, it was two lint
+  errors before (SGL130, SGL122); left open at the end of a document it was ignored
+  and is now SGL160.
+- Rule ids added: SGC137, SGC181, SGC182, SGC183, SGC307, SGL200, SGL201. No id is
+  reused.

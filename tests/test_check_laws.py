@@ -2,7 +2,8 @@
 `commutative`, `convergent`, `unique`, `monotonic`, `lossless` and `drops` (what
 each satisfies in the flow and state rules, and what contradicts it), SGC307
 inv-key-unknown, the conversions between shapes (`=>` and `<=>` between data,
-SGC181 conversion-loss-unstated), a shape's closed cases and sums (SGC182
+SGC181 conversion-loss-unstated, the body a conversion may carry and SGC183
+conversion-unsourced-field), a shape's closed cases and sums (SGC182
 branch-not-exhaustive), `parallel @gather`, `agrees([A], [B])` (components
 that give the same answer for the same input), `inverse(a, b)` (b undoes a) and
 `ranks(a < b < …)` (whoever may do a thing, everyone ranked above may too).
@@ -56,6 +57,7 @@ class Registry(unittest.TestCase):
         reg = ck.default_registry()
         want = {"SGC181": ("conversion-loss-unstated", "advisory"),
                 "SGC182": ("branch-not-exhaustive", "advisory"),
+                "SGC183": ("conversion-unsourced-field", "hint"),
                 "SGC137": ("stale-derived-read", "hint"),
                 "SGC307": ("inv-key-unknown", "hint")}
         for rid, (name, tier) in want.items():
@@ -410,6 +412,208 @@ class Conversions(unittest.TestCase):
 
     def test_a_conversion_law_off_a_conversion_dangles(self):
         self.assertEqual(found("#!spec\n[Repo] @inv lossless\n"), [("inv-dangling", 2)])
+
+
+class ConversionBody(unittest.TestCase):
+    SHAPES = """
+        #!spec
+        {OrderV1} := { id, name, total, note }
+        {OrderV2} := { id, given_name, family_name, amount, currency, tag? }
+    """
+    FULL = """
+        {OrderV1} => {OrderV2} {
+          name  => given_name, family_name
+          total => amount
+          _     => currency                # no source: a default is needed
+        } @inv drops(note)
+    """
+
+    def text(self, body: str) -> str:
+        return doc(self.SHAPES) + doc(body)
+
+    def test_the_body_is_the_conversions_mapping_and_draws_nothing(self):
+        g = parse_document(self.text(self.FULL))
+        (e,) = g.edges
+        self.assertEqual((e.src, e.kind, e.dst, e.line), ("OrderV1_data", "=>", "OrderV2_data", 4))
+        self.assertEqual([(m.sources, m.targets, m.line) for m in e.mapping],
+                         [(("name",), ("given_name", "family_name"), 5),
+                          (("total",), ("amount",), 6), ((), ("currency",), 7)])
+        self.assertEqual(e.mods, [("inv", "drops(note)")])
+        self.assertEqual((g.blocks, list(g.nodes)), ([], ["OrderV1_data", "OrderV2_data"]))
+        self.assertEqual(lint(self.text(self.FULL)).diagnostics, [])
+
+    def test_a_conversion_without_a_body_has_no_mapping(self):
+        (e,) = parse_document(self.text("{OrderV1} => {OrderV2}\n")).edges
+        self.assertIsNone(e.mapping)
+
+    def test_one_line_both_ways_and_modifiers_before_the_brace(self):
+        for line, mutual, mods in (
+                ("{OrderV1} => {OrderV2} { name => given_name }", False, []),
+                ("{OrderV1} <=> {OrderV2} { name => given_name }", True, []),
+                ("{OrderV1} => {OrderV2} @inv lossless { name => given_name }", False,
+                 [("inv", "lossless")]),
+                ("{OrderV1} => {OrderV2} { name => given_name } @inv lossless", False,
+                 [("inv", "lossless")])):
+            with self.subTest(line=line):
+                (e,) = parse_document(self.text(line + "\n")).edges
+                self.assertEqual((e.mutual, e.mods), (mutual, mods))
+                self.assertEqual([(m.sources, m.targets) for m in e.mapping],
+                                 [(("name",), ("given_name",))])
+                self.assertEqual(lint(self.text(line + "\n")).diagnostics, [])
+
+    def test_the_statement_after_the_body_reads_as_before(self):
+        g = parse_document(self.text(self.FULL) + "[A] -> [B]\n    !> [C]\n")
+        self.assertEqual([(e.src, e.kind, e.dst) for e in g.edges][1:],
+                         [("A_service", "->", "B_service"), ("A_service", "!>", "C_service")])
+
+    def test_a_field_named_by_its_glyph_and_several_sources(self):
+        text = """
+            #!spec
+            {Row}    := { first, last, {Meta} }
+            {Person} := { full_name, info }
+            {Row} => {Person} {
+              first, last => full_name
+              {Meta} => info
+            } @inv lossless
+        """
+        (e,) = parse_document(doc(text)).edges
+        self.assertEqual([(m.sources, m.targets) for m in e.mapping],
+                         [(("first", "last"), ("full_name",)), (("Meta",), ("info",))])
+        self.assertEqual(found(text), [])
+
+    def test_a_line_that_is_no_mapping_is_lint_and_adds_nothing(self):
+        text = self.text("""
+            {OrderV1} => {OrderV2} {
+              name => given_name, family_name
+              total -> amount
+              note => _
+              [Mapper] -> convert()
+            }
+        """)
+        self.assertEqual([(d.severity, d.rule, d.line) for d in lint(text).diagnostics],
+                         [("error", "SGL201", 6), ("error", "SGL201", 7),
+                          ("error", "SGL201", 8)])
+        g = parse_document(text)
+        (e,) = g.edges
+        self.assertEqual(len(e.mapping), 1)
+        self.assertEqual(list(g.nodes), ["OrderV1_data", "OrderV2_data"])
+
+    def test_a_body_never_closed_is_reported(self):
+        text = self.text("{OrderV1} => {OrderV2} {\n  name => given_name\n")
+        self.assertEqual([d.rule for d in lint(text).diagnostics], ["SGL160"])
+        (e,) = parse_document(text).edges
+        self.assertEqual(len(e.mapping), 1)
+
+    def test_a_mapped_field_is_not_lost(self):
+        self.assertEqual(found(self.text(self.FULL)), [])
+        got = statements(self.text("""
+            {OrderV1} => {OrderV2} {
+              name => given_name, family_name
+              _ => amount, currency
+            }
+        """), "conversion-loss-unstated")
+        self.assertEqual(len(got), 1)
+        self.assertIn("`total`, `note`", got[0])
+        self.assertNotIn("`name`", got[0])
+
+    def test_lossless_with_a_body_is_contradicted_by_a_field_that_goes_nowhere(self):
+        text = self.text("""
+            {OrderV1} => {OrderV2} {
+              name  => given_name, family_name
+              total => amount
+              _     => currency
+            } @inv lossless
+        """)
+        self.assertEqual(found(text), [("inv-contradicted", 4)])
+        (got,) = statements(text, "inv-contradicted")
+        self.assertIn("`note`", got)
+        self.assertNotIn("`total`", got)
+        self.assertNotIn("conversion-loss-unstated", names(text))
+
+    def test_lossless_with_a_body_that_places_every_field_stands(self):
+        for extra in ("  note => tag\n", ""):
+            with self.subTest(extra=extra):
+                text = self.text("{OrderV1} => {OrderV2} {\n  name => given_name, family_name\n"
+                                 "  total => amount\n  _ => currency\n" + extra + "} @inv lossless"
+                                 + ("" if extra else " @inv drops(note)") + "\n")
+                self.assertEqual(found(text), [])
+
+    def test_lossless_without_a_body_is_still_taken_as_stated(self):
+        self.assertEqual(found(self.text("{OrderV1} => {OrderV2} @inv lossless\n")), [])
+
+    def test_a_required_target_field_nothing_fills_is_asked_about(self):
+        text = self.text("""
+            {OrderV1} => {OrderV2} {
+              name => given_name, family_name
+            } @inv drops(total, note)
+        """)
+        self.assertEqual(found(text), [("conversion-unsourced-field", 4)])
+        (got,) = statements(text, "conversion-unsourced-field")
+        self.assertIn("`amount`, `currency`", got)
+        self.assertNotIn("`tag`", got)             # optional
+        self.assertNotIn("`id`", got)              # the source has it by name
+        (f,) = [f for f in ck.check(text, mode="spec").findings
+                if f.rule.name == "conversion-unsourced-field"]
+        self.assertEqual((f.rule.tier, f.severity), ("hint", "info"))
+
+    def test_a_default_line_a_source_or_an_optional_field_answers_it(self):
+        for body, shape in (("  total => amount\n  _ => currency\n", "currency"),
+                            ("  total => amount, currency\n", "currency"),
+                            ("  total => amount\n", "currency?")):
+            with self.subTest(body=body, shape=shape):
+                text = doc(f"""
+                    #!spec
+                    {{OrderV1}} := {{ id, name, total }}
+                    {{OrderV2}} := {{ id, name, amount, {shape} }}
+                """) + "{OrderV1} => {OrderV2} {\n" + body + "}\n"
+                self.assertEqual(found(text), [])
+
+    def test_a_conversion_without_a_body_is_not_asked_where_fields_come_from(self):
+        for line in ("{OrderV1} => {OrderV2} @inv lossless", "{OrderV1} <=> {OrderV2}"):
+            with self.subTest(line=line):
+                self.assertEqual(found(self.text(line + "\n")), [])
+
+    def test_both_ways_with_a_body_is_asked_about_what_the_body_leaves_out(self):
+        text = self.text("{OrderV1} <=> {OrderV2} { name => given_name, family_name }\n")
+        self.assertEqual(found(text), [("conversion-loss-unstated", 4),
+                                       ("conversion-unsourced-field", 4)])
+        (got,) = [f.hit.fix for f in ck.check(text, mode="spec").findings
+                  if f.rule.name == "conversion-loss-unstated"]
+        self.assertNotIn("drops(", got)
+
+    def test_an_unwritten_shape_is_not_judged_with_a_body_either(self):
+        text = "#!spec\n{A} := { x, y }\n{A} => {B} { x => z } @inv lossless\n"
+        self.assertEqual(found(text), [])
+
+    def test_the_laws_after_the_brace_are_the_conversions(self):
+        text = self.text("{OrderV1} => {OrderV2} {\n  name => given_name\n} @inv drops(nope)\n")
+        self.assertIn(("inv-dangling", 4), found(text))
+
+    def test_it_is_hidden_in_a_sketch_and_asked_in_craft(self):
+        text = self.text("{OrderV1} => {OrderV2} { name => given_name } @inv drops(total, note)\n")
+        self.assertEqual(found(text.replace("#!spec", "#!sketch"), mode="sketch"), [])
+        self.assertEqual(found(text.replace("#!spec", "#!craft"), mode="craft"),
+                         [("conversion-unsourced-field", 4)])
+
+    def test_the_views_and_mermaid_draw_the_conversion_as_without_a_body(self):
+        import subprocess
+        import tempfile
+        from sigil.publish import mermaid
+        call = "[Api] -> [Codec] : toV2({OrderV1}) => {OrderV2}\n"
+        with_body = self.text(call + doc(self.FULL))
+        without = self.text(call + "{OrderV1} => {OrderV2} @inv drops(note)\n")
+        self.assertEqual(mermaid.render(with_body), mermaid.render(without))
+        drawn = []
+        for text in (with_body, without):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "x.sigil"
+                path.write_text(text, encoding="utf-8")
+                drawn.append([subprocess.run(
+                    [sys.executable, "-m", "sigil", "view", str(path), "--once", view,
+                     "--color", "never"], cwd=ROOT, capture_output=True, text=True,
+                    check=True).stdout.replace(tmp, "") for view in ("--flow", "--tree", "--graph")])
+        self.assertEqual(drawn[0], drawn[1])
+        self.assertIn("{OrderV1}", drawn[0][0])
 
 
 class Cases(unittest.TestCase):

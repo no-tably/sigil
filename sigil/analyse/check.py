@@ -169,6 +169,7 @@ CORE_NAMES = {
     "SGC173": "lock-order-cycle", "SGC174": "optional-callee", "SGC175": "unreached",
     "SGC176": "unit-cycle", "SGC177": "large-unit",
     "SGC181": "conversion-loss-unstated", "SGC182": "branch-not-exhaustive",
+    "SGC183": "conversion-unsourced-field",
     "SGC201": "unhandled-failure", "SGC202": "dead-failure-route",
     "SGC203": "event-ignored", "SGC204": "race", "SGC205": "ordering-unstated",
     "SGC206": "stalled-join",

@@ -1,5 +1,5 @@
 """
-Lint hardening (SGL120–188, SGL190–195, SGL200): the lines the parser would misread or drop. The
+Lint hardening (SGL120–188, SGL190–195, SGL200, SGL201): the lines the parser would misread or drop. The
 rules read the document's one reading (sigil.core.statements.read_document):
 each statement's tokens (sigil.core.tokens) and the walk's record of blocks,
 headers, sections, transitions and continuation lines — the same reading the
@@ -16,7 +16,7 @@ from sigil.core.lex import (
     ARROWS, CLOSERS_CLASS, DIALECT_COL, FIELD_RE, GLYPH_PREFIXES, MOD_NAME_RE, NAME_CHARS,
     OPENERS_CLASS, PREFIXES_CLASS, SECTION_RE, escape_char, glyph_kind, hidden_chars, visible)
 from sigil.core.statements import (
-    StateHead, Statement, Walk, data_shapes, field_name, field_statements, read_document,
+    MapLine, StateHead, Statement, Walk, data_shapes, field_name, field_statements, read_document,
     read_fields)
 from sigil.core.tokens import Code, Tok, glyph_spans
 from sigil.core.vocab import LintResult
@@ -49,7 +49,7 @@ HARDENING_SEVERITY = {
     "SGL184": "warn", "SGL185": "warn", "SGL186": "warn", "SGL187": "info",
     "SGL188": "warn", "SGL190": "error", "SGL191": "warn", "SGL192": "error",
     "SGL193": "warn", "SGL194": "warn", "SGL195": "error",
-    "SGL200": "error",
+    "SGL200": "error", "SGL201": "error",
 }
 
 
@@ -329,7 +329,20 @@ def walk_findings(walk: Walk, dialect=None) -> list:
             + _state_findings(walk.transitions, ownerless_heads(walk.doc, dialect))
             + _bare_branch_findings(walk.bare_branches)
             + _continuation_findings(walk.continuations)
-            + shape_findings(walk) + field_ref_findings(walk) + hidden_name_findings(walk))
+            + shape_findings(walk) + field_ref_findings(walk) + hidden_name_findings(walk)
+            + mapping_findings(walk))
+
+
+def mapping_findings(walk: Walk) -> list:
+    """SGL201 a line of a conversion's body (`{A} => {B} { … }`) that is no
+    mapping (statements.read_mapping): the parser reads nothing from it."""
+    return [Finding(item.line + 1, "SGL201", f"`{visible(item.text)}` is no line of a "
+                    "conversion's body: the parser drops it. Write where fields go as "
+                    "`field => field, …` (names only, one `=>`), or `_ => field` for "
+                    "a field with no source; a field that goes nowhere is "
+                    "`@inv drops(field)` on the conversion.")
+            for d in documents(walk.doc) for item in d.items
+            if isinstance(item, MapLine) and item.sources is None]
 
 
 def hidden_name_findings(walk: Walk) -> list:

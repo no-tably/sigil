@@ -758,6 +758,40 @@ def misplaced_conversion_hits(ck, f: Facts, inv: Inv):
                     f"name a field of {f.label(e.src)}")
 
 
+def unplaced_fields(f: Facts, e) -> list:
+    """The fields of a conversion's source that go nowhere, as its shape writes
+    them: the target has none of that name, no line of the conversion's body
+    (Edge.mapping) names it as a source, and no `drops(…)` on the conversion
+    names it. [] when either shape is not written."""
+    src, dst = field_names(f, e.src), field_names(f, e.dst)
+    if not src or not dst:
+        return []
+    placed = set(dst)
+    placed |= {plain_key(x) for m in e.mapping or () for x in m.sources}
+    placed |= {plain_key(x) for a in mods_of(e.mods) if f.ck.inv_head(a) == "drops"
+               for x in paren_args(a)}
+    return [name for key, name in src.items() if key not in placed]
+
+
+def unplaced_field_hits(ck, f: Facts, inv: Inv):
+    """`lossless` on a conversion that carries a body, with a source field the
+    target has not by name and no line of the body places. Without a body the
+    claim is taken as stated: a renamed field cannot be told from a lost one."""
+    for e in conversions_at(f, inv.line):
+        gone = unplaced_fields(f, e) if e.mapping is not None else []
+        if not gone:
+            continue
+        names = ", ".join(f"`{x}`" for x in gone)
+        it = "it" if len(gone) == 1 else "them"
+        yield contradicted_hit(
+            ck, inv, f"`@inv {inv.arg}` says nothing is lost, yet {f.label(e.src)} has "
+                     f"{names}, which {f.label(e.dst)} does not, and no line of the "
+                     f"conversion's body says where {'it goes' if len(gone) == 1 else 'they go'}",
+            f"Where {'does' if len(gone) == 1 else 'do'} {names} of {f.label(e.src)} go?",
+            f"a line for {it} in the body (`{gone[0]} => …`), or `@inv "
+            f"drops({', '.join(gone)})` in place of `lossless`")
+
+
 def kept_field_hits(ck, f: Facts, inv: Inv):
     """`drops(x)` on a conversion whose target's written shape still has `x`."""
     for e in conversions_at(f, inv.line):
@@ -809,6 +843,8 @@ def find_contradicted(ck, f: Facts):
             yield from order_bound_hits(ck, f, inv)
         elif inv.head == "drops":
             yield from kept_field_hits(ck, f, inv)
+        elif inv.head == "lossless":
+            yield from unplaced_field_hits(ck, f, inv)
         elif inv.head == "agrees":
             yield from disagreeing_hits(ck, f, inv)
         elif inv.head == "inverse":
