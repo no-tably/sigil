@@ -15,6 +15,7 @@ sigil.analyse.check itself (passed in, so this module never imports it). Rules:
     SGC135 stale-read                write the primary, read the async replica
     SGC136 shared-data-order         one data glyph written twice per tick
     SGC137 stale-derived-read        write a source, read the store derived from it
+    SGC140 guarded-event-dropped     an event raised in a state where nothing takes it
     SGC141 unreachable-state         nothing enters a state
     SGC142 dead-end-state            a stuck state in a machine that uses `$`
     SGC143 ambiguous-transition      one state, one trigger, two targets
@@ -23,6 +24,7 @@ sigil.analyse.check itself (passed in, so this module never imports it). Rules:
     SGC146 undriven-transition       a trigger nothing in the design raises
     SGC147 wait-without-timeout      a state waiting with no deadline
     SGC148 wildcard-leaves-terminal  `_ -<T>->` also leaves a final state
+    SGC149 guard-state-unknown       a condition on a state its machine does not have
     SGC151 unbounded-recursion       a recursion with no stated bound
     SGC152 async-cycle               a message loop with no stated stop
     SGC153 unbounded-loop            a `loop @while` nothing ends
@@ -52,6 +54,7 @@ from typing import NamedTuple, Optional
 from sigil.core import graph as core_graph
 from sigil.core.graph import header_only
 from sigil.core.lex import GLYPH_BRACKETS, GLYPH_PATTERNS, PREFIXES_CLASS
+from sigil.core.tokens import glyph_spans, state_conditions
 
 
 # ---------------------------------------------------------------------------
@@ -795,6 +798,28 @@ class Facts:
                 out.append(machine_view(owner, self.nodes.get(owner), g))
         return out
 
+    @cached_property
+    def state_conditions(self) -> list:
+        """(1-based line, machine, core.tokens.StateCondition) of every condition
+        the document writes on the `.state` of a glyph that owns a machine, in
+        written order: a `?>` guard, a transition's `@inv`, any other `@inv`, a
+        loop's condition. A glyph with two machines is judged by neither."""
+        owners = {}
+        for m in self.machines:
+            for span in glyph_spans(m.owner_glyph)[:1]:
+                owners.setdefault((span.kind, span.name), []).append(m)
+        if not owners:
+            return []
+        walk, out = self.doc.walk, []
+        for k, code in enumerate(walk.codes):
+            if k in walk.declared or k in walk.quoted or ".state" not in code.text:
+                continue
+            for c in state_conditions(code.text):
+                mine = owners.get((c.kind, c.name), ())
+                if len(mine) == 1:
+                    out.append((k + 1, mine[0], c))
+        return out
+
 
 def facts_of(doc) -> Facts:
     """The Facts of a document, built once and kept on it."""
@@ -1324,6 +1349,76 @@ def find_ambiguous_transition(ck, f: Facts):
                          f"{targets}. Which one wins?",
                          anchor=("line", last.line), scopes=machine_scopes(m, last.src),
                          fix="distinct triggers, or a per-transition `@inv` on each")
+
+
+def state_named(m: MachineView, name: str) -> Optional[str]:
+    """The id of m's state called `name`, case ignored as a trigger's is."""
+    return next((sid for sid, n in m.states.items() if n.lower() == name.lower()), None)
+
+
+def find_guard_state_unknown(ck, f: Facts):
+    """SGC149: a condition on `X.state` lists a name that is no state of X's
+    machine. One finding per line, machine and name."""
+    seen = set()
+    for line, m, c in f.state_conditions:
+        for v in c.values:
+            if state_named(m, v) is not None or (line, m.owner, v.lower()) in seen:
+                continue
+            seen.add((line, m.owner, v.lower()))
+            o = m.owner_glyph
+            has = listing(f"`{n}`" for n in m.states.values())
+            yield ck.Hit(line, f"`{o}.state` is compared with `{v}`, which is no state "
+                               f"of `{o}` (its states: {has})",
+                         f"`{o}.state` is compared with `{v}`, which is no state of "
+                         f"`{o}` (its states: {has}). Which state is meant?",
+                         anchor=("line", line), scopes=machine_scopes(m),
+                         fix=f"a state `{o}` has, or a transition into `{v}`")
+
+
+def allowed_states(m: MachineView, c) -> list:
+    """The named states of m a condition lets through: the ones it lists, or for
+    `!=` / `∉` every other one. A listed name m does not have is left out."""
+    listed = [sid for sid in (state_named(m, v) for v in c.values) if sid is not None]
+    return [s for s in m.states if s not in listed] if c.negated else listed
+
+
+def find_guarded_event_dropped(ck, f: Facts):
+    """SGC140: a flow guarded on `X.state` raises an event that drives X's
+    machine (the guard's `?>` leads to X and the line goes on from X to the
+    event), and in a state the guard lets through no transition takes that
+    event. A self-loop takes it: the event is ignored there on purpose."""
+    by_owner = {m.owner: m for m in f.machines}
+    labels = {}
+    for tr in f.doc.graph.triggers:
+        labels.setdefault((tr.event, tr.owner), set()).add(tr.label)
+    conds = {}
+    for line, m, c in f.state_conditions:
+        conds.setdefault((line, m.owner), []).append(c)
+    for g, _o, _l, _t in f.units:
+        if g.role == "state":
+            continue
+        for e in g.edges:
+            m, mine = by_owner.get(e.dst), conds.get((e.line, e.dst), ())
+            if e.kind != "?>" or m is None or len(mine) != 1:
+                continue
+            states = allowed_states(m, mine[0])
+            for raised in g.edges:
+                takes = labels.get((raised.dst, m.owner))
+                if (raised.line != e.line or raised.src != e.dst or not takes
+                        or raised.kind not in ("->", "~>")):
+                    continue
+                dropped = [s for s in states if all(m.take(s, t) is None for t in takes)]
+                if not dropped:
+                    continue
+                ev, o = f"`{f.g(raised.dst)}`", m.owner_glyph
+                where = listing(f"`{m.name(s)}`" for s in dropped)
+                yield ck.Hit(e.line, f"{ev} is raised while `{o}` is in {where}, where "
+                                     "no transition takes it",
+                             f"{ev} is raised while `{o}` is in {where}, where no "
+                             "transition takes it. Should the guard leave that state out?",
+                             anchor=("line", e.line), scopes=machine_scopes(m, dropped[0]),
+                             fix=f"a guard that leaves out {where}, or a transition for "
+                                 f"{ev} from there (a self-loop ignores it on purpose)")
 
 
 def closed_cycles(m: MachineView) -> list:
@@ -2118,6 +2213,13 @@ SPECS = (
          "`@inv consistent(read-your-writes)` or `consistent(eventual)` on the derived "
          "store or the reader",
          satisfiers=(("store", "consistent"), ("callee", "consistent"))),
+    Spec("SGC140", "guarded-event-dropped", "advisory", find_guarded_event_dropped,
+         "This event is raised in a state where no transition takes it. Should the "
+         "guard leave that state out?",
+         "A guard on a record's state and the record's machine are two statements of "
+         "when the event may happen; they should agree (SCR consistency checks).",
+         "a guard that names only states with a transition for the event, or a "
+         "transition for it (a self-loop ignores it on purpose)"),
     Spec("SGC141", "unreachable-state", "binding", find_unreachable_state,
          "Nothing enters this state. Which transition leads there?",
          "A state no start reaches is dead design, or a missing trigger (Harel).",
@@ -2157,6 +2259,11 @@ SPECS = (
          "A wildcard transition also leaves the final states. Is that intended?",
          "Terminal states absorb; a late event should not resurrect a finished entity.",
          "a self-loop `S -<T>-> S` on each final state"),
+    Spec("SGC149", "guard-state-unknown", "advisory", find_guard_state_unknown,
+         "This condition names a state the machine does not have. Which state is meant?",
+         "A condition on a state no transition enters never holds, or always does "
+         "(`!=`): what it gates is dead or unguarded.",
+         "a state the machine has, or a transition into the named one"),
     Spec("SGC151", "unbounded-recursion", "advisory", find_unbounded_recursion,
          "How deep can this recursion go?",
          "A recursion with no stated bound may overflow or run forever on adversarial "

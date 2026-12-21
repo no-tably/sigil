@@ -556,7 +556,9 @@ state {Name} {
   fields as the shape and the machine as `{Quest}`'s own. An owner whose `:=`
   holds members (`[Checkout] := { [Cart] -> [Pay] }`) keeps them, and its machine
   nests beside them as a `states` part.
-- Per-transition modifiers: `×N` (retry count), `@inv`, `@timeout`, etc.
+- Per-transition modifiers: `×N` (retry count), `@inv`, `@timeout`, etc. A
+  condition written as a transition's `@inv` is its **guard**: the transition is
+  taken only while the condition holds (see "Only in certain states" below).
 
 Lifecycle is just a state machine with `+` and `$`. No separate keyword.
 
@@ -644,6 +646,49 @@ outside the document.
 **When to use `state` blocks.** Any time an entity, component, task, job, document, session, or record can be in one of several named modes — use a `state` block. Triggers: the words "state," "status," "phase," "lifecycle," "mode," or any enumeration like "live/disputed/retracted," "pending/running/done," "draft/published/archived." Do not model these as actor glyphs `(X)`, data glyphs `{X}`, or ad-hoc tags. The state block is the single canonical place lifecycle information lives.
 
 **Referencing states inline.** To filter, predicate, or gate on an entity's current state from outside the state block, use the `.field` accessor: `{Fact}.state = live`, `{Order}.status ∈ {pending, active}`, `{Task}.phase != archived`. This works inside `@inv`, `branch on`, guard conditions, and loop terminators. A comparison after a `.field` (`=`, `!=`, `==`, `>=`, `<=`, `>`, `<`) reads as `∈` does: `?> {Fact}.state = live -> [E]` and `?> {Fact}.state ∈ {live} -> [E]` draw the same flow. Do not introduce new glyph shorthands for states — the state block defines them, the `.field` accessor references them.
+
+**Only in certain states.** Three things say that something happens only in
+certain states. None adds notation: each is the state block, the `.state` accessor
+or a per-transition `@inv` ([RFC 0005](./rfcs/0005-state-guards.md)).
+
+- *A transition taken only while a condition holds.* Write the condition as the
+  transition's `@inv`. With no other transition for that trigger from that state,
+  the trigger does nothing there while the condition does not hold. To say what it
+  does otherwise, write the second transition with its own condition; the two are
+  then a choice, and `sigil view --sim` and `sigil check` run both.
+
+  ```
+  #!sketch
+  (Operator) ~> <Advance>
+  state [Migration] {
+    +          -<Advance>->  DualWrite
+    DualWrite  -<Advance>->  NewReads   @inv {Diffs}.quiet
+    DualWrite  -<Advance>->  DualWrite  @inv not {Diffs}.quiet    # stays until the diffs are quiet
+  }
+  ```
+
+  A condition on a transition is not listed as an unchecked invariant: it says what
+  the machine does, not a law a check could hold the design to. Two transitions
+  from one state on one trigger with no condition on each stay ambiguous
+  (`ambiguous-transition`).
+- *A flow that runs only while a record is in a state.* Guard it on the owner's
+  `.state`: `[Orders] ?> {Order}.state = Placed -> (Gateway) : charge({Order})`,
+  `<LocalChange> ?> [Link].state != Offline -> [Sync]`. The forms are `= S`,
+  `!= S`, `∈ {S, T}` and `∉ {S, T}`; a state's name is matched as a trigger's is,
+  ignoring case.
+- *An event raised only in certain states.* Guard the raise:
+  `[Orders] ?> {Order}.state = Placed ~> <Paid>`.
+
+The checks read these conditions against the machine the glyph owns, wherever they
+are written (a `?>` guard, a transition's `@inv`, any other `@inv`, a loop's
+condition). `guard-state-unknown` (SGC149) reports a condition that names a state
+the machine does not have. `guarded-event-dropped` (SGC140) reports a guarded raise
+of an event that drives the machine, when the guard lets through a state where no
+transition takes that event; narrow the guard, or give that state a transition (a
+self-loop to ignore the event on purpose). Both are advisory, and neither judges a
+glyph that owns no machine, a field other than `.state`, or a value that is no
+plain name. A run does not decide a `?>` by the machine's state: a guard is taken
+or not as the scenario says, as every `?>` is.
 
 ### Loops
 
@@ -1110,7 +1155,9 @@ latency (`@sla`), ownership (`@owns`, `@write(…)`), a time bound (`@timeout`,
 `@deadline`), a handled failure (`!>`, `@fallback`), an exit (`?>`), a terminal
 state (`$`), a reply (`=>`), and "ignored on purpose" (the self-loop `S -<T>-> S`).
 Anything else written after `@inv` (`sorted`, `>= 0`) is a claim for readers
-that tools list as unchecked.
+that tools list as unchecked. The one exception is a condition on a transition
+(`Open -<pay>-> Settled @inv {Bill}.full`), which is the transition's guard and is
+not listed (see "Only in certain states").
 
 **How stale a copy may be** (RFC 0008). `consistent(…)` on a store takes one more
 argument, `lag<t` (or `lag<=t`): the store is at most `t` behind what it copies.
@@ -1368,7 +1415,7 @@ Each composition check (below) belongs to one group:
 
 | Group | Off for | Rules |
 | --- | --- | --- |
-| global | — | SGC001–004, 090, 113, 121, 122, 132, 137, 141–143, 148, 151, 161, 162, 167, 171, 172, 174, 176, 177, 181, 182, 201–203, 301–304, 307, 308, 401, 402, and every dialect rule |
+| global | — | SGC001–004, 090, 113, 121, 122, 132, 137, 140–143, 148, 149, 151, 161, 162, 167, 171, 172, 174, 176, 177, 181, 182, 201–203, 301–304, 307, 308, 401, 402, and every dialect rule |
 | network | `in-process` | SGC101–104, 111, 112, 114, 135, 165, 206, 306 |
 | concurrency | `deterministic` | SGC123, 131, 133, 134, 136, 173, 204, 205 |
 | traffic | `library`, `job` | SGC163, 166 |

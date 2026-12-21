@@ -92,7 +92,8 @@ class Registration(unittest.TestCase):
     TIERS = {
         "SGC003": "advisory", "SGC131": "advisory", "SGC132": "binding",
         "SGC133": "advisory", "SGC134": "advisory", "SGC135": "advisory",
-        "SGC136": "hint", "SGC137": "hint", "SGC141": "binding", "SGC142": "hint", "SGC143": "binding",
+        "SGC136": "hint", "SGC137": "hint", "SGC140": "advisory", "SGC149": "advisory",
+        "SGC141": "binding", "SGC142": "hint", "SGC143": "binding",
         "SGC144": "advisory", "SGC145": "hint", "SGC146": "hint", "SGC147": "advisory",
         "SGC148": "advisory", "SGC151": "advisory", "SGC152": "advisory",
         "SGC153": "hint", "SGC171": "advisory", "SGC172": "advisory",
@@ -285,6 +286,7 @@ class Fixtures(unittest.TestCase):
                  "no-exit-retention": "SGC144", "async-cycle-scheduled": "SGC152",
                  "shared-data-order-chained": "SGC136", "unbounded-loop-pop": "SGC153",
                  "stale-derived-read-in-step": "SGC137",
+                 "guarded-event-dropped-self-loop": "SGC140",
                  "unbounded-recursion-exit": "SGC151",
                  "shared-writable-store-unknown-declared": "SGC131",
                  "race-from-data": "SGC204", "expansion-escape-outer-bound": "SGC172",

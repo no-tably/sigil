@@ -1,0 +1,14 @@
+#!craft
+# SGC149 guard-state-unknown — a guard names a state the machine does not have.
+# expect: 9:SGC149
+# expect: 12:SGC205
+# expect: 13:SGC147
+
+[Checkout] ~> <Placed>
+[Payments] ~> <Paid>
+[Desk] ?> {Order}.state = Payed -> [Packer]
+
+state {Order} {
+  +     -<Placed>->  Open
+  Open  -<Paid>->    Settled
+}

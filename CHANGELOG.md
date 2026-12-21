@@ -52,6 +52,13 @@ closed, and the checks read it.
   behind what it copies. `lag-bound-unmet` (SGC308, advisory) reports a write into
   the store whose stated worst case, or a writer whose `@sla` percentile, is above
   the bound; a bound that is no duration is `inv-contradicted`.
+- **Only in certain states** ([RFC 0005](./rfcs/0005-state-guards.md), a draft). No
+  notation is added: a condition on a glyph's `.state` (`?> {Order}.state = Placed`)
+  is now read against the machine that glyph owns. `guard-state-unknown` (SGC149,
+  advisory) reports a condition on a state the machine does not have, and
+  `guarded-event-dropped` (SGC140, advisory) a guarded raise of an event in a state
+  where no transition takes it. A condition written as a transition's `@inv` is
+  its guard, and is no longer listed by `inv-unchecked`.
 
 ### Fixed
 

@@ -394,8 +394,11 @@ def facts_of(ck, doc) -> Facts:
 # ---------------------------------------------------------------------------
 
 def find_unchecked(ck, f: Facts):
+    """A condition on a transition (`S -<T>-> D @inv cond`) is its guard (RFC
+    0005): what the machine does, not a claim a check could hold it to."""
+    guards = {e.line for g, _o, _l in f.doc.graphs if g.role == "state" for e in g.edges}
     for inv in f.invs:
-        if inv.head in f.doc.inv_heads:
+        if inv.head in f.doc.inv_heads or (inv.where == "wire" and inv.line in guards):
             continue
         yield ck.Hit(inv.line, f"`@inv {inv.arg}` is taken on trust: no recognised "
                                "invariant states it",

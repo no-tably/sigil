@@ -47,6 +47,10 @@ runs every member and fails once. Laws go in recognised `@inv` words (`pure`,
 `agrees([A], [B])`, `inverse(a, b)`, `ranks(a < b)`, beside
 `idempotent(key)` and the rest; how stale a copy may be is
 `consistent(eventual, lag<5s)`): see language.md "Recognised invariants".
+Something that happens only in certain states is a guard on the owner's state
+(`[Orders] ?> {Order}.state = Placed -> …`) or a condition on the transition
+(`DualWrite -<Advance>-> NewReads @inv {Diffs}.quiet`); the checks read both
+against the machine.
 
 Every document starts with a mode line — exactly `#!spec` (final: binds the
 builder, no holes; says what to build, not that it works),

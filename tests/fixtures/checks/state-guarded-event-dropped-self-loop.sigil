@@ -1,0 +1,13 @@
+#!craft
+# SGC140 guarded-event-dropped — a self-loop takes the event: ignored on purpose, not dropped.
+# expect: 10:SGC205
+# expect: 11:SGC147
+
+[Checkout] ~> <Placed>
+[Payments] ?> {Order}.state ∈ {Open, Settled} ~> <Paid>
+
+state {Order} {
+  +        -<Placed>->  Open
+  Open     -<Paid>->    Settled
+  Settled  -<Paid>->    Settled
+}
