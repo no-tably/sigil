@@ -355,6 +355,18 @@ describe('multiplex display', () => {
     expect(JSON.parse(seen.writes[1]?.text ?? '{}')).toEqual({ argv: [FILE, '--depth', '1', '--sim', 'happy', '--frame', 'last'] })
   })
 
+  test('a view that is named is a flag for the live view, flow (the default) too; unnamed, it is left to its saved one', async ($, on) => {
+    const seen = world(on, { isPlaced: true, env: { HERDR_ENV: '1', HERDR_PANE_ID: 'w1:p1' },
+      stdout: argv => (argv[2] === 'split' ? '{"result":{"pane":{"pane_id":"w1:p2"}}}' : '') })
+    await $.session.start(START)
+    await $.tool.call({ tool: 'mcp__sigil__view', file: 'shop.sigil' })
+    expect(JSON.parse(seen.writes[0]?.text ?? '{}')).toEqual({ argv: [FILE, '--depth', '1'] })
+    await $.tool.call({ tool: 'mcp__sigil__view', view: 'flow' })       // the split still up, shown another view
+    expect(JSON.parse(seen.writes[1]?.text ?? '{}')).toEqual({ argv: [FILE, '--depth', '1', '--flow'] })
+    await $.tool.call({ tool: 'mcp__sigil__view', depth: 2 })           // left out: the one asked for before
+    expect(JSON.parse(seen.writes[2]?.text ?? '{}')).toEqual({ argv: [FILE, '--depth', '2', '--flow'] })
+  })
+
   test("the split's run starts at the frame asked, playing when asked", async ($, on) => {
     const seen = world(on, { isPlaced: true, env: { TMUX: 'x', TMPDIR: '/t' } })
     await $.session.start(START)

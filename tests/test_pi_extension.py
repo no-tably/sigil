@@ -452,9 +452,17 @@ class DriveMixin:
         s = self.steps["hc reused"]
         self.assertIn("Shown in the hc terminal sigil-t5b", s["reply"])
         calls = self.hc_calls("hc reused")
-        self.assertEqual([c[0] for c in calls], ["get", "run", "get"])   # no second run
+        self.assertEqual([c[0] for c in calls], ["get", "run", "get", "get"])   # no second run
         control = json.loads(Path(calls[1][-1]).read_text())
         self.assertIn("--graph", control["argv"])
+
+    def test_a_named_view_reaches_the_live_view_as_a_flag_flow_too(self):
+        # flow is the live view's default, but it opens as it was last left
+        # (its saved settings) unless a flag says otherwise
+        s = self.steps["hc reused, flow named"]      # after a tree view, in the terminal still up
+        self.assertIn("Shown in the hc terminal sigil-t5b", s["reply"])
+        self.assertRegex(s["reply"], r"02-shop\.sigil --depth 1 --flow\b")
+        self.assertNotIn("--tree", s["reply"])
 
     def cmux_calls(self, name: str) -> list[list[str]]:
         log = self.steps[name]["cmux"] or ""

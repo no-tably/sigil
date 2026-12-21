@@ -60,7 +60,7 @@ const TOOL_SCHEMA = {
   type: 'object',
   properties: {
     file: { type: 'string', description: 'The .sigil file (relative to the working directory, or absolute).' },
-    view: { type: 'string', enum: ['graph', 'tree', 'flow', 'run'], description: 'Which view (default flow).' },
+    view: { type: 'string', enum: ['graph', 'tree', 'flow', 'run'], description: 'Which view. Left out: the one asked for before; never asked, flow (a live view: the one it was last left in).' },
     depth: { oneOf: [{ type: 'integer', minimum: 0 }, { const: 'all' }], description: 'Expansion depth (default 1).' },
     scenario: {
       type: 'string',
@@ -647,10 +647,10 @@ export const register: Register = (on, options) => {
           {VIEWS.map((view, i) => (
             <Button key={`view-${view}`} plain hotkey={String(i + 1)}
               label={view === req.view ? `[${view}]` : view}
-              onPress={() => press($, r => ({ ...r, view }))} />
+              onPress={() => press($, r => ({ ...r, view, viewAsked: true }))} />
           ))}
           <Button key="view" plain hotkey="t" label="cycle"
-            onPress={() => press($, r => ({ ...r, view: nextView(r.view) }))} />
+            onPress={() => press($, r => ({ ...r, view: nextView(r.view), viewAsked: true }))} />
           <Button key="depth" plain hotkey="d" label="depth"
             onPress={() => press($, r => ({ ...r, depth: nextDepth(r.depth) }))} />
           {isRun && <Button key="play" plain hotkey="p" label={now.isPlaying ? 'pause' : 'play'}

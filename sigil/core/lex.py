@@ -538,7 +538,10 @@ ANY_GLYPH_RE = re.compile(
 # a section title — finer than a statement's tokens (sigil.core.tokens hands a
 # payload back as one span): strings, `${…}` references, glyphs (with their `~` /
 # `*` prefix), call names, operators, counts, modifiers, the `op` keyword,
-# numbers and punctuation. Only colour reads it (sigil.present.kit's payload runs,
+# numbers and punctuation, and the two meanings `?` has in held text: a hole
+# (`?` standing alone) and the optional mark (`link?`, `{Meta}?`), which with
+# the critical `!` is a modifier. `?>` is an operator (read first), `&?` a join
+# and `!=` a comparison, none of them a mark. Only colour reads it (sigil.present.kit's payload runs,
 # sigil.present.highlight); what it reads decides no fact.
 PAYLOAD_PIECE_RE = re.compile(r"""
     (?P<string>"(?:[^"\\]|\\.)*")
@@ -548,7 +551,8 @@ PAYLOAD_PIECE_RE = re.compile(r"""
   | (?P<call>[A-Za-z_][\w.]*)(?=\()
   | (?P<operator><=>|=>|->|~>|!>|\?>|\*>|<->|\+\+|\|\||[+\-*/])
   | (?P<cardinality>[×^]\d+\w*)
-  | (?P<modifier>@[A-Za-z_][\w-]*)
+  | (?P<hole>(?<![\w\]})>|&])\?(?![\w>]))
+  | (?P<modifier>@[A-Za-z_][\w-]*|!(?![>=])|(?<!&)\?(?!>))
   | (?P<keyword>\bop\b)
   | (?P<number>\b\d+(?:\.\d+)?\b)
   | (?P<punct>[(),:{}\[\]])

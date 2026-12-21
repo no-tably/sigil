@@ -252,9 +252,47 @@ class TestKeys(unittest.TestCase):
         st.key("F")                                              # typed: a filter, not F's clear
         self.assertEqual(st.picking, "F")
 
+    def test_F_turns_the_slice_off_and_on(self):
+        st = self.state()
+        for key in ("F", "f"):
+            st.key("}")
+            name = st.slice.name
+            self.assertTrue(st.key(key), key)                    # off: the whole design
+            self.assertIsNone(st.slice)
+            self.assertIs(st.view_graph, st.graph)
+            self.assertTrue(st.key(key), key)                    # on: the slice it left
+            self.assertEqual(st.slice.name, name)
+            self.assertEqual(st._place, "home")
+
+    def test_F_brings_back_a_slice_the_picker_cleared(self):
+        st = self.state(focus="L2")
+        st.key("/")
+        st.key("0")
+        self.assertIsNone(st.slice)
+        self.assertTrue(st.key("F"))
+        self.assertEqual(st.slice.name, "L2: Campaign")
+
+    def test_F_goes_back_to_the_last_slice_shown(self):
+        st = self.state(focus="L2")
+        st.key("}")                                              # one slice to the next: nothing left yet
+        name = st.slice.name
+        self.assertIsNone(st.last_focus)
+        st.key("F")
+        st.key("F")
+        self.assertEqual(st.slice.name, name)
+
+    def test_F_never_goes_back_to_a_focus_that_matched_nothing(self):
+        st = self.state(focus="L2")
+        st.focus = "No such section"
+        st._resolve_focus()
+        self.assertIsNotNone(st.focus_error)
+        self.assertTrue(st.key("F"))                             # clears the stale focus
+        self.assertIsNone(st.focus_error)
+        self.assertFalse(st.key("F"))                            # and has nothing to return to
+
     def test_step_and_clear(self):
         st = self.state()
-        self.assertFalse(st.key("F"))                            # nothing to clear
+        self.assertFalse(st.key("F"))                            # no slice, none to go back to
         st.key("}")
         self.assertEqual(st.slice.name, "L1: Saga")
         st.key("}")

@@ -4,6 +4,7 @@
 export type ViewRequest = {
   file: string
   view: ViewName
+  viewAsked?: true // a call, /sigil or a key named the view; unset: `view` is the default, and the live view opens in its saved one
   depth: number
   scenario?: string
   payloads?: boolean

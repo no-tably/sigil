@@ -41,5 +41,6 @@ hi sigilNumber        guifg=#79c0ff gui=NONE    ctermfg=75  cterm=NONE
 hi sigilConst         guifg=#3fb950 gui=NONE    ctermfg=71  cterm=NONE
 hi sigilComment       guifg=#6e7681 gui=italic  ctermfg=242 cterm=italic
 hi sigilMeta          guifg=#6e7681 gui=italic  ctermfg=242 cterm=italic
+hi sigilHole          guifg=#6e7681 gui=italic  ctermfg=242 cterm=italic
 hi sigilPunct         guifg=#586e75 gui=NONE    ctermfg=242 cterm=NONE
 hi sigilTag           guifg=#c9d1d9 gui=NONE    ctermfg=252 cterm=NONE

@@ -393,8 +393,11 @@ class TestDefaultLayout(_Doc):
         frame = plain(st.frame(60, 20))
         self.assertLessEqual(20 - st._vh, max(3, 20 // 3))
         self.assertTrue(any(ln.startswith("keys   ") for ln in frame))
+        self.assertTrue(frame[-1].endswith("…"), frame[-6:])    # keys left out: as many as fit
+        frame = plain(st.frame(60, 30))                 # the keys fit, the legend does not
+        self.assertTrue(any(ln.rstrip().endswith("q quit") for ln in frame), frame[-8:])
         self.assertTrue(any(ln.startswith("arrows ") or ln.startswith("… ")
-                            and " more (" in ln for ln in frame), frame[-6:])
+                            and " more (" in ln for ln in frame), frame[-8:])
         st.frame(200, 120)                              # room for all of it: no marker
         frame = plain(st.frame(200, 120))
         self.assertTrue(any(ln.startswith("arrows ") for ln in frame))
