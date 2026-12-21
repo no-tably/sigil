@@ -84,7 +84,7 @@ What the trials do and do not show:
   acknowledgements saying "the conversion is pure".
 - Round 2 wrote twenty free `@inv` claims. Eight are answered by this RFC, five are
   the "same answer" gap (section 5), and the rest are single cases (lens laws, an inverse (section 6), a role
-  order, a refined type).
+  order (section 7), a refined type).
 - The trials are small: one run per cell, one model, gaps self-reported. They show
   which gaps recur, not how often they bite in real designs. The units round 2 still
   never used are adjunction and the universal property; nothing was asked of Sigil
@@ -290,6 +290,63 @@ on that failure, so it is not an answer. In 8B the undo is a user's request, nev
 compensation. `fragile-compensation` asks whether a compensating call is retried, which
 the claim does not touch.
 
+### 7. An order on roles (added after the trials' second round)
+
+`@inv ranks(a < b < c)`: whoever may do a thing, everyone ranked above may do it
+too. Lowest first, as `lock-order(|A| < |B|)` is written.
+
+**What the trials wrote.** One run, not two as the candidate list below first said
+(the other note that mentions a role, 1A's, asks for an owner-only check, which is
+`@requires`):
+
+| Run | Written | What the names are | As `ranks` |
+| --- | --- | --- | --- |
+| round2/8B | `@inv monotone(role: viewer <= editor <= admin)` on `[Policy]`; `layers(…)` tried first and reported dangling, since its names are `@loc` tiers | three values of the field `role` of `{Principal}`; the design draws one actor, `(Member)` | `role: viewer / editor / admin` in the shape, and `ranks(viewer < editor < admin)` |
+
+No other `.sigil` file at hand writes `ranks` after `@inv`.
+
+**The word.** One plain word that reads as its sentence (`ranks(Viewer < Editor)`).
+`layers` is taken and means something else (the direction of calls between tiers);
+`monotone` names the law and not the order, and is one letter from `monotonic`.
+`role-order`, after `lock-order`, was the other candidate.
+
+**Arguments.** Chains of names with `<` between them, lowest first; several chains,
+comma-separated, for an order that is not a line. `<=` and `≤` read as `<` (8B wrote
+`<=`). A name is one of two things the language already has:
+
+- *a principal of the permission graph*: a component or an actor, bare as a
+  `@write(…)` list names it (a generic role by its base name) or by its glyph;
+- *a case a field lists* (`role: viewer / editor / admin`): roles that are data, which
+  is what 8B has.
+
+A bare name that is both is the principal. `>` is not read: `layers` writes highest
+first because calls go down; an order of rights is written as orders usually are.
+
+**What the check reads.**
+
+| | When |
+| --- | --- |
+| `inv-dangling` (SGC302) | a name is no component or actor the design draws and no case a field lists (the nearest name is offered), or is a store, shape or event; no chain has two names |
+| `inv-contradicted` (SGC303) | a name is ranked above itself; a store's `@read(…)` or `@write(…)` list names a ranked principal, and one ranked above it has that access by no means the design writes |
+| satisfies | nothing |
+
+"By no means" is what keeps the contradiction certain. The higher principal has the
+access when it is in the list, borrows the store (unless the borrow is narrowed to
+the other mode), owns it, or draws a flow to it in that mode (one of unknown mode
+counts). Reading and writing are judged apart: `@read(Viewer, Editor, Admin)
+@write(Admin)` holds. One finding per store and mode names every principal missing.
+The fix it offers is the name added to the list; the order grants nothing by itself,
+so the lists stay the one record of who may do what.
+
+*Cases are ordered and not judged.* No list names a case, so there is no rights table
+to hold the order to. 8B's notes ask for that table by path ("editors only under
+`features`"); it is a guard on a call by the caller's data, which is outside this RFC
+(see "Recurring and outside"). For cases the head is a checked name, a checked order
+(no name above itself) and a claim that is no longer "taken on trust".
+
+On 8B rewritten as in the table the claim stands and its SGC301 line goes; with
+`editer` for `editor` it is `inv-dangling` with `editor` offered.
+
 ## When the rules apply
 
 Severity follows the mode and the rule's tier, as for every check (language.md
@@ -316,7 +373,7 @@ with the question they answer:
 | `commutative`, `convergent` | `shared-writable-store`, `race`, `ordering-unstated` | concurrency | `#% deterministic` |
 | `convergent`, `pure` | `retry-without-idempotency`, `duplicate-delivery` | network | `#% in-process` |
 | `pure`, `derived` | `saga-uncompensated` | global | — |
-| `agrees`, `inverse` | nothing | — | — (their dangling and contradiction clauses are SGC302 and SGC303, global) |
+| `agrees`, `inverse`, `ranks` | nothing | — | — (their dangling and contradiction clauses are SGC302 and SGC303, global) |
 
 A head written in a document whose kind turns its question off is still read: it is
 recognised, and its contradiction is still an error in a spec. A wrong claim misleads
@@ -361,9 +418,10 @@ Made while implementing, each after checking it against real documents:
 `@inv inverse(a, b)` (an undo, a retreat for every stage; two runs) was the first of
 these and is section 6.
 
-1. **An order on roles** (`viewer < editor < admin`, rights upward-closed). Two runs;
-   `layers(…)` is for `@loc` tiers and was tried and dropped by the agent.
-2. **Checking that a call's return is the next call's input.** Not asked in round 1;
+An order on roles (`viewer < editor < admin`, rights upward-closed) was the second
+and is section 7.
+
+1. **Checking that a call's return is the next call's input.** Not asked in round 1;
    three runs asked in round 2.
 
 Recurring and outside this RFC (no law or conversion): a guard on a transition by
@@ -386,6 +444,8 @@ against shared stores (three), a bound on staleness (four).
   `inverse(makePatch, undo)`): both names are ops its calls write, so it loses its
   "taken on trust" line (SGC301) and gains nothing. The check output of the other 311
   files is unchanged.
+- `ranks` was free text too. No `.sigil` file at hand (312) writes it after `@inv`,
+  so no document reads differently.
 - `agrees` was free text like any other word after `@inv`. No `.sigil` file at hand
   (312, the trial designs included) uses it, so no document reads differently.
 - Rule ids added: SGC181, SGC182, SGC307, SGL200. No id is reused.

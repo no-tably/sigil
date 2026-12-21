@@ -4,7 +4,8 @@ each satisfies in the flow and state rules, and what contradicts it), SGC307
 inv-key-unknown, the conversions between shapes (`=>` and `<=>` between data,
 SGC181 conversion-loss-unstated), a shape's closed cases and sums (SGC182
 branch-not-exhaustive), `parallel @gather`, `agrees([A], [B])` (components
-that give the same answer for the same input) and `inverse(a, b)` (b undoes a).
+that give the same answer for the same input), `inverse(a, b)` (b undoes a) and
+`ranks(a < b < …)` (whoever may do a thing, everyone ranked above may too).
 
 Run:  python3 -m unittest discover tests
 """
@@ -48,7 +49,7 @@ def statements(text: str, rule: str) -> list:
 class Registry(unittest.TestCase):
     def test_the_heads_are_recognised(self):
         for head in ("pure", "derived", "commutative", "convergent", "unique",
-                     "monotonic", "lossless", "drops", "agrees", "inverse"):
+                     "monotonic", "lossless", "drops", "agrees", "inverse", "ranks"):
             self.assertIn(head, ck.INV_HEADS)
 
     def test_the_rules_are_registered_global_and_tiered(self):
@@ -670,6 +671,147 @@ class Gather(unittest.TestCase):
         self.assertTrue(any("cancelled" in line for line in strict.end["log"]))
         self.assertFalse(any("cancelled" in line for line in gather.end["log"]))
         self.assertGreater(len(gather.frames), len(strict.frames))
+
+
+class Ranks(unittest.TestCase):
+    """`@inv ranks(a < b < …)`: whoever may do a thing, everyone ranked above may
+    too. Principals of the permission graph, or the cases of a field."""
+    BASE = """
+        #!spec
+        [Viewer]
+        [Editor]
+        (Admin)
+        [Viewer] -> |Docs| : select(id) => {Doc}
+        [Editor] -> |Docs| : write({Doc})
+        %s
+    """
+    CLAIM = "[Policy] @inv ranks(Viewer < Editor < Admin)"
+    CLOSED = "|Docs| @read(Viewer, Editor, Admin) @write(Editor, Admin)"
+
+    def hits(self, text: str) -> list:
+        return [(n, l) for n, l in found(text) if n.startswith("inv-")]
+
+    def text(self, *lines: str) -> str:
+        return self.BASE % "\n        ".join(lines)
+
+    def test_an_upward_closed_graph_holds_the_claim(self):
+        for claim in (self.CLAIM, "[Policy] @inv ranks([Viewer] < [Editor] < (Admin))",
+                      "|Docs| @inv ranks(Viewer <= Editor, Editor ≤ Admin)",
+                      "[Policy] @inv ranks(Viewer < Admin, Editor < Admin)"):
+            self.assertEqual(self.hits(self.text(self.CLOSED, claim)), [], claim)
+
+    def test_it_adds_no_finding_and_satisfies_none(self):
+        with_it = set(found(self.text(self.CLOSED, self.CLAIM)))
+        self.assertEqual(with_it, set(found(self.text(self.CLOSED))))
+
+    def test_with_no_access_list_it_is_taken_as_stated(self):
+        self.assertEqual(self.hits(self.text(self.CLAIM)), [])
+
+    def test_a_list_without_a_higher_principal_contradicts_it(self):
+        text = self.text("|Docs| @read(Viewer, Editor) @write(Editor, Admin)", self.CLAIM)
+        self.assertEqual(self.hits(text), [("inv-contradicted", 8)])
+        self.assertEqual(statements(text, "inv-contradicted"), [
+            "`|Docs|` lists `Viewer` and `Editor` in `@read(…)` and not `Admin`, ranked "
+            "above by `@inv ranks(Viewer < Editor < Admin)`"])
+
+    def test_each_store_and_mode_is_one_finding_naming_every_missing_principal(self):
+        text = self.text("|Docs| @read(Viewer) @write(Viewer)", self.CLAIM)
+        self.assertEqual(statements(text, "inv-contradicted"), [
+            "`|Docs|` lists `Viewer` in `@read(…)` and not `Editor` and `Admin`, ranked "
+            "above by `@inv ranks(Viewer < Editor < Admin)`",
+            "`|Docs|` lists `Viewer` in `@write(…)` and not `Admin`, ranked above by "
+            "`@inv ranks(Viewer < Editor < Admin)`"])    # Editor writes it by a flow
+
+    def test_read_and_write_are_judged_apart(self):
+        text = self.text("|Docs| @read(Viewer, Editor, Admin) @write(Admin)", self.CLAIM)
+        self.assertEqual(self.hits(text), [])
+
+    def test_a_borrow_or_ownership_gives_the_higher_principal_the_access(self):
+        for how in ("(Admin) @borrow |Docs|", "(Admin) @borrow(read) |Docs|",
+                    "(Admin) @owns |Docs|"):
+            text = self.text("|Docs| @read(Viewer, Editor) @write(Editor, Admin)",
+                             self.CLAIM, how)
+            self.assertEqual(self.hits(text), [], how)
+        text = self.text("|Docs| @read(Viewer, Editor) @write(Editor, Admin)", self.CLAIM,
+                         "(Admin) @borrow(write) |Docs|")
+        self.assertEqual(self.hits(text), [("inv-contradicted", 8)])
+
+    def test_a_flow_the_higher_principal_draws_gives_it_the_access(self):
+        listed = "|Docs| @write(Viewer, Editor)"
+        self.assertIn("inv-contradicted", names(self.text(listed, self.CLAIM)))
+        text = self.text(listed, self.CLAIM, "(Admin) -> |Docs| : write({Doc})")
+        self.assertNotIn("inv-contradicted", names(text))
+
+    def test_principals_the_order_leaves_unrelated_are_not_judged(self):
+        text = self.text("|Docs| @read(Viewer, Editor) @write(Editor)",
+                         "[Policy] @inv ranks(Viewer < Editor, Viewer < Admin)",
+                         "(Admin) @borrow(read) |Docs|")
+        self.assertEqual(self.hits(text), [])
+
+    def test_a_generic_role_is_named_by_its_base_name(self):
+        text = """
+            #!spec
+            [Worker<N>]
+            [Boss]
+            |Tasks| @read(Worker) @write(Boss)
+            [Worker<N>] -> |Tasks| : select(id) => {Task}
+            [Boss] -> |Tasks| : write({Task})
+            [Boss] @inv ranks(Worker < Boss)
+        """
+        self.assertEqual(statements(text, "inv-contradicted"), [
+            "`|Tasks|` lists `Worker` in `@read(…)` and not `Boss`, ranked above by "
+            "`@inv ranks(Worker < Boss)`"])
+        self.assertNotIn("inv-dangling", names(text))
+
+    def test_a_name_above_itself_contradicts_it(self):
+        text = self.text(self.CLOSED, "[Policy] @inv ranks(Viewer < Editor, Editor < Viewer)")
+        self.assertEqual(statements(text, "inv-contradicted"), [
+            "`@inv ranks(Viewer < Editor, Editor < Viewer)` ranks `Viewer` above itself"])
+
+    def test_the_cases_of_a_field_are_ordered_and_taken_as_stated(self):
+        text = self.text("{Principal} := { member_id, role: viewer / editor / admin }",
+                         "[Policy] @inv ranks(viewer < editor < admin)")
+        self.assertEqual(self.hits(text), [])
+        looped = self.text("{Principal} := { member_id, role: viewer / editor / admin }",
+                           "[Policy] @inv ranks(viewer < editor < viewer)")
+        self.assertEqual(self.hits(looped), [("inv-contradicted", 8)])
+
+    def test_a_name_the_design_never_writes_dangles_with_the_nearest_offered(self):
+        text = self.text(self.CLOSED, "[Policy] @inv ranks(Viewer < Editr < Admin)")
+        self.assertEqual(self.hits(text), [("inv-dangling", 8)])
+        self.assertEqual(statements(text, "inv-dangling"), [
+            "`@inv ranks(Viewer < Editr < Admin)` names `Editr`, which is no component "
+            "or actor the design draws and no case a field lists"])
+        fixes = [f.hit.fix for f in ck.check(doc(text), mode="spec").findings
+                 if f.rule.name == "inv-dangling"]
+        self.assertEqual(fixes, ["write `Editor`"])
+
+    def test_a_store_a_shape_or_an_event_is_no_role(self):
+        for other in ("|Docs|", "{Doc}", "<Saved>", "Admin > Viewer"):
+            said = statements(self.text(self.CLOSED, f"[Policy] @inv ranks(Viewer < {other})"),
+                              "inv-dangling")
+            self.assertEqual(len(said), 1, other)
+            self.assertIn("is no principal and no case", said[0])
+
+    def test_an_order_of_nothing_dangles(self):
+        for claim in ("[Policy] @inv ranks", "[Policy] @inv ranks()",
+                      "[Policy] @inv ranks(Viewer)", "[Policy] @inv ranks(Viewer, Admin)"):
+            said = statements(self.text(self.CLOSED, claim), "inv-dangling")
+            self.assertEqual(len(said), 1, claim)
+            self.assertIn("ranks nothing above anything", said[0])
+
+    def test_the_tiers_of_layers_are_not_roles(self):
+        text = self.text(self.CLOSED, "[Viewer] @loc(ui)", "[Editor] @loc(data)",
+                         "[Policy] @inv ranks(ui < data)")
+        self.assertEqual(len(statements(text, "inv-dangling")), 2)
+
+    def test_severity_follows_the_mode(self):
+        text = self.text("|Docs| @read(Viewer, Editor) @write(Editor, Admin)", self.CLAIM)
+        for mode, want in (("sketch", ("info", True)), ("craft", ("warn", False)),
+                           ("spec", ("error", False))):
+            got = [(f.severity, f.hidden) for f in ck.check(doc(text), mode=mode).findings
+                   if f.rule.name == "inv-contradicted"]
+            self.assertEqual(got, [want], mode)
 
 
 if __name__ == "__main__":

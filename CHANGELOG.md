@@ -28,6 +28,11 @@ closed, and the checks read it.
   (`inverse(<Advance>, <Retreat>)`). A name that is no op and no event is
   `inv-dangling`; a machine move on the first event that the second does not take
   back is `inv-contradicted`.
+- **`@inv ranks(a < b < c)`.** An order on roles, lowest first: whoever may do a
+  thing, everyone ranked above may too. The names are principals of the permission
+  graph or the cases of a field (`role: viewer / editor / admin`). A store whose
+  `@read(…)` / `@write(…)` list names a principal and not one ranked above it is
+  `inv-contradicted`; a name the design never writes is `inv-dangling`.
 - **Conversions between shapes.** `{A} => {B}` between two data glyphs declares that
   an A can be turned into a B, and `{A} <=> {B}` that they hold the same
   information. `conversion-loss-unstated` (SGC181) asks about a field the target

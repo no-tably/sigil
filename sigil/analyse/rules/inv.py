@@ -21,6 +21,12 @@ called with, written with unrelated data).
 no op a call is written with and no event, or not two arguments) and SGC303 (two
 events of one machine: a move on the first that the second does not take back).
 
+`ranks(a < b < …)` (RFC 0004 §7: whoever may do a thing, everyone ranked above
+may too) is read by SGC302 (a name that is no component or actor the design draws
+and no case a field lists, or no order at all) and SGC303 (a name ranked above
+itself; a store's `@read(…)` / `@write(…)` list that names a principal and not
+one ranked above it).
+
 SGC173's declared-order clause (`@inv lock-order(…)`) lives with the lock-order
 graph in rules.state.
 
@@ -62,6 +68,9 @@ FIELD_HEADS = ("unique", "monotonic")
 KEYED_HEADS = ("idempotent", "dedup", "ordered", "cas", "unique", "monotonic")
 # Components that give the same answer for the same input: `agrees([A], [B], …)`.
 AGREES_KIND = "service"
+# What `ranks(a < b)` orders when it names nodes: a permission graph's principals.
+RANK_KINDS = ("service", "actor")
+_RANK_SEP_RE = re.compile(r"<=|≤|<")
 _NAME_RE = re.compile(r"[A-Za-z_][\w-]*")
 _BARE_NAME_RE = re.compile(r"[A-Za-z_][\w.-]*")
 _OP_NAME_RE = re.compile(r"\s*([A-Za-z_][\w.-]*)\s*\(")
@@ -394,6 +403,9 @@ def find_dangling(ck, f: Facts):
         if inv.head == "inverse":
             yield from unnamed_step_hits(ck, f, inv)
             continue
+        if inv.head == "ranks":
+            yield from unranked_hits(ck, f, inv)
+            continue
         missing = [r for r in glyph_refs(inv.arg) if not drawn(f, r)]
         if missing:
             yield from (undrawn_hit(ck, f, inv, r) for r in missing)
@@ -595,6 +607,102 @@ def unnamed_step_hits(ck, f: Facts, inv: Inv):
             "two ops or two events in parentheses (`@inv inverse(apply, undo)`)")
 
 
+class Ranked(NamedTuple):
+    """One name of a `ranks(…)` chain: as written, what it names ("principal",
+    "case", "" for a glyph that is neither, None for a name the design never
+    writes), the name, and the principal's node."""
+    text: str
+    kind: Optional[str]
+    name: str
+    nid: Optional[str]
+
+    @property
+    def key(self) -> str:
+        return self.nid or f"{self.kind}:{self.name}"
+
+
+def case_names(f: Facts) -> list:
+    """Every case some field of a written shape lists (`role: viewer / admin`)."""
+    found = [c for g, _o, _l in f.doc.graphs
+             for fields in (getattr(g, "shapes", None) or {}).values()
+             for fld in fields for c in fld.cases]
+    return list(dict.fromkeys(found))
+
+
+def principal_named(f: Facts, name: str, kinds: tuple = RANK_KINDS) -> Optional[str]:
+    """The component or actor a name means, as a `@write(…)` list reads it: the
+    exact name first, then a generic role's base name (`Worker` → `[Worker<N>]`)."""
+    for test in (lambda n: n.name == name, lambda n: n.base_name == name):
+        hit = next((nid for nid, n in f.nodes.items()
+                    if n.kind in kinds and not n.is_hole and test(n)), None)
+        if hit:
+            return hit
+    return None
+
+
+def ranked(f: Facts, text: str, cases: frozenset) -> Ranked:
+    """One name of a chain. A principal is named bare, as a `@write(…)` list
+    names it, or by its glyph (`[Editor]`, `(Admin)`); a case bare. A bare name
+    that is both is the principal."""
+    body = text.lstrip(GLYPH_PREFIXES).strip()
+    if ANY_GLYPH_RE.fullmatch(body):
+        kind, name = OPEN_TO_KIND.get(body[0], ""), body[1:-1].strip()
+        nid = principal_named(f, name, (kind,)) if kind in RANK_KINDS else None
+        return Ranked(text, ("principal" if nid else None) if kind in RANK_KINDS else "",
+                      name, nid)
+    if not _BARE_NAME_RE.fullmatch(body):
+        return Ranked(text, "", body, None)
+    nid = principal_named(f, body)
+    kind = "principal" if nid else "case" if body in cases else None
+    return Ranked(text, kind, body, nid)
+
+
+def rank_chains(f: Facts, inv: Inv) -> list:
+    """The chains of `ranks(a < b, c < b)`, lowest first: one list of Ranked per
+    comma-separated argument (`<=` and `≤` read as `<`)."""
+    cases = frozenset(case_names(f))
+    return [[ranked(f, p.strip(), cases) for p in _RANK_SEP_RE.split(arg) if p.strip()]
+            for arg in paren_args(inv.arg)]
+
+
+def unranked_hits(ck, f: Facts, inv: Inv):
+    """`ranks(…)` naming what is no component or actor the design draws and no
+    case a field lists, or ordering nothing: there is no order to hold rights to."""
+    chains = rank_chains(f, inv)
+    known, clean = None, True
+    for r in (r for ch in chains for r in ch):
+        if r.kind:
+            continue
+        clean = False
+        if r.kind is None:
+            if known is None:
+                known = sorted({n.base_name for n in f.nodes.values()
+                                if n.kind in RANK_KINDS and not n.is_hole}
+                               | set(case_names(f)))
+            near = ck.nearest_name(r.name, known)
+            yield dangling_hit(
+                ck, inv, f"`@inv {inv.arg}` names `{r.text}`, which is no component "
+                         "or actor the design draws and no case a field lists",
+                f"Nothing in the design is called `{r.name}`."
+                + (f" Did you mean `{near}`?" if near else " Which role is meant?"),
+                f"write `{near}`" if near else
+                "name a component or an actor, or list the roles as a field's cases "
+                "(`role: viewer / editor / admin`)")
+        else:
+            yield dangling_hit(
+                ck, inv, f"`@inv {inv.arg}` names `{r.text}`, which is no principal "
+                         "and no case: `ranks` orders who may do what",
+                f"`{r.text}` is no component, actor or case. Which roles are ranked?",
+                "name components or actors as a `@write(…)` list does, or the cases "
+                "of a field, lowest first (`ranks(Viewer < Editor < Admin)`)")
+    if clean and not any(len(ch) > 1 for ch in chains):
+        yield dangling_hit(
+            ck, inv, f"`@inv {inv.arg}` ranks nothing above anything",
+            "`ranks` orders roles, lowest first. Which is above which?",
+            "two or more names with `<` between them "
+            "(`@inv ranks(Viewer < Editor < Admin)`)")
+
+
 def conversions_at(f: Facts, line: int) -> list:
     """The conversions written on a line: a `=>` between two data glyphs."""
     return [e for g, _o, _l in f.doc.graphs for e in g.edges
@@ -687,6 +795,8 @@ def find_contradicted(ck, f: Facts):
             yield from disagreeing_hits(ck, f, inv)
         elif inv.head == "inverse":
             yield from not_taken_back_hits(ck, f, inv)
+        elif inv.head == "ranks":
+            yield from outranked_hits(ck, f, inv)
         elif inv.head in FIELD_HEADS and not field_args(inv.arg):
             yield contradicted_hit(
                 ck, inv, f"`@inv {inv.arg}` names no field",
@@ -962,6 +1072,67 @@ def not_taken_back_hits(ck, f: Facts, inv: Inv):
                 f"After `{src} -{t.label}-> {dst}`, `<{undo}>` {where}. How does it "
                 f"undo the move?",
                 f"a transition `{dst} -<{undo}>-> {src}`, or drop `inverse`")
+
+
+def may(f: Facts, nid: str, store: str, mode: str) -> bool:
+    """The design gives the principal this access to the store by any means: a
+    `@read(…)` / `@write(…)` list, a `@borrow` (one narrowed to the other mode
+    aside), `@owns`, or a flow it draws between the two in that mode (one whose
+    mode is unknown counts)."""
+    doc = f.doc
+    if mode in doc.declared_access(nid, store) or "owns" in doc.writers(store).get(nid, ()):
+        return True
+    if mode == "write" and nid in doc.writers(store):
+        return True
+    if any(a.mode == "borrow" and a.narrow is None and a.principal == nid and a.store == store
+           for access, _nodes in doc.access_index.units for a in access):
+        return True
+    return any({w.src, w.dst} == {nid, store} and doc.access_mode(w) in (mode, "rw", "unknown")
+               for w in f.flows)
+
+
+def outranked_hits(ck, f: Facts, inv: Inv):
+    """`@inv ranks(a < b)`: a name ranked above itself; and a store whose
+    `@read(…)` / `@write(…)` list names a principal while one ranked above it has
+    that access by no means the design writes (see `may`). Cases of a field are
+    ordered and not judged: no list names them."""
+    chains = [[r for r in ch if r.kind] for ch in rank_chains(f, inv)]
+    shown = {r.key: r.name for ch in chains for r in ch}
+    above = closure([r.key for r in ch] for ch in chains)
+    looped = [shown[a] for a in shown if (a, a) in above]
+    if looped:
+        yield contradicted_hit(
+            ck, inv, f"`@inv {inv.arg}` ranks `{looped[0]}` above itself",
+            f"`{looped[0]}` is ranked above itself. Which order holds?",
+            "an order with no name above itself")
+        return
+    missing = {}                      # (store, mode) → {higher key: [lower names]}
+    for access, _nodes in f.doc.access_index.units:
+        for a in access:
+            if a.mode not in ("read", "write") or a.principal not in shown or not a.store:
+                continue
+            for hi in shown:
+                if ((a.principal, hi) in above and hi in f.nodes
+                        and not may(f, hi, a.store, a.mode)):
+                    missing.setdefault((a.store, a.mode), {}).setdefault(hi, []).append(a.name)
+    for (store, mode), found in missing.items():
+        label, verb = f.label(store), mode
+        higher = listing_of(shown[h] for h in shown if h in found)
+        lower = listing_of(dict.fromkeys(n for ns in found.values() for n in ns))
+        yield contradicted_hit(
+            ck, inv, f"{label} lists {lower} in `@{mode}(…)` and not {higher}, ranked "
+                     f"above by `@inv {inv.arg}`",
+            f"{lower} may {verb} {label}; {higher}, ranked above, may not as written. "
+            f"May {higher} {verb} it?",
+            f"add {higher} to `@{mode}(…)` on {label}, or correct the order")
+
+
+def listing_of(names) -> str:
+    """`A`, `B` and `C` of the names, in the order given; "" for none."""
+    quoted = [f"`{n}`" for n in names]
+    if len(quoted) < 2:
+        return "".join(quoted)
+    return ", ".join(quoted[:-1]) + " and " + quoted[-1]
 
 
 def order_bound_hits(ck, f: Facts, inv: Inv):

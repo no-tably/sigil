@@ -414,6 +414,20 @@ of the lender's** (`child ⊆ parent`). The forms:
 The narrowing argument is `read` or `write` (anything else is `SGL144`).
 Delegation chains end at the top entity. No hierarchy keyword is introduced.
 
+### Ranked roles — `@inv ranks(…)`
+
+Where the principals are ordered (a viewer, an editor, an admin), the order is an
+invariant, not a keyword: `@inv ranks(Viewer < Editor < Admin)`, lowest first.
+It states that whoever is listed for a store, everyone ranked above may do the
+same, and the check holds each `@read(…)` / `@write(…)` list to it (see
+"Recognised invariants"). The lists stay the record of who may do what; the
+order adds no access of its own.
+
+```
+|Docs| @read(Viewer, Editor, Admin) @write(Editor, Admin)
+[Policy] @inv ranks(Viewer < Editor < Admin)
+```
+
 ### Dynamic membership — generic roles
 
 When the principal set is **not known at design time** (N workers created at
@@ -1089,6 +1103,7 @@ instead (last column).
 | `drops(field, …)` | a conversion forgets exactly these fields | — |
 | `agrees([A], [B], …)` | the named components give the same answer for the same input | — |
 | `inverse(a, b)` | `b` undoes `a`: two ops, or two events a machine moves on | `{A} <=> {B}`, for two shapes |
+| `ranks(a < b < c)` | whoever may do a thing, everyone ranked above may too (lowest first) | `layers(…)`, for `@loc` tiers |
 
 Other risks already have notation and get no `@inv` head: a bound (`^N`), a rate or
 latency (`@sla`), ownership (`@owns`, `@write(…)`), a time bound (`@timeout`,
@@ -1097,7 +1112,7 @@ state (`$`), a reply (`=>`), and "ignored on purpose" (the self-loop `S -<T>-> S
 Anything else written after `@inv` (`sorted`, `>= 0`) is a claim for readers
 that tools list as unchecked.
 
-**What the last ten state, and what reads them** (RFC 0004):
+**What the last eleven state, and what reads them** (RFC 0004):
 
 - `pure` goes on a component, or on one call. A call to a pure component has no
   effect: nothing has to undo it when a later step fails, and it may be retried
@@ -1148,6 +1163,21 @@ that tools list as unchecked.
   `T -<b>-> S` answers it. Moves out of `+` or `_`, moves into `$` and self-loops
   are not judged. It answers no other rule: an undo that exists is not a route
   that calls it, so a step that can fail after an effect still needs its `!>`.
+- `ranks(a < b < c)` orders roles, lowest first, and may be written on any line:
+  whoever may do a thing, everyone ranked above may do it too. Several chains,
+  comma-separated, give an order that is not a single line
+  (`ranks(Viewer < Admin, Auditor < Admin)`). A role is a principal of the
+  permission graph, named bare as a `@write(…)` list names it or by its glyph
+  (`[Editor]`, `(Admin)`), or a case a field lists
+  (`role: viewer / editor / admin`, for roles that are data). A name that is
+  neither, a store, shape or event, or an order of fewer than two names is
+  `inv-dangling`. For principals the check reads the stores' lists: where
+  `@read(…)` or `@write(…)` names a principal, each one ranked above must have
+  that access too, by the list, a `@borrow`, `@owns`, or a flow it draws; if not,
+  the claim is contradicted (`inv-contradicted`), and adding the name to the list
+  answers it. Reading and writing are judged apart. A name ranked above itself is
+  contradicted too. Cases are ordered and taken as stated: no list names them. It
+  answers no other rule.
 - A key or field these heads and `idempotent`, `dedup`, `ordered`, `cas` name
   that is one edit away from a field of the data on its line, and is none of its
   fields, is reported as a likely typo (`inv-key-unknown`, a hint).
