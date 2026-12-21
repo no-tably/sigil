@@ -1,0 +1,12 @@
+# SGC203 event-ignored — the flagged design with the record told apart by a
+# field: there are many orders, one per `order_id`, and the run follows one of
+# them. The second `<Paid>` begins another order; this one does not drop it
+# (RFC 0006).
+# expect: (none)
+#!spec
+[Shop] ~> <Paid>
+[Shop] ~> <Paid>
+{Order} @inv unique(order_id)
+state {Order} {
+  +  -<Paid>->  Settled
+}

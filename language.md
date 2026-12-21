@@ -637,6 +637,31 @@ state [Checkout] {
 
 With no such flows, the event still drives every machine naming the trigger.
 
+**One machine per record.** A record's machine is one of many: each order has its
+own. A run follows one record, and every event in the run is that record's. Say
+that the record is told apart by a field with `@inv unique(field)`, on the record's
+own line or after the block's `}` ([RFC 0006](./rfcs/0006-addressed-events.md)):
+
+```
+#!sketch
+[Shop] ~> <Placed>
+{Order} @inv unique(order_id)
+
+state {Order} {
+  +     -<Placed>->  Open
+  Open  -<Paid>->    Settled
+}
+```
+
+An event that begins a record (`<Placed>`, a trigger of a `+` transition) and
+arrives while the record the run follows is already begun then begins another
+order. This one does not drop it, so no state has to list it as ignored, and
+`event-ignored` and `ordering-unstated` leave it out. A state with a transition
+for it still takes it (`Open -<Placed>-> Open` says a repeat for the same order
+is seen and ignored), and any other event is the record's own wherever it
+arrives. Only a record (`{X}`) is read this way: a component's machine is its
+modes. `sigil view --sim` still runs one record.
+
 **Typo hint.** Matching ignores case. Lint `SGL091` (info) flags a trigger that
 matches no event but is one edit away from one (two edits for names of five or more
 characters): "trigger <Payed> matches no event; did you mean <Paid>?". A trigger
@@ -1240,7 +1265,9 @@ stated). A bound that is no positive duration (`lag<soon`) is `inv-contradicted`
   a carried value (`: ${x}`) contradicts either; arithmetic over the store's own
   state (`${state.n} + 1`) contradicts `convergent`, since a repeat counts twice.
 - `unique(field)` and `monotonic(field)` name a field of the items a store holds
-  or of a record (`unique:field` reads the same). `monotonic` on a machine's owner
+  or of a record (`unique:field` reads the same). `unique` on a record that owns
+  a machine says each record has a machine of its own (see "One machine per
+  record"). `monotonic` on a machine's owner
   or its events states how out-of-order arrivals resolve: by a field that only
   grows.
 - `agrees([A], [B], …)` names two or more components and may be written on any
@@ -1533,6 +1560,8 @@ as its witness (`dropped in the Ticket=Done run`). A state start replays the epi
 that brought the machine there, so an event on a way from the machine's initial
 state to the start state that arrives again (`<Opened>` meeting a `{Ticket}` begun in
 `Done`) is that replay, not an event dropped (`event-ignored`, SGC203, skips it).
+Nor is the event that begins a record, meeting one already begun, when the record
+states `@inv unique(field)`: it begins another (see "One machine per record").
 *Invariant* rules check the document's own `@inv` lines where
 the head is a recognised one (see "Recognised invariants" under "Invariants,
 capabilities, resource ownership"); any other `@inv` is listed as unchecked, never

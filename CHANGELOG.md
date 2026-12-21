@@ -66,6 +66,12 @@ closed, and the checks read it.
   and `lost-update` (SGC133) no longer count the parent's instances as contending
   for such a store, and a part of a component that has instances is now read as
   running once in each, so the shared store it reaches is asked about.
+- **One machine per record** ([RFC 0006](./rfcs/0006-addressed-events.md), a draft). No
+  notation is added: `@inv unique(field)` on a record that owns a state machine
+  (`{Order} @inv unique(order_id)`) says each record has a machine of its own. The
+  event that begins a record, arriving while the one a run follows is already
+  begun, then begins another: `event-ignored` (SGC203) and `ordering-unstated`
+  (SGC205) leave it out, and no state has to list it as ignored.
 
 ### Fixed
 

@@ -544,7 +544,9 @@ are errors); in sketch they are hidden (`--all` shows them).
      `depth <= N`, …), `@owns |S|`, `@read(…)` / `@write(…)`, a `^N` bound, an
      `@sla`, a `?>` exit, a terminal state `$`, a consumer for an event, a
      self-loop that ignores an event on purpose (several at once as a trigger list,
-     `Built -<Planned, Passed>-> Built`; after the end, `$ -<Passed>-> $`) — whatever
+     `Built -<Planned, Passed>-> Built`; after the end, `$ -<Passed>-> $`; for the event
+     that begins a record arriving again, `{Order} @inv unique(order_id)`, which says
+     it begins another order) — whatever
      the user's answer says is true of the system. `@cap(…)` is a capability
      requirement, not a bound: it resolves no finding;
    - or **acknowledge** it, when the user accepts the risk: a comment

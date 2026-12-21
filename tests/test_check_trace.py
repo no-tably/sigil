@@ -288,6 +288,76 @@ class Machines(unittest.TestCase):
         self.assertEqual(of(rep, "SGC203"), [])
         self.assertEqual([f.rule.id for f in rep.acknowledged], ["SGC203"])
 
+    # RFC 0006: a record told apart by a field has a machine per record, and the
+    # run's is one of them. The event that begins one, meeting it already begun,
+    # begins another.
+    def test_a_start_event_meeting_a_begun_record_begins_another(self):
+        keyed = IGNORED.replace("state {Order}", "{Order} @inv unique(order_id)\nstate {Order}")
+        self.assertNotEqual(keyed, IGNORED)
+        self.assertEqual(of(check(keyed), "SGC203"), [])
+        for after in ("} @inv unique(order_id)", "} @inv unique:order_id",
+                      "} @inv unique(shop, order_id)"):
+            with self.subTest(after=after):
+                text = IGNORED.rstrip()
+                self.assertTrue(text.endswith("}"))
+                self.assertEqual(of(check(text[:-1] + after + "\n"), "SGC203"), [])
+
+    def test_only_unique_with_a_field_on_a_record_says_so(self):
+        for line in ("{Order} @inv unique", "{Order} @inv ordered(order_id)",
+                     "{Order} @inv dedup(order_id)", "|Orders| @inv unique(order_id)",
+                     "<Paid> @inv unique(order_id)"):
+            with self.subTest(line=line):
+                rep = check(IGNORED.replace("state {Order}", line + "\nstate {Order}"))
+                self.assertEqual(len(of(rep, "SGC203")), 1)
+        # a component is one thing with modes, not one of many records
+        modes = IGNORED.replace("{Order}", "[Till]").replace(
+            "state [Till]", "[Till] @inv unique(id)\nstate [Till]")
+        self.assertEqual(len(of(check(modes), "SGC203")), 1)
+
+    def test_an_event_that_begins_nothing_is_still_the_records_own(self):
+        rep = check("""
+            #!spec
+            [Shop] ~> <Paid>
+            [Shop] ~> <Paid>
+            [Shop] ~> <Sent>
+            [Shop] ~> <Sent>
+            {Order} @inv unique(order_id)
+            state {Order} {
+              +        -<Paid>->  Settled
+              Settled  -<Sent>->  Gone
+            }
+        """)
+        self.assertEqual([f.hit.statement.split(" reaches ")[0] for f in of(rep, "SGC203")],
+                         ["`<Sent>`"])
+
+    def test_another_records_start_takes_no_part_in_this_ones_order(self):
+        text = """
+            #!spec
+            [A] ~> <Placed>
+            [B] ~> <Placed>
+            [A] ~> <Shipped>
+            state {Order} {
+              +     -<Placed>->   Open
+              Open  -<Shipped>->  Done
+            }
+        """
+        m = cs.facts_of(make_doc(doc(text))).machines[0]
+        done = next(s for s, n in m.states.items() if n == "Done")
+
+        def delivery(label, state, accepted):
+            return ct.Delivery(m.owner, label, {}, 0, 0, 0, state, accepted, False)
+
+        self.assertTrue(ct.begins_another(m, delivery("<Placed>", done, False)))
+        self.assertFalse(ct.begins_another(m, delivery("<Shipped>", done, False)))
+        self.assertFalse(ct.begins_another(m, delivery("<Placed>", next(iter(m.start)), True)))
+        self.assertEqual(len(of(check(text), "SGC203")), 1)
+        keyed = check(text.replace("state {Order}", "{Order} @inv unique(id)\n"
+                                   "            state {Order}"))
+        self.assertEqual(of(keyed, "SGC203"), [])
+        # the static guess about independent sources is not this rule's to answer
+        self.assertEqual([f.rule.id for f in keyed.findings if f.rule.id.startswith("SGC2")],
+                         ["SGC205"])
+
     def test_sketch_hides_it(self):
         rep = check(IGNORED.replace("#!spec", "#!sketch"))
         self.assertEqual([f.severity for f in of(rep, "SGC203")], ["info"])
