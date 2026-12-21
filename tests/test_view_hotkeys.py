@@ -33,6 +33,11 @@ def row_labels(st) -> list:
     return [t for t, style in row[1:] if style == app.kit.KEY_STYLE]
 
 
+def row_text(st, brief: bool = False) -> str:
+    """The keys row of a ViewState, as text."""
+    return "".join(t for t, _ in app.keys_legend(st, brief=brief))
+
+
 def doc_keys(text: str) -> set:
     """The single-character keys a doc writes in backticks."""
     return set(re.findall(r"`(\S)`", text))
@@ -64,8 +69,15 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(moved, set(app.PAN_KEYS))
 
     def test_the_layout_has_one_key(self):
-        self.assertIsNone(hotkeys.lookup("f", "view", "graph"))
-        self.assertFalse(state().key("f"))
+        self.assertEqual(hotkeys.find("layout").keys, ("o",))
+        st = state()
+        before = st.layout
+        st.key("f")                                   # once a layout key; now F's
+        self.assertEqual(st.layout, before)
+
+    def test_f_is_F(self):
+        self.assertIs(hotkeys.lookup("f", "view", "graph"), hotkeys.find("whole"))
+        self.assertIs(hotkeys.lookup("F", "view", "run"), hotkeys.find("whole"))
 
 
 class TestTheRowSaysWhatWorks(unittest.TestCase):
@@ -74,7 +86,7 @@ class TestTheRowSaysWhatWorks(unittest.TestCase):
             st = state(view)
             want = [app.view_keys() if hk.action == "view" else hk.label
                     for hk in hotkeys.of_mode("view")
-                    if hk.row and hk.works_in(view) and hk.action != "clear"]
+                    if hk.row and hk.works_in(view) and hk.action != "whole"]
             self.assertEqual(row_labels(st), want, view)
 
     def test_a_key_outside_its_views_does_nothing(self):
@@ -92,13 +104,16 @@ class TestTheRowSaysWhatWorks(unittest.TestCase):
         self.assertIn("d", row_labels(st))
         self.assertTrue(st.key("d"))
 
-    def test_F_is_listed_while_there_is_a_slice_to_clear(self):
+    def test_F_is_listed_once_it_has_something_to_do(self):
         st = state()
-        self.assertNotIn("F", row_labels(st))
+        self.assertNotIn("F", row_labels(st))         # no slice yet, none to go back to
         st.key("}")
-        self.assertIn("F", row_labels(st))
+        self.assertIn("F all", row_text(st))
         self.assertTrue(st.key("F"))
-        self.assertNotIn("F", row_labels(st))
+        self.assertIn("F last", row_text(st))         # it says what it does now
+        self.assertIn("F last", row_text(st, brief=True))
+        self.assertTrue(st.key("F"))
+        self.assertIn("F all", row_text(st))
 
     def test_the_picker_hint_is_the_registry_s(self):
         st = state()

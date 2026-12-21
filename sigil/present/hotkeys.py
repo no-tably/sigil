@@ -66,8 +66,9 @@ HOTKEYS: tuple[Hotkey, ...] = (
            "slice picker: type to filter, a digit or enter picks, 0 the whole design, "
            "esc closes"),
     Hotkey("step", ("{", "}"), "{ }", "step", "the previous / next slice, in document order"),
-    Hotkey("clear", ("F",), "F", "all",
-           "the whole design again (listed while a slice is shown)"),
+    Hotkey("whole", ("F", "f"), "F", "all",
+           "the slice off / on: the whole design, then back to the last slice "
+           "(f does the same; listed once a slice has been shown)"),
     Hotkey("lint", ("l",), "l", "lint", "lint panel (collapsed to a count by default)"),
     Hotkey("centre", ("z",), "z", "centre", "centre across, keeping the row"),
     Hotkey("home", ("g", "home"), "g", "home", "home: the entry, the top row"),

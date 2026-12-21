@@ -839,7 +839,7 @@ Live keys:
 | `?` | the full keys and the view's legend (hidden by default; in a short pane the last row says `… N more`; keys that don't fit with their settings are written without them, `n notes`, not `n notes:off`, and where even those don't all fit the row ends with an ellipsis). The keys row is the same with a slice shown, plus `F`; the slice's name is cut to 24 cells there (the status bar says it whole). While the slice picker is open its rows take the keys' place: every character is typed into it, so only its own keys work until esc closes it |
 | `b` | the graph's boxes: auto → compact → full; the tree's wires: auto → bundle → quiet → off → all (the status bar says what is drawn) |
 | `o` | layout: wrap (the default) ↔ pan (the status bar says which); it re-homes unless you have panned |
-| `/` `{` `}` `F` | slices: `/` opens a picker (type to filter; a digit or enter picks, `0` the whole design, esc closes), `{` `}` the previous / next slice in document order, `F` the whole design again (outside the picker; the keys row lists it only while a slice is shown) |
+| `/` `{` `}` `F` | slices: `/` opens a picker (type to filter; a digit or enter picks, `0` the whole design, esc closes), `{` `}` the previous / next slice in document order, `F` (or `f`) turns the slice off and on: the whole design, then back to the last slice shown, however it was left (`F` or the picker's `0`). Inside the picker a letter is typed into the filter, so there `0` is the way out. The keys row lists `F all` while a slice is shown and `F last` once one has been left |
 | arrows, `h` `j` `k` `L` | pan; mouse drag pans, the wheel scrolls (shift+wheel across) |
 | `z` `g` | centre across · home (the entry, top) |
 | `r` `q` | reload · quit |

@@ -491,8 +491,10 @@ def _legend_word(hk, state) -> tuple[str, bool] | None:
         return f"layout:{state.layout}", state.layout != LAYOUTS[0]
     if a == "pick":                # the status bar says the slice's name whole
         return f"slice:{_short(state.slice.name) if state.slice else 'all'}", state.slice is not None
-    if a == "clear":
-        return (hk.word, False) if state.focus is not None else None
+    if a == "whole":               # what F does now: the whole design / the last slice
+        if state.focus is not None:
+            return hk.word, False
+        return ("last", False) if state.last_focus is not None else None
     on = {"sim": state.sim_on, "checks": state.show_checks, "triggers": state.show_triggers,
           "spacing": state.spaced, "payloads": state.payloads, "lint": state.show_lint,
           "mods": state.show_mods, "access": state.show_access}
@@ -2028,7 +2030,7 @@ class ViewState:
         None: not given, see drawn_depth) the expansion depth (key d gives one).
         `focus`: a slice spec (sigil.model.slice; --focus) — the views draw
         that slice of the design (view_graph); / picks another, { } step
-        through them, F clears it. The run and lint stay the whole design's."""
+        through them, F turns it off and on. The run and lint stay the whole design's."""
         self.path = path
         self.limits = limits                   # --limit's pairs, over the document's own (doc_limits)
         self.show_access = access
@@ -2086,6 +2088,7 @@ class ViewState:
         self._calls = None             # (graph, depth, payloads, drawn_call_marks of them)
         self.focus = focus or None     # the slice spec (--focus, / or { })
         self.slice = None              # its sigil.model.slice.Slice (None: the whole design)
+        self.last_focus = None         # the slice last shown and left for the whole design
         self.focus_error = None        # the spec matches nothing in this version (a footer row)
         self.picking = None            # / typed so far: the slice picker is open
         self._sliced = None            # (graph, spec, sliced graph)
@@ -2140,6 +2143,8 @@ class ViewState:
     def set_focus(self, spec: str | None) -> None:
         """Show the slice `spec` names (None: the whole design) and home the
         view."""
+        if self.slice is not None and not spec:
+            self.last_focus = self.focus       # F brings it back
         self.focus = spec or None
         self._resolve_focus()
         self.home()
@@ -2496,10 +2501,10 @@ class ViewState:
             to = (now_at + (1 if k == "}" else -1)) % len(names)
         self.set_focus(names[to])
 
-    def _key_clear(self, _k, _page):
-        if self.focus is None:
+    def _key_whole(self, _k, _page):   # the slice off (the whole design) / the last one back on
+        if self.focus is None and self.last_focus is None:
             return False
-        self.set_focus(None)
+        self.set_focus(None if self.focus is not None else self.last_focus)
 
     def _key_lint(self, _k, _page):
         self.show_lint = not self.show_lint
