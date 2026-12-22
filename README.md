@@ -127,7 +127,7 @@ checkout installs it once into a shared store):
 run `bin/sigil` (or `python3 -m sigil` from the repository). `lint`, `check`, `export --mermaid` and
 `highlight` take `-` for stdin; `view` needs a file, since it redraws on save, and so does the
 folder export, since the manifest names the spec file. `sigil --version` prints the
-version. Every flag and key is in [`docs/tools.md`](./docs/tools.md).
+version and the language it reads. Every flag and key is in [`docs/tools.md`](./docs/tools.md).
 
 | Command | Does |
 | --- | --- |

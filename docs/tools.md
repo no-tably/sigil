@@ -28,7 +28,7 @@ sigil highlight --stream [--theme NAME|PATH] [--dialect D]
 ```
 
 `sigil` with no subcommand prints that list (exit 2), and `sigil --help` prints it
-too (exit 0); `sigil --version` prints `sigil X.Y.Z` (exit 0); `sigil CMD --help` gives each subcommand's flags. Each subcommand loads only the parts of
+too (exit 0); `sigil --version` prints `sigil X.Y.Z (language X.Y)` (exit 0); `sigil CMD --help` gives each subcommand's flags. Each subcommand loads only the parts of
 the package it needs, so `sigil lint` never loads the simulator or the views. Every
 subcommand that reads a document (`lint`, `check`, `view`, `export`, `frames draw`,
 `highlight`) takes `--dialect NAME` (see [Dialects](#dialects)).
@@ -98,7 +98,7 @@ Its exit code follows the [table](#exit-codes): 0 clean, 1 warnings, 2 errors.
 **The language version.** The mode line may name the language version the document
 is written for (`#!spec 0.8`; "Language version" in
 [`language.md`](../language.md)). The installed language is the first two numbers
-of `sigil --version`. Lint judges it on the mode line:
+of the version, and `sigil --version` prints it. Lint judges it on the mode line:
 
 | Rule | Severity | When |
 | --- | --- | --- |

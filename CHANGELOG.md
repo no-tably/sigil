@@ -92,6 +92,7 @@ closed, and the checks read it.
   `#!spec 0.8` (and `#!craft 0.8`, `#!sketch 0.8`) names the version of the notation
   a document is written for: the first two numbers of sigil's version. A change to
   the language moves the second number; a change to the tools alone moves the third.
+  `sigil --version` prints both: `sigil 0.8.1 (language 0.8)`.
   A document newer than the installed sigil is lint SGL006 (warn; error in
   `#!spec`). An older one reads as before; when a language release changes how
   existing documents read, it is lint SGL007 (re-check and re-export). A version that

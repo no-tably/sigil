@@ -1062,9 +1062,11 @@ def _vendor_unloadable(exc: BaseException) -> bool:
 
 
 def version_line() -> str:
-    """What `sigil --version` prints: `sigil X.Y.Z` (sigil.__version__)."""
+    """What `sigil --version` prints: `sigil X.Y.Z (language X.Y)`: sigil.__version__
+    and the language it reads (core.language.installed)."""
     from sigil import __version__
-    return f"sigil {__version__}"
+    from sigil.core import language
+    return f"sigil {__version__} (language {language.installed()})"
 
 
 def _reader_gone() -> int:

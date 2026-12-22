@@ -17,6 +17,7 @@ sys.path.insert(0, str(_DIR))
 sys.path.insert(0, str(_DIR / "tools"))
 
 import sigil  # noqa: E402
+from sigil.core import language  # noqa: E402
 from sigil import cli  # noqa: E402
 from sigil.publish import delta as export_delta  # noqa: E402
 import golden  # noqa: E402
@@ -53,7 +54,7 @@ class TestConstant(unittest.TestCase):
 
 class TestFlag(unittest.TestCase):
     def test_prints_sigil_and_the_version(self):
-        self.assertEqual(run(["--version"]), (0, f"sigil {sigil.__version__}\n", ""))
+        self.assertEqual(run(["--version"]), (0, f"sigil {sigil.__version__} (language {language.installed()})\n", ""))
 
     def test_help_lists_it(self):
         code, out, _err = run(["--help"])
@@ -66,7 +67,7 @@ class TestFlag(unittest.TestCase):
                 r = subprocess.run([*argv, "--version"], cwd=_DIR, capture_output=True,
                                    text=True, timeout=60)
                 self.assertEqual((r.returncode, r.stdout, r.stderr),
-                                 (0, f"sigil {sigil.__version__}\n", ""))
+                                 (0, f"sigil {sigil.__version__} (language {language.installed()})\n", ""))
 
 
 class TestManifest(unittest.TestCase):
