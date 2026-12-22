@@ -317,6 +317,30 @@ bounded (a docs lookup or one call, in the scratch directory); then write
 `# verified: … (how)` or change the design. Superseded material is deleted; git
 keeps it.
 
+**Less is more.** A half-formed idea needs the smallest design that could be it, not
+one that covers every phrase the user said.
+1. Draw the one path that must work first: the idea's point, end to end, including
+   the part where its main unknown lives.
+2. A "maybe" or "probably" is a question, not a demand. Ask it in the reply and draw
+   nothing for it. A hole marks a gap in the path you drew, not a feature you left
+   out.
+3. Place each demand in the nearest thing already drawn before adding anything: an
+   op on a component, a field or case on a shape, a state or transition on a
+   machine, a row in a store. Add a component, store or event only when nothing
+   drawn can own the demand without taking on a second concern; one concern per
+   part comes before fewest parts.
+4. When a demand resembles one already met, generalise the existing part and say
+   what varies (data the call carries, a case, `×N`) instead of adding its sibling.
+   Several inputs, outputs or variants of one thing are one part with a parameter.
+5. Add no machinery for a demand nobody stated: no cache, queue, retry, saga,
+   service or store "in case". A check finding is a question for the user, not a
+   request for a new part. A value you had to invent (a timeout, a count) is marked
+   as assumed.
+6. After each round, try to remove one thing. If every row of `--sim all`, failures
+   included, and the user's outcomes read the same without a part, delete it.
+7. Tell the user in one line what you folded in or left out, so they can ask for it
+   back.
+
 **Lift, don't copy.** A behaviour two components share (a style, a frame, a row
 format, a key binding, a layout rule) is one unit in the design, wired to every
 component that uses it.

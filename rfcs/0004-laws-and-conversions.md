@@ -1,7 +1,7 @@
 # RFC 0004 — Laws and conversions
 
 - **Status:** Accepted 2026-12-21 (owner sign-off: every part, and the words). Implemented
-  on the branch `rfc-0004-laws-conversions`; not yet released.
+  on the branch `lang/laws-conversions`; not yet released.
 - **Date:** 2026-12-21
 - **Spec:** language.md "Arrows" (`<=>`), "Recognised invariants" (ten heads and what
   reads them), "Data shapes" (a field's cases), "Sums", "Conversions", "Parallel
