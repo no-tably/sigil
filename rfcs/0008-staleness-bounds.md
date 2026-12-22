@@ -1,7 +1,6 @@
 # RFC 0008 — Staleness bounds
 
-- **Status:** Draft, implemented on rfc-0004-laws-conversions (not yet decided by the owner; see
-  "Open questions")
+- **Status:** Accepted 2026-12-22 (implemented)
 - **Date:** 2026-12-21
 - **Spec:** language.md "Recognised invariants" (the `consistent` row and "How stale
   a copy may be"), "Checks" (the group table)
@@ -156,7 +155,7 @@ another component lags inside one process too, so no `#%` kind turns it off.
 
 ## Open questions
 
-For the owner; the draft implements the first answer of each.
+Decided 2026-12-22: the first answer of each stands, as implemented.
 
 1. **The word.** `lag<t`, or `within t` (`consistent(within 5s)`), or `stale<t`?
    *Draft:* `lag`. It is the trial authors' word and it takes the comparison form

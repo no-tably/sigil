@@ -66,7 +66,7 @@ closed, and the checks read it.
   `guarded-event-dropped` (SGC140, advisory) a guarded raise of an event in a state
   where no transition takes it. A condition written as a transition's `@inv` is
   its guard, and is no longer listed by `inv-unchecked`.
-- **SGL202** (warn): a `?> cond` written after a transition's target
+- **SGL202** (error): a `?> cond` written after a transition's target
   (`Open -<pay>-> Settled ?> {Order}.paid`). Nothing reads it there, and it was
   dropped without a word. The message gives the line with the condition as the
   transition's `@inv`, the one spelling of a transition's guard (RFC 0005).

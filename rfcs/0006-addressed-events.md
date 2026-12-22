@@ -1,6 +1,6 @@
 # RFC 0006 — Addressed events
 
-- **Status:** Draft, implemented on rfc-0004-laws-conversions (awaiting owner sign-off)
+- **Status:** Accepted 2026-12-22 (implemented)
 - **Date:** 2026-12-21
 - **Spec:** language.md "State machines (and lifecycle)" ("One machine per
   record") · the `unique(field)` bullet under "Recognised invariants" · the
@@ -142,6 +142,9 @@ seven findings to five, 2A and 2B to none, 9B stays at six.
   `unique(field)`.
 
 ## Open questions for the owner
+
+Accepted 2026-12-22 as implemented. A question not marked resolved below is left
+for a later change.
 
 1. **Is `unique(field)` the right statement, or should it have its own word?**
    It says the fact (records are told apart by this field), and reusing it adds

@@ -49,7 +49,7 @@ HARDENING_SEVERITY = {
     "SGL184": "warn", "SGL185": "warn", "SGL186": "warn", "SGL187": "info",
     "SGL188": "warn", "SGL190": "error", "SGL191": "warn", "SGL192": "error",
     "SGL193": "warn", "SGL194": "warn", "SGL195": "error",
-    "SGL200": "error", "SGL201": "error", "SGL202": "warn",
+    "SGL200": "error", "SGL201": "error", "SGL202": "error",
 }
 
 

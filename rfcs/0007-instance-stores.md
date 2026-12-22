@@ -1,6 +1,6 @@
 # RFC 0007 — Instance stores
 
-- **Status:** Draft, implemented on rfc-0004-laws-conversions (awaiting owner sign-off)
+- **Status:** Accepted 2026-12-22 (implemented)
 - **Date:** 2026-12-21
 - **Spec:** language.md "Composition trees" (the "once per instance" bullet under
   Semantics, and "One per instance") · the cardinality note under "Call
@@ -133,6 +133,9 @@ statesmon, pi-sidequest and category-theory-evals, with the code before and afte
   loses one on a store written under the parent. No document at hand is affected.
 
 ## Open questions for the owner
+
+Accepted 2026-12-22 as implemented. A question not marked resolved below is left
+for a later change.
 
 1. **Is a store under a counted parent always per instance?** This RFC reads every
    relation that way (`\->`, `\-&`, `\-?`, `\-@`, …). The alternative was a mark

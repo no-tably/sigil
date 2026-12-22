@@ -217,9 +217,9 @@ class GuardAfterTheTarget(unittest.TestCase):
         return [(d.severity, d.line, d.message) for d in lint.lint(text).diagnostics
                 if d.rule == "SGL202"]
 
-    def test_it_is_a_warning_that_gives_the_inv_form(self):
+    def test_it_is_an_error_that_gives_the_inv_form(self):
         (severity, line, message), = self.lint("?> {Quiet}")
-        self.assertEqual((severity, line), ("warn", 5))
+        self.assertEqual((severity, line), ("error", 5))
         self.assertIn("`?> {Quiet}` after a transition's target is not read", message)
         self.assertIn("`DualWrite -<Advance>-> NewReads @inv {Quiet}`", message)
 

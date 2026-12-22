@@ -1,6 +1,6 @@
 # RFC 0005 — State guards
 
-- **Status:** Draft, implemented on rfc-0004-laws-conversions (awaiting owner sign-off)
+- **Status:** Accepted 2026-12-22 (implemented)
 - **Date:** 2026-12-21
 - **Spec:** language.md "State machines (and lifecycle)" ("Only in certain
   states"; the per-transition modifiers line) · "Recognised invariants" (the note
@@ -100,7 +100,7 @@ where it is meant to be dropped is a fair design, so neither binds.
 | `sigil check` | SGC149 and SGC140, above. SGC143 as before: a condition on each duplicate answers it. SGC301 skips a transition's condition. |
 | `sigil view --sim`, the trace rules | As before: two guarded transitions from one state on one trigger are a scenario choice (`Controller.DualWrite-<Advance>->DualWrite`). A `?>` guard is taken or not as the scenario says; the run does not decide it from the machine's state. A flow on from a guard's data subject is a step of the guard's caller, taken where the guard is ("A guard on a call", below). |
 | the flow, state and trace rules | A flow on from a guard's data subject as its caller's, so a guarded call is judged as the same call with no guard. |
-| lint | `SGL202` (warn): a `?> cond` after a transition's target, which nothing reads (open question 3). Otherwise unchanged. |
+| lint | `SGL202` (error): a `?> cond` after a transition's target, which nothing reads (open question 3). Otherwise unchanged. |
 | highlighters, views, export | Unchanged. The condition was already highlighted as a statement's. |
 
 ### A guard on a call
@@ -164,6 +164,9 @@ pi-sidequest and category-theory-evals, before and after.
 
 ## Open questions for the owner
 
+Accepted 2026-12-22 as implemented. A question not marked resolved below is left
+for a later change.
+
 1. **Should a run decide a `?>` from the machine's state?** Today a guard is a
    scenario choice whatever it says. A run that took `?> {Order}.state = Placed`
    only while the order is in `Placed` would let a guard answer `event-ignored`
@@ -194,7 +197,7 @@ pi-sidequest and category-theory-evals, before and after.
    trial author reached for first. It was dropped silently. Either lint should
    say so, or it should be a second spelling of the guard. This RFC keeps the one
    spelling RFC 0003 chose.
-   **Resolved 2026-12-22: lint says so.** `SGL202` (warn, `lint/hardening.py`)
+   **Resolved 2026-12-22: lint says so.** `SGL202` (error, `lint/hardening.py`)
    reports a `?>` in a transition's tail, says the condition is not read, and gives
    the same line with the condition as the transition's `@inv`
    (`DualWrite -<Advance>-> NewReads @inv {Quiet}`). It stays one spelling: the
