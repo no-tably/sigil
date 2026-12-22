@@ -202,7 +202,9 @@ function depthOf(value: unknown): number | undefined {
 
 /** A tool call's (or /sigil's) input over the request shown before: a field
  * left out keeps its value, `scenario: ""` ends the run, `focus: ""` shows the
- * whole design again (a focus, like a scenario, is kept only for the same file). */
+ * whole design again (a focus, like a scenario, is kept only for the same file).
+ * A view that was named, here or before, is marked (`viewAsked`): the live view
+ * is told it (viewArgv), whatever view it was last left in. */
 export function parseRequest(input: Record<string, unknown>, previous: ViewRequest | null): Asked | { error: string } {
   const file = typeof input.file === 'string' && input.file !== '' ? input.file : previous?.file
   if (file === undefined) return { error: 'name the Sigil file to show (file)' }
@@ -213,6 +215,7 @@ export function parseRequest(input: Record<string, unknown>, previous: ViewReque
   const kept = input.scenario === undefined && file === previous?.file ? previous.scenario : undefined
   const scenario = typeof input.scenario === 'string' ? input.scenario : kept
   const request: ViewRequest = { file, view: view as ViewName, depth }
+  if (input.view !== undefined || previous?.viewAsked) request.viewAsked = true
   if (scenario) request.scenario = scenario
   const payloads = typeof input.payloads === 'boolean' ? input.payloads : previous?.payloads
   if (payloads) request.payloads = true
@@ -299,11 +302,14 @@ export function splitStart(asked: Asked): { frame: number; play: boolean } {
 
 /** `sigil view`'s own flags for the live view the split runs (`layout`: its
  * --layout, left out for wrap, the viewer's own default; `start`: where its run
- * starts (--frame, --play), for a request with a scenario). */
+ * starts (--frame, --play), for a request with a scenario). The live view opens
+ * as it was last left unless a flag says otherwise (its saved settings), so a
+ * view that was named (`viewAsked`) is always a flag, flow, the default,
+ * included; a view nobody named is left to the live view. */
 export function viewArgv(request: ViewRequest, layout: LayoutChoice = 'wrap',
                          start?: { frame: number; play: boolean }): string[] {
   const argv = [request.file, '--depth', request.depth >= ALL_DEPTH ? 'all' : String(request.depth)]
-  if (request.view !== DEFAULT_VIEW) argv.push(`--${request.view}`)
+  if (request.viewAsked) argv.push(`--${request.view}`)
   if (layout !== 'wrap') argv.push('--layout', layout)
   if (request.scenario) argv.push('--sim', request.scenario)
   if (request.scenario && start) {

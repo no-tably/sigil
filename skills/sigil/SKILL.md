@@ -39,9 +39,24 @@ using any construct you are not sure of — do not invent syntax.
 | `~{X}` | mutable | | `*>` | broadcast / fan-out |
 | `*<X>` | stream | | `&` / `&?` | strict join / race |
 
+Between two data shapes, `{A} => {B}` is a conversion and `{A} <=> {B}` one that
+holds both ways (`@inv lossless` / `drops(f, …)` say what it keeps; a body
+`{A} => {B} { old => new, _ => added }` says where renamed fields go); a field may list
+its cases (`status: hit / miss`) and `{E} := {A} / {B}` is a sum; `parallel @gather`
+runs every member and fails once. Laws go in recognised `@inv` words (`pure`,
+`derived(|S|)`, `commutative`, `convergent`, `unique(f)`, `monotonic(f)`,
+`agrees([A], [B])`, `inverse(a, b)`, `ranks(a < b)`, beside
+`idempotent(key)` and the rest; how stale a copy may be is
+`consistent(eventual, lag<5s)`): see language.md "Recognised invariants".
+Something that happens only in certain states is a guard on the owner's state
+(`[Orders] ?> {Order}.state = Placed -> …`) or a condition on the transition
+(`DualWrite -<Advance>-> NewReads @inv {Diffs}.quiet`); the checks read both
+against the machine.
+
 Every document starts with a mode line — exactly `#!spec` (final: binds the
 builder, no holes; says what to build, not that it works),
-`#!sketch` (partial, holes allowed) or `#!craft` (work in progress). Titles go in
+`#!sketch` (partial, holes allowed) or `#!craft` (work in progress), and after it
+at most the language version (`#!spec 0.8`). Titles go in
 section headers: `--- Checkout ---`. Modifiers (`@inv`, `@sla`, `@timeout`, `×N`,
 `@cap`, …), control blocks (`state`, `loop`, `parallel`, `branch`), expansions
 (`[X] := { … }`), payloads (`: {X}`, `: verb(args)`, `: op ns.verb(args)`, value literals) and Sigil Normal Form are all
@@ -76,7 +91,7 @@ guess paths.
 | Call graph, left to right | `python3 scripts/bin/sigil view FILE --once [--payloads]` (the default view; `--flow` names it) | bare glyph labels in columns by call depth, a node's first callee on its row (`[API] ─┬─▶ [Payments]`, `├─✖ <Failed>`); one row per callee, so it reads like a call tree and is usually the shortest drawing; `--sim` / `--checks` work here too |
 | One run as a timeline | `python3 scripts/bin/sigil view FILE --once --run [--sim SCENARIO] [--depth N] [--unroll N\|all] [--json]` | what did happen in one run (the happy one without `--sim`; every level unless `--depth` folds deeper lanes into their node's): a lane per participant, instance (`{Transform·2}`), recursion level (`↻2`) and activations at once (`∥2`), time left to right; `i2` over the ruler a loop's next iteration (`↺` is a self-call only; `↶` a state's self-transition); `█` working, `░` waiting, a call `╰──▶` at its send tick, retries `╰───✖╰───✖`, a reply `───↩`, `✕` failed, `◌` a spawn in flight, `{…×k more}` folded instances; a note per lane in plain words ("4 attempts, each fails"). `--json`: the timeline as data (lanes, spans with their waits, moves, marks) |
 | Hierarchy + wiring | `python3 scripts/bin/sigil view FILE --once --tree [--compact] [--wires auto\|bundle\|quiet\|off\|all]` | composition tree as an outline, each flow as a lane (`●` source, `◀` targets) + legend; `--wires bundle` puts flows into one target (or out of one source) on one trunk, `quiet` also writes lanes into data and events after the source's label, `off` only counts them (`auto`: all, else the first of bundle, folded plugs, quiet, off that fits the width); `--compact` is the view's compact form: tree spacing, graph one-row boxes (`--boxes compact`; `--boxes auto` compacts a graph too wide or tall) |
-| Live view for a human | `python3 scripts/bin/sigil view FILE` | full-screen view that redraws on every save (tell the user to run it in their own terminal); keys: `1` `2` `3` `4` graph / tree / flow / run, `t` the next view, `x` sim mode (in it: space play / pause, `,` `.` a frame, `<` `>` an event, `[` `]` scenario, `-` `+` speed, `w` follow), `n` notes (in the run view: run notes / the design's / none), `u` the run view's folding, `e` triggers, `v` events (where they land / as nodes), `s` spacing, `o` layout (wrap, the default: fit the width, grow down, centred / pan: natural, pan across; `--layout` to start in one; the user needs no keys to see it), `c` checks overlay, `d` depth, `p` payloads, `m` modifiers, `a` access, `b` the graph's boxes / the tree's wires, `/` pick a slice (type to filter, a digit or enter picks, `0` the whole design), `{` `}` the previous / next slice, `F` the whole design (outside the picker), `?` keys and legend, `l` lint panel (a one-line count by default), arrows / `h` `j` `k` `L` or mouse drag / wheel pan, `z` centre across, `g` home (back to the start), `r` reload, `q` quit |
+| Live view for a human | `python3 scripts/bin/sigil view FILE` | full-screen view that redraws on every save (tell the user to run it in their own terminal); keys: `1` `2` `3` `4` graph / tree / flow / run, `t` the next view, `x` sim mode (in it: space play / pause, `,` `.` a frame, `<` `>` an event, `[` `]` scenario, `-` `+` speed, `w` follow), `n` notes (in the run view: run notes / the design's / none), `u` the run view's folding, `e` triggers, `v` events (where they land / as nodes), `s` spacing, `o` layout (wrap, the default: fit the width, grow down, centred / pan: natural, pan across; `--layout` to start in one; the user needs no keys to see it), `c` checks overlay, `d` depth, `p` payloads, `m` modifiers, `a` access, `b` the graph's boxes / the tree's wires, `/` pick a slice (type to filter, a digit or enter picks, `0` the whole design), `{` `}` the previous / next slice, `f` the slice off / on (the whole design, then the last slice; outside the picker), `?` keys and legend, `l` lint panel (a one-line count by default), arrows / `h` `j` `k` `L` or mouse drag / wheel pan, `z` centre across, `g` home (back to the start), `r` reload, `q` quit |
 | Run every pathway | `python3 scripts/bin/sigil view FILE --sim all [--json]` | no drawing: per scenario `NAME outcome N frames label`, then indented facts — `states:` each machine's end state, `failed:` what failed (`↩ fallback`, `critical`), `routes:` failure routes taken, `ignored:` events a state had no transition for, `waiting:` nodes left blocked, `open:` joins left open, `bounds:` a base case, visit limit, spawn cap, loop at the cap or cut — then `N scenarios: a ok, b failed, c cut`; always exit 0. `--sim list`: the scenario names and labels |
 | Walk one pathway | `python3 scripts/bin/sigil view FILE --once --tree --sim SCENARIO` | the run's last frame over the drawing (`✕` failed, `◉` a machine's state, wires taken vs never taken), then `sim NAME (label): ok\|failed\|cut · N frames` and the run in plain words, one `tNNN …` line per step (`[API] calls [Payments] with charge(total) — attempt 2 of 4`, `[API] routes the failure to <PaymentFailed>`); exit 2 for an unknown scenario, listing the known ones. `--sim SCENARIO --json` (no drawing): the run's facts, `steps` [{frame, tick, text}] and the raw `log` |
 | Draw one slice | `python3 scripts/bin/sigil view FILE --once --focus NAME[,NAME]` (any view, with `--sim`, `--checks`, `--run`) | draw one slice: a section title or level (`L2`), a unit (`[Narrator]`, `{Quest}`), a glyph `+N` (it and its neighbours N hops out), `#A-B` lines; stubs `⋯` mark its boundary (a kept flow's far end); the summary says `slice "L2: Campaign" — 14 of 50 nodes, …`; the run is the whole design's; lint stays whole-document (`(1 in slice)`, the rest `(outside)`); a name that matches nothing exits 2 listing the slices |
@@ -230,7 +245,9 @@ a section list with a lane per flow, so use flow, or slice first.
    `\-<rel>` branches (`\->` contains, `\-&` has, `\-*->` spawns, `\-{cond}-?` when,
    `\-$` from data, `\-@` attached, `\-{cond}-!` alerts when, `\-*-=` spawns and
    gathers, `\-_` one of; `\-(N)->` gives a sibling N shares, `×N` stays the count)
-   — and keep the wiring in ordinary flows. A flow to a bare name reaches every
+   — and keep the wiring in ordinary flows. A store under a parent with a count
+   (`[Phone]×N` with `\-> |Local|`) is one per instance; a store outside every tree
+   is one for all. A flow to a bare name reaches every
    occurrence; a path with no spaces (`[Bullet]/{Transform}`) reaches only the
    occurrences under that parent.
 6. Write a shape for data that other parts read: `{Doc} := { path, text, note?,
@@ -250,7 +267,8 @@ a section list with a lane per flow, so use flow, or slice first.
    whose `--slices` row shows 0 nodes is prose: move it out.
 9. Emit in Sigil Normal Form, then run `python3 scripts/bin/sigil lint` and fix what it reports.
 
-Output one code block; first line is the bare mode line. No prose unless asked.
+Output one code block; first line is the mode line (with the language version in
+`#!spec`). No prose unless asked.
 
 ### expand — Sigil → prose
 Walk statements in order; each flow becomes one sentence (source, verb from the
@@ -266,7 +284,7 @@ layers. Report: identical shape, same shape with different details, or different
 shape — then side-by-side skeletons and the meaningful differences.
 
 ### tighten — messy Sigil → Sigil Normal Form
-Mode line first; aliases clustered at the top; sections shallow → deep; within a
+Mode line first, its language version kept as written; aliases clustered at the top; sections shallow → deep; within a
 section: declarations, state blocks, sync flow (source → sink), async flows, error
 paths, constraints. Inline single-use aliases, chain flows where it stays
 readable, list remaining holes under a `# TODO` comment. Always finish with
@@ -298,6 +316,30 @@ the export. Run a probe only when its answer would change the wiring, and keep i
 bounded (a docs lookup or one call, in the scratch directory); then write
 `# verified: … (how)` or change the design. Superseded material is deleted; git
 keeps it.
+
+**Less is more.** A half-formed idea needs the smallest design that could be it, not
+one that covers every phrase the user said.
+1. Draw the one path that must work first: the idea's point, end to end, including
+   the part where its main unknown lives.
+2. A "maybe" or "probably" is a question, not a demand. Ask it in the reply and draw
+   nothing for it. A hole marks a gap in the path you drew, not a feature you left
+   out.
+3. Place each demand in the nearest thing already drawn before adding anything: an
+   op on a component, a field or case on a shape, a state or transition on a
+   machine, a row in a store. Add a component, store or event only when nothing
+   drawn can own the demand without taking on a second concern; one concern per
+   part comes before fewest parts.
+4. When a demand resembles one already met, generalise the existing part and say
+   what varies (data the call carries, a case, `×N`) instead of adding its sibling.
+   Several inputs, outputs or variants of one thing are one part with a parameter.
+5. Add no machinery for a demand nobody stated: no cache, queue, retry, saga,
+   service or store "in case". A check finding is a question for the user, not a
+   request for a new part. A value you had to invent (a timeout, a count) is marked
+   as assumed.
+6. After each round, try to remove one thing. If every row of `--sim all`, failures
+   included, and the user's outcomes read the same without a part, delete it.
+7. Tell the user in one line what you folded in or left out, so they can ask for it
+   back.
 
 **Lift, don't copy.** A behaviour two components share (a style, a frame, a row
 format, a key binding, a layout rule) is one unit in the design, wired to every
@@ -380,7 +422,16 @@ extract a part to promote it alone.
 - sketch → spec: no holes; `sigil check FILE --mode spec --export` leaves no error
   or warning that is not declared or acknowledged (see **check**; `export FILE
   --out DIR --dry-run` lists them all); every `--sim all` row matches the expected outcomes;
-  the user says the design is final.
+  the user says the design is final. Promoting to spec writes the language
+  version on the mode line: `#!spec N.N`, the first two numbers of `sigil
+  --version` (lint's SGL004 gives the exact line).
+
+The language version says which release of the notation the document was written
+and checked against, so a later release that reads something differently can say
+so (lint SGL007: re-check and re-export) and an export records what it was compiled
+against. A sketch or craft document without one is unversioned: it is read as the
+installed language and follows its updates, and lint and check say so in one line
+that is no finding.
 
 Nothing else gates promotion: no code, tests, prototype or separate sketch of a
 part, no larger `--budget`. If you think something more is needed, ask the user
@@ -529,7 +580,9 @@ are errors); in sketch they are hidden (`--all` shows them).
      `depth <= N`, …), `@owns |S|`, `@read(…)` / `@write(…)`, a `^N` bound, an
      `@sla`, a `?>` exit, a terminal state `$`, a consumer for an event, a
      self-loop that ignores an event on purpose (several at once as a trigger list,
-     `Built -<Planned, Passed>-> Built`; after the end, `$ -<Passed>-> $`) — whatever
+     `Built -<Planned, Passed>-> Built`; after the end, `$ -<Passed>-> $`; for the event
+     that begins a record arriving again, `{Order} @inv unique(order_id)`, which says
+     it begins another order) — whatever
      the user's answer says is true of the system. `@cap(…)` is a capability
      requirement, not a bound: it resolves no finding;
    - or **acknowledge** it, when the user accepts the risk: a comment
@@ -648,7 +701,8 @@ unacknowledged. The tool enforces that gate itself.
    comment on a line that draws flows is those flows' note; `# see:` links go under
    the component's "See", `# accepts:` lines under its Requirements.
 2. `python3 scripts/bin/sigil export FILE --out DIR`. If it exits 2 it prints what blocks
-   it (lint errors, findings, a non-spec mode line) and writes nothing; take those
+   it (lint errors, findings, a non-spec mode line, a spec with no language
+   version) and writes nothing; take those
    back to the user like any finding.
 3. What the folder means: one folder per system, one `.md` per component (kind,
    description, interface, requirements, lifecycle, as the spec states them —

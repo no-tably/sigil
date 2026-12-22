@@ -25,13 +25,15 @@ Options:
                  folder; the delta then reads against OLD's manifest (the top
                  system renamed with the file is `renamed` there)
 
-The gate. Only a document that is ready exports: its mode line is `#!spec`,
+The gate. Only a document that is ready exports: its mode line is `#!spec` and
+names the language version it is written for (`#!spec 0.8`; core's language),
 `sigil lint` reports no error, and `sigil check` with the readiness rules (`--export`,
 spec mode, so overlap runs too) leaves no error and no warning unacknowledged
 (info is fine). Otherwise `sigil export` prints the lines that block it, exits 2 and
 touches nothing. On a sketch or craft document it prints the mode line first,
 then everything else that would block it as a spec (lint and check read it with
-its mode line `#!spec`), so `--dry-run` previews promotion without a copy.
+its mode line `#!spec N.N`: the version it names, else the installed language's,
+as a promotion writes it), so `--dry-run` previews promotion without a copy.
 
 The folder (systems, homes and hashes as sigil.model.systems reads them):
 
@@ -44,7 +46,8 @@ The folder (systems, homes and hashes as sigil.model.systems reads them):
       <system>/<component>.md  kind, description, interface, requirements, lifecycle
       <system>/system.json     the same, machine-readable
 
-    manifest.json = {"sigil_export": 1, "sigil": <version>, "spec": <file name>,
+    manifest.json = {"sigil_export": 1, "sigil": <version>,
+      "language": <the spec's language version>, "spec": <file name>,
       "spec_hash": …,
       "top": <the top system's key>, "dialect"?: {"name", "version"?},
       "systems": {name: {"path", "interface", "body", "components", "depends_on",
@@ -55,6 +58,10 @@ The folder (systems, homes and hashes as sigil.model.systems reads them):
     the command passes in: publish sits below the package's command layer). No
     hash reads it and the delta ignores it, so a new sigil marks nothing to
     rebuild; a builder that wants to re-export on a new sigil compares it itself.
+    `language` is the language version the spec's mode line names (`#!spec 0.8`
+    gives "0.8"): the language the export was compiled against. It is the
+    document's, never past the sigil that wrote it (the gate refuses that), and
+    no hash reads it either.
     `dialect` only when a dialect is loaded: its NAME, and its VERSION when the
     dialect module defines one. A system's `components` lists its glyphs (the
     file names follow from them); `component_hashes` each one's hashes
@@ -136,7 +143,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
-from sigil.core.lex import first_content, is_mode_line, mode_word, split_lines
+from sigil.core import language
+from sigil.core.lex import mode_word, split_lines
 from sigil.publish import systems as em
 from sigil.publish.delta import (
     DELTA, EXPORT_VERSION, delta, delta_lines, dropped_folders, manifest_problem,
@@ -172,6 +180,9 @@ def ready(text: str, dialect, lint, check, limits=None) -> Gate:
     limits by check.check, bound check's runs, so a run cut at a limit is
     cleared by raising it (on the `#%` line, or `sigil export --limit NAME=N`).
 
+    A spec with no language version never exports (unversioned's line comes
+    first, then lint's errors or check's blocking lines as for any spec).
+
     A document that is no spec never exports, but its gate is the promotion
     preview: the mode line first, then what would block it as a spec (preview;
     its Gate keeps no reading). Without a mode line, the mode line says the
@@ -186,10 +197,21 @@ def ready(text: str, dialect, lint, check, limits=None) -> Gate:
         return Gate((f"mode: the document is `#!{mode}`; only a `#!spec` document "
                      f"exports{moved}",) + found)
     linted = lint.lint_reading(text, dialect=dialect)
-    errors = lint_errors(linted)
-    if errors:
-        return Gate(errors, linted.walk, linted.graph)
-    return Gate(check_blocking(text, dialect, check, limits, linted), linted.walk, linted.graph)
+    found = unversioned(lines) + (lint_errors(linted)
+                                  or check_blocking(text, dialect, check, limits, linted))
+    return Gate(found, linted.walk, linted.graph)
+
+
+def unversioned(lines: list) -> tuple:
+    """The line that blocks a spec whose mode line names no language version
+    (none: it names one, or one lint's SGL005 refuses as malformed): an export
+    records the language it was compiled against, so the spec must say it."""
+    line = language.read(lines)
+    if line.version or line.malformed:
+        return ()
+    return ("language: the spec names no language version; "
+            f"write `#!spec {language.installed()}` (the installed language) as its "
+            "mode line",)
 
 
 def lint_errors(linted) -> tuple:
@@ -222,14 +244,16 @@ def preview(text: str, dialect, lint, check, limits=None) -> tuple:
 
 def as_spec(text: str) -> str:
     """`text` with its mode line (the first content line, when it is one) read
-    as `#!spec`, every other line where it was; without a mode line, `#!spec`
-    becomes its first line (every line after it moves down one)."""
+    as a spec's, every other line where it was; without a mode line, the spec's
+    becomes its first line (every line after it moves down one). The line is
+    the one a promotion writes (language.as_spec_line): `#!spec` and the
+    language version the document names, else the installed one."""
     lines = split_lines(text)
-    k = first_content(lines)
-    if k is not None and is_mode_line(lines[k]):
-        lines[k] = "#!spec"
+    line, spec = language.read(lines), language.as_spec_line(lines)
+    if line is not None:
+        lines[line.index] = spec
     else:
-        lines.insert(0, "#!spec")
+        lines.insert(0, spec)
     return "\n".join(lines) + "\n"
 
 
@@ -323,7 +347,9 @@ def plan_export(model, spec_name: str, spec_text: str, dialect=None,
     folders = folder_names(keys, old, model.top)
     forms = {k: em.system_json(model.systems[k], model.components) for k in keys}
     systems = {k: plan_system(k, model.systems[k], forms[k], folders) for k in keys}
-    manifest = {"sigil_export": EXPORT_VERSION, "sigil": version, "spec": spec_name,
+    manifest = {"sigil_export": EXPORT_VERSION, "sigil": version,
+                "language": language.written(split_lines(spec_text)) or None,
+                "spec": spec_name,
                 "spec_hash": spec_hash(spec_text), "top": model.top}
     if dialect is not None:
         manifest["dialect"] = dialect_entry(dialect)

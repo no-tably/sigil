@@ -62,7 +62,7 @@ visitor while the user's episode still runs (an overlap run).
 **Sigil:**
 
 ```
-#!spec
+#!spec 0.8
 
 (User) -> [Web]  : {creds}
 [Web]  -> [Auth] : {creds}
@@ -89,7 +89,7 @@ visitor while the user's episode still runs (an overlap run).
 **Sigil:**
 
 ```
-#!spec
+#!spec 0.8
 
 (User) -> [API] : {Cart}
 
@@ -159,7 +159,7 @@ state {Job} {
 **Sigil:**
 
 ```
-#!spec
+#!spec 0.8
 
 [Ingest]       => *<Raw>^10k@drop
 *<Raw>         -> [Parse]    => *<Parsed>^10k
@@ -277,7 +277,7 @@ Both:  (_) -> [_] -> [_] -> |_| => {_}
 [API] -> [Payment] : charge
 [API] ~> <OrderPlaced> -> [Shipping]
 
-#!spec
+#!spec 0.8
 
 (User) -> [API] : {Cart}
 [API]  -> [Inventory] : reserve => {Hold}
@@ -292,7 +292,7 @@ Retry := @after(exp-backoff, cap=1min)
 **Tightened (SNF):**
 
 ```
-#!spec
+#!spec 0.8
 
 Retry := @after(exp-backoff, cap=1min)
 
@@ -413,7 +413,7 @@ This example shows how a craft-mode session progresses turn by turn. The user is
 **User, turn 9:** "Yes, it's final."
 
 **Agent, turn 10:**
-> Changed the mode line of `notify.sigil` from `#!sketch` to `#!spec`, in place; nothing else moved. When you want it built: `sigil export notify.sigil --out build/notify`.
+> Changed the mode line of `notify.sigil` from `#!sketch` to `#!spec 0.8` (the installed language version), in place; nothing else moved. When you want it built: `sigil export notify.sigil --out build/notify`.
 
 **Key observations about craft dialog:**
 - Every turn rewrites the design file; while it is short the reply re-emits it in full, after that only what changed.
@@ -436,7 +436,7 @@ This example covers a system that is easy to miscode if you're not careful with 
 **Sigil:**
 
 ```
-#!spec
+#!spec 0.8
 
 --- agent-memory ---
 
@@ -537,7 +537,7 @@ multiline block-string, and an **external op-call** reaching a host-provided sys
 **Sigil:**
 
 ```
-#!spec
+#!spec 0.8
 
 --- judge-loop ---
 
@@ -596,7 +596,7 @@ Return only the integer.
 **Sigil:**
 
 ```
-#!spec
+#!spec 0.8
 
 --- walk ---
 
@@ -880,7 +880,7 @@ the graph and lowers it; sigil only records the edges.
 **Flat / integrated — every principal reads + writes one shared store:**
 
 ```
-#!spec
+#!spec 0.8
 
 --- flat ---
 
@@ -895,7 +895,7 @@ the graph and lowers it; sigil only records the edges.
 **Hierarchical — a parent writes down, children write up:**
 
 ```
-#!spec
+#!spec 0.8
 
 --- hierarchical ---
 
@@ -914,7 +914,7 @@ the graph and lowers it; sigil only records the edges.
 **Coordinated — one coordinator reads all, writes a per-principal directive store:**
 
 ```
-#!spec
+#!spec 0.8
 
 --- coordinated ---
 
@@ -931,7 +931,7 @@ the graph and lowers it; sigil only records the edges.
 **Service mesh — services and an auditor over a shared event log (same surface):**
 
 ```
-#!spec
+#!spec 0.8
 
 --- audit-mesh ---
 
@@ -976,7 +976,7 @@ the graph and lowers it; sigil only records the edges.
 **Sigil, as first written:**
 
 ```
-#!spec
+#!spec 0.8
 
 --- booking ---
 
@@ -1008,7 +1008,7 @@ shows them) and the hints are not emitted.
 **Sigil, with its risks declared:**
 
 ```
-#!spec
+#!spec 0.8
 
 --- booking-declared ---
 

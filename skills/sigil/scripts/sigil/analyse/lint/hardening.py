@@ -1,5 +1,5 @@
 """
-Lint hardening (SGL120–188, SGL190–195): the lines the parser would misread or drop. The
+Lint hardening (SGL120–188, SGL190–195, SGL200–202): the lines the parser would misread or drop. The
 rules read the document's one reading (sigil.core.statements.read_document):
 each statement's tokens (sigil.core.tokens) and the walk's record of blocks,
 headers, sections, transitions and continuation lines — the same reading the
@@ -16,7 +16,7 @@ from sigil.core.lex import (
     ARROWS, CLOSERS_CLASS, DIALECT_COL, FIELD_RE, GLYPH_PREFIXES, MOD_NAME_RE, NAME_CHARS,
     OPENERS_CLASS, PREFIXES_CLASS, SECTION_RE, escape_char, glyph_kind, hidden_chars, visible)
 from sigil.core.statements import (
-    StateHead, Statement, Walk, data_shapes, field_name, field_statements, read_document,
+    MapLine, StateHead, Statement, Walk, data_shapes, field_name, field_statements, read_document,
     read_fields)
 from sigil.core.tokens import Code, Tok, glyph_spans
 from sigil.core.vocab import LintResult
@@ -49,6 +49,7 @@ HARDENING_SEVERITY = {
     "SGL184": "warn", "SGL185": "warn", "SGL186": "warn", "SGL187": "info",
     "SGL188": "warn", "SGL190": "error", "SGL191": "warn", "SGL192": "error",
     "SGL193": "warn", "SGL194": "warn", "SGL195": "error",
+    "SGL200": "error", "SGL201": "error", "SGL202": "error",
 }
 
 
@@ -89,6 +90,11 @@ def _glyph_findings(toks: list) -> list:
     return out
 
 
+def _is_data(t) -> bool:
+    """A data glyph token (`{X}`, its `~` / `*` prefix aside)."""
+    return t is not None and t.kind == "glyph" and t.text.lstrip("~*").startswith("{")
+
+
 def _arrow_findings(sig: list) -> list:
     """SGL130 an arrow with no endpoint · SGL131 a malformed arrow."""
     out = []
@@ -102,6 +108,10 @@ def _arrow_findings(sig: list) -> list:
         if t.kind != "arrow":
             continue
         nxt = sig[k + 1] if k + 1 < len(sig) else None
+        if t.text == "<=>" and not (_is_data(sig[k - 1] if k else None) and _is_data(nxt)):
+            out.append(("SGL200", "`<=>` says two data shapes hold the same information "
+                        "(`{A} <=> {B}`): both ends are data glyphs. For a call and its "
+                        "reply write `<->`."))
         if nxt is not None and nxt.kind == "arrow":
             out.append(("SGL131", f"two arrows in a row (`{t.text} {nxt.text}`): the parser "
                         f"keeps one and drops the other. Write one arrow per link."))
@@ -319,7 +329,20 @@ def walk_findings(walk: Walk, dialect=None) -> list:
             + _state_findings(walk.transitions, ownerless_heads(walk.doc, dialect))
             + _bare_branch_findings(walk.bare_branches)
             + _continuation_findings(walk.continuations)
-            + shape_findings(walk) + field_ref_findings(walk) + hidden_name_findings(walk))
+            + shape_findings(walk) + field_ref_findings(walk) + hidden_name_findings(walk)
+            + mapping_findings(walk))
+
+
+def mapping_findings(walk: Walk) -> list:
+    """SGL201 a line of a conversion's body (`{A} => {B} { … }`) that is no
+    mapping (statements.read_mapping): the parser reads nothing from it."""
+    return [Finding(item.line + 1, "SGL201", f"`{visible(item.text)}` is no line of a "
+                    "conversion's body: the parser drops it. Write where fields go as "
+                    "`field => field, …` (names only, one `=>`), or `_ => field` for "
+                    "a field with no source; a field that goes nowhere is "
+                    "`@inv drops(field)` on the conversion.")
+            for d in documents(walk.doc) for item in d.items
+            if isinstance(item, MapLine) and item.sources is None]
 
 
 def hidden_name_findings(walk: Walk) -> list:
@@ -492,7 +515,8 @@ def _state_findings(transitions: tuple, ownerless: list) -> list:
     """SGL161, every one: a `state` block with no owner (`ownerless`: the lines of
     its heads), and from the model's reading of each line of an owned one
     (Transition) an edge with no trigger, or a line that is no transition and
-    writes no `-<` (a malformed trigger is SGL090's)."""
+    writes no `-<` (a malformed trigger is SGL090's). SGL202: a `?> cond` after a
+    transition's target, which nothing reads (RFC 0005)."""
     out = [Finding(line, "SGL161", "`state` block with no owner glyph "
                    "(`state {Order} {`): the parser drops the whole machine.")
            for line in ownerless]
@@ -504,7 +528,38 @@ def _state_findings(transitions: tuple, ownerless: list) -> list:
         elif t.kind == "unread":
             out.append(Finding(t.line, "SGL161", f"`{t.raw}` is not a transition "
                                "(`Src -<trigger>-> Dst`); the parser drops it."))
+        at = _guard_at(t.rest) if t.src is not None else -1
+        if at >= 0:
+            out.append(Finding(t.line, "SGL202", _unread_guard(t, at)))
     return out
+
+
+# Where a transition's condition ends: at the next modifier written after it.
+_AFTER_CONDITION_RE = re.compile(r"\s(?=@\w|[×*]\d)")
+
+
+def _guard_at(rest: str) -> int:
+    """Where a transition's tail (Transition.rest, as written) writes a `?>`
+    outside a string; -1 when it writes none."""
+    at = rest.find("?>")
+    while at >= 0 and rest.count('"', 0, at) % 2:
+        at = rest.find("?>", at + 2)
+    return at
+
+
+def _unread_guard(t, at: int) -> str:
+    """SGL202's message for a transition whose tail writes `?> cond` at `at`: the
+    condition as written, and the same line with it as the transition's `@inv`."""
+    before, after = t.rest[:at], t.rest[at + 2:]
+    cond, *later = _AFTER_CONDITION_RE.split(after.strip(), maxsplit=1)
+    arrow = f"-<{t.trigger}>->" if t.trigger is not None else "->"
+    fixed = " ".join(x for x in (t.src, arrow, t.dst, before.strip(),
+                                 f"@inv {cond.strip()}" if cond.strip() else "@inv …",
+                                 *(x.strip() for x in later)) if x)
+    written = f"?> {cond.strip()}".strip()
+    return (f"`{visible(written)}` after a transition's target is not read: "
+            "the transition is taken whether or not it holds. A transition's condition "
+            f"is its `@inv`: `{visible(fixed)}`.")
 
 
 def _bare_branch_findings(bare: tuple) -> list:

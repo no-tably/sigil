@@ -14,7 +14,9 @@ archive's own copy, else the shared store); only `present` imports it.
 `sigil.cli` is the one command (`bin/sigil`, `python3 -m sigil`).
 
 `__version__` is the one version (`sigil --version`, an export's manifest); a test
-keeps it equal to plugin/meta.json's, which packaging reads.
+keeps it equal to plugin/meta.json's, which packaging reads. Its first two numbers
+are the language version (`sigil.core.language`, the one reader below the command:
+this module imports nothing, so any layer may read it).
 """
 
-__version__ = "0.8.1"
+__version__ = "0.9.0"
