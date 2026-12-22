@@ -1,0 +1,11 @@
+# expect: none
+# SGL202 a transition's condition written as its `@inv`; a `?>` in a string or on a flow
+#!sketch
+(Operator) ~> <Advance>
+(Operator) ?> {Diffs}.quiet ~> <Retreat>
+state [Migration] {
+  +          -<Advance>->  DualWrite
+  DualWrite  -<Advance>->  NewReads   @inv {Diffs}.quiet
+  DualWrite  -<Advance>->  DualWrite  @inv not {Diffs}.quiet
+  NewReads   -<Retreat>->  DualWrite  @inv note("was ?> quiet")
+}

@@ -1,4 +1,4 @@
-"""Lint hardening (RFC 0003 catalog §8, SGL120–SGL188; SGL190–SGL195 since): lines
+"""Lint hardening (RFC 0003 catalog §8, SGL120–SGL188; SGL190–SGL195, SGL200–SGL202 since): lines
 the parser would misread or silently drop, and names it would print garbled
 (SGL195: a control or format character in a name).
 
@@ -89,6 +89,7 @@ class Severity(unittest.TestCase):
         "SGL195": "error",      # a name holding a control or format character (0.6.11)
         "SGL200": "error",      # `<=>` anywhere but between two data glyphs (RFC 0004)
         "SGL201": "error",      # a line of a conversion's body that is no mapping (RFC 0004)
+        "SGL202": "warn",       # `?> cond` after a transition's target: not read (RFC 0005)
     }
 
     def test_table_matches_the_catalog(self):

@@ -5,12 +5,14 @@ condition is its guard.
     SGC149 guard-state-unknown     a condition names a state the machine does not have
     SGC140 guarded-event-dropped   a guarded raise in a state where nothing takes the event
     SGC301 inv-unchecked           silent on a transition's guard
+    SGL202 (lint)                  a `?> cond` after a transition's target is not read
 """
 
 import textwrap
 import unittest
 
 from sigil.analyse import check as ck
+from sigil.analyse import lint
 from sigil.core.tokens import state_conditions
 
 
@@ -195,6 +197,48 @@ class TransitionGuards(unittest.TestCase):
         text = textwrap.dedent(self.GUARDED).lstrip("\n")
         names = [s.name for s in sim.scenarios(scene.build_scene(parse_document(text)))]
         self.assertTrue(any("DualWrite-<Advance>->DualWrite" in n for n in names), names)
+
+
+class GuardAfterTheTarget(unittest.TestCase):
+    """RFC 0005 open question 3: `S -<T>-> D ?> cond` is read by nothing, and lint
+    says so (SGL202), naming the one form that is read."""
+
+    MACHINE = """
+        #!sketch
+        (Operator) ~> <Advance>
+        state [Controller] {
+          +          -<Advance>->  DualWrite
+          DualWrite  -<Advance>->  NewReads   %s
+        }
+    """
+
+    def lint(self, tail):
+        text = textwrap.dedent(self.MACHINE % tail).lstrip("\n")
+        return [(d.severity, d.line, d.message) for d in lint.lint(text).diagnostics
+                if d.rule == "SGL202"]
+
+    def test_it_is_a_warning_that_gives_the_inv_form(self):
+        (severity, line, message), = self.lint("?> {Quiet}")
+        self.assertEqual((severity, line), ("warn", 5))
+        self.assertIn("`?> {Quiet}` after a transition's target is not read", message)
+        self.assertIn("`DualWrite -<Advance>-> NewReads @inv {Quiet}`", message)
+
+    def test_the_other_modifiers_keep_their_place(self):
+        (_s, _l, message), = self.lint("×3 ?> {Order}.state = Open @timeout(5s)")
+        self.assertIn("`DualWrite -<Advance>-> NewReads ×3 @inv {Order}.state = Open "
+                      "@timeout(5s)`", message)
+
+    def test_the_inv_form_and_a_string_are_quiet(self):
+        self.assertEqual(self.lint("@inv {Quiet}"), [])
+        self.assertEqual(self.lint('@inv note("?> {Quiet}")'), [])
+
+    def test_it_is_not_a_second_form_of_the_guard(self):
+        # The machine reads as it did: the transition is kept, with no condition.
+        from sigil.core.parse import parse_state_block
+        from sigil.core.statements import read_transition
+        line = "DualWrite -<Advance>-> NewReads ?> {Quiet}"
+        edge, = parse_state_block([read_transition(1, line, line)], "Controller").edges
+        self.assertEqual((edge.label, edge.mods), ("<Advance>", []))
 
 
 if __name__ == "__main__":

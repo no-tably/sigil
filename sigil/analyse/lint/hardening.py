@@ -1,5 +1,5 @@
 """
-Lint hardening (SGL120–188, SGL190–195, SGL200, SGL201): the lines the parser would misread or drop. The
+Lint hardening (SGL120–188, SGL190–195, SGL200–202): the lines the parser would misread or drop. The
 rules read the document's one reading (sigil.core.statements.read_document):
 each statement's tokens (sigil.core.tokens) and the walk's record of blocks,
 headers, sections, transitions and continuation lines — the same reading the
@@ -49,7 +49,7 @@ HARDENING_SEVERITY = {
     "SGL184": "warn", "SGL185": "warn", "SGL186": "warn", "SGL187": "info",
     "SGL188": "warn", "SGL190": "error", "SGL191": "warn", "SGL192": "error",
     "SGL193": "warn", "SGL194": "warn", "SGL195": "error",
-    "SGL200": "error", "SGL201": "error",
+    "SGL200": "error", "SGL201": "error", "SGL202": "warn",
 }
 
 
@@ -515,7 +515,8 @@ def _state_findings(transitions: tuple, ownerless: list) -> list:
     """SGL161, every one: a `state` block with no owner (`ownerless`: the lines of
     its heads), and from the model's reading of each line of an owned one
     (Transition) an edge with no trigger, or a line that is no transition and
-    writes no `-<` (a malformed trigger is SGL090's)."""
+    writes no `-<` (a malformed trigger is SGL090's). SGL202: a `?> cond` after a
+    transition's target, which nothing reads (RFC 0005)."""
     out = [Finding(line, "SGL161", "`state` block with no owner glyph "
                    "(`state {Order} {`): the parser drops the whole machine.")
            for line in ownerless]
@@ -527,7 +528,38 @@ def _state_findings(transitions: tuple, ownerless: list) -> list:
         elif t.kind == "unread":
             out.append(Finding(t.line, "SGL161", f"`{t.raw}` is not a transition "
                                "(`Src -<trigger>-> Dst`); the parser drops it."))
+        at = _guard_at(t.rest) if t.src is not None else -1
+        if at >= 0:
+            out.append(Finding(t.line, "SGL202", _unread_guard(t, at)))
     return out
+
+
+# Where a transition's condition ends: at the next modifier written after it.
+_AFTER_CONDITION_RE = re.compile(r"\s(?=@\w|[×*]\d)")
+
+
+def _guard_at(rest: str) -> int:
+    """Where a transition's tail (Transition.rest, as written) writes a `?>`
+    outside a string; -1 when it writes none."""
+    at = rest.find("?>")
+    while at >= 0 and rest.count('"', 0, at) % 2:
+        at = rest.find("?>", at + 2)
+    return at
+
+
+def _unread_guard(t, at: int) -> str:
+    """SGL202's message for a transition whose tail writes `?> cond` at `at`: the
+    condition as written, and the same line with it as the transition's `@inv`."""
+    before, after = t.rest[:at], t.rest[at + 2:]
+    cond, *later = _AFTER_CONDITION_RE.split(after.strip(), maxsplit=1)
+    arrow = f"-<{t.trigger}>->" if t.trigger is not None else "->"
+    fixed = " ".join(x for x in (t.src, arrow, t.dst, before.strip(),
+                                 f"@inv {cond.strip()}" if cond.strip() else "@inv …",
+                                 *(x.strip() for x in later)) if x)
+    written = f"?> {cond.strip()}".strip()
+    return (f"`{visible(written)}` after a transition's target is not read: "
+            "the transition is taken whether or not it holds. A transition's condition "
+            f"is its `@inv`: `{visible(fixed)}`.")
 
 
 def _bare_branch_findings(bare: tuple) -> list:

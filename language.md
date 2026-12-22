@@ -558,7 +558,10 @@ state {Name} {
   nests beside them as a `states` part.
 - Per-transition modifiers: `×N` (retry count), `@inv`, `@timeout`, etc. A
   condition written as a transition's `@inv` is its **guard**: the transition is
-  taken only while the condition holds (see "Only in certain states" below).
+  taken only while the condition holds (see "Only in certain states" below). A
+  `?> cond` after the target (`Open -<pay>-> Settled ?> {Order}.paid`) is not that
+  guard and nothing reads it: lint warns (`SGL202`) and gives the line with the
+  condition as its `@inv`.
 
 Lifecycle is just a state machine with `+` and `$`. No separate keyword.
 
