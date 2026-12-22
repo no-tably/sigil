@@ -637,7 +637,8 @@ _SUBJECT_GLYPH = re.compile(r"^\s*\{\s*([^{}]*?)\s*\}")
 
 def _subject_giver(prog: Program, b, before: list) -> Optional[str]:
     """The source of the last flow written before branch b that gives its subject
-    (`{X}` of `branch on {X}.f`: it carries {X}, returns it or flows into {X})
+    (`{X}` of `branch on {X}.f`: it carries {X}, returns it — to its caller, or
+    to the subject that runs the op itself, handed_back — or flows into {X})
     and reaches the branch's owner (its source or its target is an arm's entry,
     the node that acts in the arm). The branch decides in that source's body,
     right after that flow; None when no such flow is written before it (the
@@ -654,7 +655,7 @@ def _subject_giver(prog: Program, b, before: list) -> Optional[str]:
     def gives(w) -> bool:
         if w.src not in owners and w.dst not in owners:
             return False
-        texts = (carried(w), returned(w), w.payload)
+        texts = (carried(w), handed_back(w), w.payload)
         return w.dst in names or any(t and glyph.search(t) for t in texts)
 
     giving = [w for w in before if gives(w)]
@@ -995,6 +996,16 @@ def returned(w) -> Optional[str]:
     if w.call is None and w.payload and " => " in w.payload:
         return w.payload.split(" => ", 1)[1].strip()
     return "" if w.kind == "<->" else None
+
+
+def handed_back(w) -> Optional[str]:
+    """What a call gives its caller: returned(w), and what a call the subject runs
+    itself returns (`[A] -> op host.probe() => {H}`, `[S] -> plan() => {Plan}`).
+    That call has no reply hop, its `=>` wires say what it produces (prog.returns),
+    so returned(w) is None for it; its caller holds the result all the same."""
+    if w.call is not None and w.call.self_call:
+        return w.call.returns
+    return returned(w)
 
 
 def carried(w) -> Optional[str]:
