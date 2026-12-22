@@ -479,7 +479,7 @@ def _view_parser(dialect, app) -> argparse.ArgumentParser:
                          "neighbours), #A-B for source lines; several joined by commas or "
                          "repeated. Stubs ⋯ mark where a kept flow leaves the slice; the "
                          "run and lint stay the whole design's (live: / picks a slice, "
-                         "{ } step, F clears)")
+                         "{ } step, f turns the slice off and on)")
     ap.add_argument("--slices", action="store_true",
                     help="no drawing: the slices --focus can name — each section, unit, "
                          "state machine and composition tree with its line and size "

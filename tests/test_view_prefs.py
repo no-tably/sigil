@@ -109,7 +109,7 @@ class TestRemember(unittest.TestCase):
 
     def test_keys_that_change_no_setting_keep_nothing(self):
         st, kept = self.state()
-        for k in ("g", "z", "down", "}", "F", "r"):
+        for k in ("g", "z", "down", "}", "f", "r"):
             st.key(k)
         self.assertEqual(kept, [])
 

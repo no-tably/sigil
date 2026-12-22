@@ -72,12 +72,12 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(hotkeys.find("layout").keys, ("o",))
         st = state()
         before = st.layout
-        st.key("f")                                   # once a layout key; now F's
+        st.key("f")                                   # once a layout key; now the slice's
         self.assertEqual(st.layout, before)
 
-    def test_f_is_F(self):
+    def test_f_is_the_slice_s_only_key(self):
         self.assertIs(hotkeys.lookup("f", "view", "graph"), hotkeys.find("whole"))
-        self.assertIs(hotkeys.lookup("F", "view", "run"), hotkeys.find("whole"))
+        self.assertIsNone(hotkeys.lookup("F", "view", "run"))
 
 
 class TestTheRowSaysWhatWorks(unittest.TestCase):
@@ -104,16 +104,16 @@ class TestTheRowSaysWhatWorks(unittest.TestCase):
         self.assertIn("d", row_labels(st))
         self.assertTrue(st.key("d"))
 
-    def test_F_is_listed_once_it_has_something_to_do(self):
+    def test_f_is_listed_once_it_has_something_to_do(self):
         st = state()
-        self.assertNotIn("F", row_labels(st))         # no slice yet, none to go back to
+        self.assertNotIn("f", row_labels(st))         # no slice yet, none to go back to
         st.key("}")
-        self.assertIn("F all", row_text(st))
-        self.assertTrue(st.key("F"))
-        self.assertIn("F last", row_text(st))         # it says what it does now
-        self.assertIn("F last", row_text(st, brief=True))
-        self.assertTrue(st.key("F"))
-        self.assertIn("F all", row_text(st))
+        self.assertIn("f all", row_text(st))
+        self.assertTrue(st.key("f"))
+        self.assertIn("f last", row_text(st))         # it says what it does now
+        self.assertIn("f last", row_text(st, brief=True))
+        self.assertTrue(st.key("f"))
+        self.assertIn("f all", row_text(st))
 
     def test_the_picker_hint_is_the_registry_s(self):
         st = state()
@@ -135,7 +135,7 @@ def footer_keys(st, cols, rows) -> list:
 
 class TestASliceCostsNoKey(unittest.TestCase):
     """With `?` on, the footer of a pane showing a slice lists every key the
-    same pane lists for the whole design (and F)."""
+    same pane lists for the whole design (and f)."""
 
     @classmethod
     def setUpClass(cls):
@@ -178,7 +178,7 @@ class TestASliceCostsNoKey(unittest.TestCase):
     def test_keys_come_before_the_note_of_a_cut_legend(self):
         st = self.shown("graph", LONG)                # 12 rows: one row under the hint
         rows = ["".join(t for t, _ in row) for row in st._footer_rows(210, 12)]
-        self.assertIn("F all", rows[-1])
+        self.assertIn("f all", rows[-1])
         self.assertTrue(rows[-1].rstrip().endswith("q quit"), rows[-1])
         rows = ["".join(t for t, _ in row) for row in st._footer_rows(100, 12)]
         self.assertTrue(rows[-1].startswith("keys   1 2 3 4 view  t next"), rows[-1])
@@ -193,14 +193,14 @@ class TestASliceCostsNoKey(unittest.TestCase):
                 lost = [k for k in want if k not in footer_keys(sliced, cols, rows)]
                 self.assertEqual(lost, [], (view, cols, rows))
 
-    def test_a_pane_with_room_lists_every_key_and_F(self):
+    def test_a_pane_with_room_lists_every_key_and_f(self):
         for view in hotkeys.ALL_VIEWS:
             st = self.shown(view, LONG)
             for cols, rows in ((200, 60), (120, 40), (100, 30), (80, 24), (60, 24)):
                 have = footer_keys(st, cols, rows)
                 for label in row_labels(st):
                     self.assertIn(label, have, (view, cols, rows))
-                self.assertIn("F", have, (view, cols, rows))
+                self.assertIn("f", have, (view, cols, rows))
 
     def test_the_slice_s_name_is_cut_in_the_row_and_whole_in_the_bar(self):
         st = self.shown("graph", LONG)
@@ -224,14 +224,14 @@ class TestASliceCostsNoKey(unittest.TestCase):
         text = "\n".join("".join(t for t, _ in row)
                          for row in self.shown("graph", LONG)._footer_rows(100, 40))
         self.assertIn("n notes:off", text)
-        self.assertIn("/ slice:Provisioning: one versi…  { } step  F all", text)
+        self.assertIn("/ slice:Provisioning: one versi…  { } step  f all", text)
 
     def test_a_tight_pane_drops_the_settings_before_a_key(self):
         st = self.shown("graph", LONG)
         text = "\n".join("".join(t for t, _ in row) for row in st._footer_rows(60, 24))
         self.assertNotIn("notes:off", text)
         self.assertIn("/ slice  { } step", text)
-        self.assertIn("F all", text)
+        self.assertIn("f all", text)
         self.assertIn("q quit", text)
 
 

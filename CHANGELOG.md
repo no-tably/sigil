@@ -92,8 +92,8 @@ closed, and the checks read it.
 - **A slice no longer pushes keys out of the keys row.** Its name is cut to 24 cells
   there (the status bar says it whole), and keys that do not fit with their settings
   are written without them.
-- **`F` turns the slice off and on.** `F` (or `f`) shows the whole design, then goes
-  back to the slice it left; before, it only cleared.
+- **`f` turns the slice off and on.** `f` shows the whole design, then goes back to
+  the slice it left. It replaces `F`, which only cleared and is no longer a key.
 - **The tree view draws `{A} <=> {B}` with a head at both ends**, as the flow and
   graph views do.
 - **`?` and `!` after a `name: …` field colour the same everywhere**: in `sigil
