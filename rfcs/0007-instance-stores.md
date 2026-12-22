@@ -141,8 +141,14 @@ statesmon, pi-sidequest and category-theory-evals, with the code before and afte
 2. **Should the other rules that ask "does it have instances" inherit too?**
    `rules/flow.py` `instances()` (single-point-of-failure, capacity-mismatch,
    duplicate delivery, ordering on a queue) still reads only a node's own count,
-   so a part of `[Phone]×N` is "one `[App]`" to `capacity-mismatch`. Changing it
-   would make those rules quieter on existing trees, so it is left for a decision.
+   so a part of `[Phone]×N` is "one `[App]`" to `capacity-mismatch`.
+   *Measured 2026-12-22 and not changed.* Inheriting is not only quieter: over 327
+   files two gain a `capacity-mismatch` (every phone's part reaching one
+   `[Server]`), a `~>` into a part gains `unbounded-buffer`, and
+   `[Phone]×N` with `\-> [App]!` loses `single-point-of-failure` though each phone
+   still has one App. That last is right for replicas and wrong for phones, and
+   the tree does not say which. A sound version needs the pairwise form the state
+   rules use and a way to tell replicas from separate owners.
 3. **An actor per instance.** "One member per phone" is written as a plain
    `(Member)` calling a part: one caller in each phone. `(Member)×N` then means
    many members on one phone. Putting the actor in the tree (`\-@ (Member)`) also

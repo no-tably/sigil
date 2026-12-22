@@ -329,7 +329,8 @@ No other `.sigil` file at hand writes `ranks` after `@inv`.
 **The word.** One plain word that reads as its sentence (`ranks(Viewer < Editor)`).
 `layers` is taken and means something else (the direction of calls between tiers);
 `monotone` names the law and not the order, and is one letter from `monotonic`.
-`role-order`, after `lock-order`, was the other candidate.
+`role-order`, after `lock-order`, was the other candidate; the owner kept `ranks`
+(2026-12-22).
 
 **Arguments.** Chains of names with `<` between them, lowest first; several chains,
 comma-separated, for an order that is not a line. `<=` and `≤` read as `<` (8B wrote
@@ -566,7 +567,10 @@ An order on roles (`viewer < editor < admin`, rights upward-closed) was the seco
 and is section 7.
 
 1. **Checking that a call's return is the next call's input.** Not asked in round 1;
-   three runs asked in round 2.
+   three runs asked in round 2. Tried and not added: read by name, the loosest form
+   reported 138 times in 22 real designs and the strictest 90 times in 10, because
+   designs name payloads loosely on purpose. Where a mismatch matters the author
+   writes a conversion, which is checked. No opt-in word is planned.
 
 Recurring and outside this RFC (no law or conversion): a guard on a transition by
 state (four runs), events addressed to one instance of a machine (four), per-instance
