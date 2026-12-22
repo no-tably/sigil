@@ -1,6 +1,6 @@
 # expect: none
 # SGL185 continuation across a blank line — catalog §8 L33
-#!spec
+#!spec 0.8
 [A] -> [B]
    !> <E>
 [C] -> [D]

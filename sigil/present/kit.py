@@ -59,7 +59,7 @@ from sigil.core.graph import (  # noqa: F401  (some for the views, as kit.NAME)
 from sigil.core import graph as _graph
 from sigil.core.lex import (
     BLOCK_SENTINEL, GLYPH_PREFIXES, MODIFIER_RE, PAYLOAD_PIECE_RE,
-    first_content, glyph_kind, is_hidden, is_mode_line, split_lines, visible)
+    glyph_kind, is_hidden, mode_word, split_lines, visible)
 from sigil.core.statements import title_of
 from sigil.core.tokens import lexicon
 from sigil.core.vocab import Diagnostic
@@ -1805,11 +1805,9 @@ def doc_title(text: str, dialect=None) -> str:
 
 
 def doc_mode(text: str) -> str:
-    """The document's mode line (`#!sketch`, `#!craft`, …): its first `#!` line
-    before any statement; "" when it has none."""
-    lines = split_lines(text)
-    k = first_content(lines)
-    return lines[k].split()[0] if k is not None and is_mode_line(lines[k]) else ""
+    """The document's mode as its mode line writes it (`#!sketch`, `#!craft`, …;
+    never the language version after it): lex.mode_word's; "" when it has none."""
+    return mode_word(split_lines(text))
 
 
 def _call(fn, text, dialect):

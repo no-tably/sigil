@@ -66,7 +66,7 @@ class Registry(unittest.TestCase):
 
     def test_a_recognised_law_is_not_listed_as_unchecked(self):
         text = """
-            #!spec
+            #!spec 0.8
             [Codec] @inv pure
             ~|Totals| @inv commutative
             |Links| @inv unique(code)
@@ -76,7 +76,7 @@ class Registry(unittest.TestCase):
 
 class Pure(unittest.TestCase):
     BASE = """
-        #!spec
+        #!spec 0.8
         (Client) -> [Api] : post({Raw}) @timeout(5s)
         [Api] @sla(p99<1s)
         [Api] -> [Codec] : decode({Raw}) => {Order}
@@ -98,7 +98,7 @@ class Pure(unittest.TestCase):
 
     def test_a_pure_callee_may_be_retried_with_no_key(self):
         text = """
-            #!spec
+            #!spec 0.8
             (Client) -> [Api] : post({Raw}) @timeout(9s)
             [Api] @sla(p99<1s)
             [Api] -> [Rater] : rate({Raw}) ×2 @timeout(1s) @after(1s)
@@ -124,7 +124,7 @@ class Pure(unittest.TestCase):
 
 class Derived(unittest.TestCase):
     BASE = """
-        #!spec
+        #!spec 0.8
         (Visitor) -> [Redirect] : go(code) @timeout(5s)
         [Redirect] @sla(p99<1s)
         [Redirect] -> |Links| : find(code) => {Link}
@@ -170,7 +170,7 @@ class StaleDerivedRead(unittest.TestCase):
     """SGC137: a component writes a source and then reads the store another
     component derives from it."""
     BASE = """
-        #!spec
+        #!spec 0.8
         (Client) -> [Orders] : place({Order}) => {Row} @timeout(5s)
         [Orders] @sla(p99<1s)
         [Orders] -> |Log| : append({Order})
@@ -248,7 +248,7 @@ class StaleDerivedRead(unittest.TestCase):
     def test_a_replica_fed_by_the_store_is_one_finding(self):
         # `|Log| ~> |Summary|` is stale-read's case; the hint folds into it
         text = """
-            #!spec
+            #!spec 0.8
             (Client) -> [Orders] : place({Order}) => {Row} @timeout(5s)
             [Orders] @sla(p99<1s)
             [Orders] -> |Log| : append({Order})
@@ -265,7 +265,7 @@ class StaleDerivedRead(unittest.TestCase):
 
 class Merges(unittest.TestCase):
     BASE = """
-        #!spec
+        #!spec 0.8
         (Phone)×N -> [Sync] : push({Op}) @timeout(5s)
         [Sync] @sla(p99<1s)
         [Sync] -> |List| : merge({Op})
@@ -303,7 +303,7 @@ class Merges(unittest.TestCase):
 
     def test_monotonic_and_convergent_state_an_order(self):
         base = """
-            #!spec
+            #!spec 0.8
             (A) -> [Left] : go()
             (B) -> [Right] : go()
             [Left] ~> <Ticked>
@@ -325,17 +325,17 @@ class Fields(unittest.TestCase):
     def test_unique_and_monotonic_name_a_field(self):
         for head in ("unique", "monotonic"):
             with self.subTest(head=head):
-                got = statements(f"#!spec\n|S| @inv {head}\n", "inv-contradicted")
+                got = statements(f"#!spec 0.8\n|S| @inv {head}\n", "inv-contradicted")
                 self.assertEqual(len(got), 1)
                 self.assertIn("names no field", got[0])
-                self.assertNotIn("inv-contradicted", names(f"#!spec\n|S| @inv {head}(id)\n"))
+                self.assertNotIn("inv-contradicted", names(f"#!spec 0.8\n|S| @inv {head}(id)\n"))
 
     def test_the_colon_form_names_a_field_too(self):
-        self.assertEqual(names("#!spec\n|Users| @inv unique:email\n"), set())
+        self.assertEqual(names("#!spec 0.8\n|Users| @inv unique:email\n"), set())
 
     def test_a_near_miss_of_a_field_is_reported(self):
         text = """
-            #!spec
+            #!spec 0.8
             {Op} := { op_id, item }
             (User) -> [Sync] : push({Op}) @timeout(5s)
             [Sync] @sla(p99<1s)
@@ -350,7 +350,7 @@ class Fields(unittest.TestCase):
         for key in ("op_id", "opId", "item", "tenant", "stamp", "sku"):
             with self.subTest(key=key):
                 text = f"""
-                    #!spec
+                    #!spec 0.8
                     {{Line}} := {{ sku, qty }}
                     {{Op}} := {{ op_id, item, {{Line}} }}
                     (User) -> [Sync] : push({{Op}}) @timeout(5s)
@@ -363,7 +363,7 @@ class Fields(unittest.TestCase):
 
 class Conversions(unittest.TestCase):
     SHAPES = """
-        #!spec
+        #!spec 0.8
         {User}    := { id, email, name, {Prefs}? }
         {UserRow} := { id, email, name, prefs_json?, updated_at }
         {Card}    := { id, name }
@@ -404,19 +404,19 @@ class Conversions(unittest.TestCase):
         self.assertNotIn("`email`", got[0])
 
     def test_an_unwritten_shape_is_not_judged(self):
-        self.assertEqual(names("#!spec\n{A} := { x, y }\n{A} => {B}\n"), set())
+        self.assertEqual(names("#!spec 0.8\n{A} := { x, y }\n{A} => {B}\n"), set())
 
     def test_drops_of_a_kept_field_is_contradicted_and_of_no_field_dangles(self):
         text = self.SHAPES + "        {User} => {Card} @inv drops(email, Prefs, id, nope)\n"
         self.assertEqual(found(text), [("inv-dangling", 5), ("inv-contradicted", 5)])
 
     def test_a_conversion_law_off_a_conversion_dangles(self):
-        self.assertEqual(found("#!spec\n[Repo] @inv lossless\n"), [("inv-dangling", 2)])
+        self.assertEqual(found("#!spec 0.8\n[Repo] @inv lossless\n"), [("inv-dangling", 2)])
 
 
 class ConversionBody(unittest.TestCase):
     SHAPES = """
-        #!spec
+        #!spec 0.8
         {OrderV1} := { id, name, total, note }
         {OrderV2} := { id, given_name, family_name, amount, currency, tag? }
     """
@@ -468,7 +468,7 @@ class ConversionBody(unittest.TestCase):
 
     def test_a_field_named_by_its_glyph_and_several_sources(self):
         text = """
-            #!spec
+            #!spec 0.8
             {Row}    := { first, last, {Meta} }
             {Person} := { full_name, info }
             {Row} => {Person} {
@@ -562,7 +562,7 @@ class ConversionBody(unittest.TestCase):
                             ("  total => amount\n", "currency?")):
             with self.subTest(body=body, shape=shape):
                 text = doc(f"""
-                    #!spec
+                    #!spec 0.8
                     {{OrderV1}} := {{ id, name, total }}
                     {{OrderV2}} := {{ id, name, amount, {shape} }}
                 """) + "{OrderV1} => {OrderV2} {\n" + body + "}\n"
@@ -582,7 +582,7 @@ class ConversionBody(unittest.TestCase):
         self.assertNotIn("drops(", got)
 
     def test_an_unwritten_shape_is_not_judged_with_a_body_either(self):
-        text = "#!spec\n{A} := { x, y }\n{A} => {B} { x => z } @inv lossless\n"
+        text = "#!spec 0.8\n{A} := { x, y }\n{A} => {B} { x => z } @inv lossless\n"
         self.assertEqual(found(text), [])
 
     def test_the_laws_after_the_brace_are_the_conversions(self):
@@ -633,7 +633,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(g.sums, {"Event_data": ("Placed", "Paid", "Cancelled")})
 
     BRANCH = """
-        #!spec
+        #!spec 0.8
         {Entry} := { link?, status: hit / miss }
         {Event} := {Placed} / {Paid}
         (Visitor) -> [R] : go(code) @timeout(5s)
@@ -677,7 +677,7 @@ class Agrees(unittest.TestCase):
     """`@inv agrees([A], [B], …)`: the named components give the same answer for
     the same input."""
     BASE = """
-        #!spec
+        #!spec 0.8
         {Old} := { id, full_name }
         {New} := { id, given, family }
         (Client) -> [Router] : fetch(id) => {Old} @timeout(5s)
@@ -773,7 +773,7 @@ class Agrees(unittest.TestCase):
 
     def test_what_is_not_written_or_not_shared_is_not_compared(self):
         text = """
-            #!spec
+            #!spec 0.8
             (Support) -> [Preview] : whatIf({Request}) => {Report} @timeout(5s)
             [Preview] @sla(p99<1s)
             (Team) -> [Dispatcher] : run({Plan}) @timeout(5s)
@@ -797,7 +797,7 @@ class Inverse(unittest.TestCase):
     """`@inv inverse(a, b)`: b undoes a. Two ops as calls write them, or two
     events a machine moves on."""
     OPS = """
-        #!spec
+        #!spec 0.8
         (Member) -> [Api] : edit({EditRequest}) => {Receipt} @timeout(5s)
         (Member) -> [Api] : undo({UndoRequest}) => {Undone} @timeout(5s)
         [Api] @sla(p99<1s)
@@ -806,7 +806,7 @@ class Inverse(unittest.TestCase):
         %s
     """
     MACHINE = """
-        #!spec
+        #!spec 0.8
         (Operator) ~> <Begin>
         (Operator) ~> <Advance>
         (Operator) ~> <Retreat>
@@ -909,7 +909,7 @@ class Inverse(unittest.TestCase):
 
     def test_starts_ends_and_self_loops_are_not_judged(self):
         text = """
-            #!spec
+            #!spec 0.8
             (User) ~> <Open>
             (User) ~> <Close>
             {Ticket} @inv inverse(<Open>, <Close>)
@@ -979,7 +979,7 @@ class Ranks(unittest.TestCase):
     """`@inv ranks(a < b < …)`: whoever may do a thing, everyone ranked above may
     too. Principals of the permission graph, or the cases of a field."""
     BASE = """
-        #!spec
+        #!spec 0.8
         [Viewer]
         [Editor]
         (Admin)
@@ -1052,7 +1052,7 @@ class Ranks(unittest.TestCase):
 
     def test_a_generic_role_is_named_by_its_base_name(self):
         text = """
-            #!spec
+            #!spec 0.8
             [Worker<N>]
             [Boss]
             |Tasks| @read(Worker) @write(Boss)

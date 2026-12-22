@@ -469,7 +469,7 @@ lowering, not part of this surface.
 | `a / b`            | alternative (one-of)         |
 | `a & b`            | **strict join** (both must succeed) |
 | `a &? b`           | race / first-wins            |
-| `#!spec`, `#!sketch`, `#!craft` | mode declaration (top of doc) |
+| `#!spec`, `#!sketch`, `#!craft` | mode declaration (top of doc); a language version may follow (`#!spec 0.8`, see "Modes") |
 | `#& name …`        | dialect declaration (line-leading; see "Dialects") |
 
 `[X] := plain words` (two or more bare words, nothing else but an aside in parentheses at the end) is not a definition: it names `[X]` and draws nothing. The same holds whatever the head: `{X}`, a bare word, or a store or event, which `:=` never defines (`|PROV| := immutable JSON-LD store`). Lint SGL197 `prose-definition` (warn); write `# [X]: …` above its first line instead. A modifier-only (`retry := @after(…)`), glyph (`[Cache] := {Summary} store`) or one-word right-hand side is fine.
@@ -1483,7 +1483,39 @@ itself (see "Streams, generators, backpressure").
              # agent actively surfaces gaps and proposes structure
 ```
 
-Mode declaration goes on the first non-empty line of the document. A document moves craft → sketch → spec in place, as one file. It becomes a sketch when its shape is agreed and lint is clean, and a spec when it has no holes, passes `sigil check --mode spec --export`, and its author calls it final (the export gate; `sigil export FILE --out DIR --dry-run` on a sketch lists what still blocks it). Craft is a process mode, not a resting state. An outside fact the design relies on but nobody has checked is declared as the design's claim and marked `# unverified: …`; it does not block promotion.
+Mode declaration goes on the first non-empty line of the document. A document moves craft → sketch → spec in place, as one file. It becomes a sketch when its shape is agreed and lint is clean, and a spec when it has no holes, passes `sigil check --mode spec --export`, and its author calls it final; its mode line then names the language version ("Language version", below) (the export gate; `sigil export FILE --out DIR --dry-run` on a sketch lists what still blocks it). Craft is a process mode, not a resting state. An outside fact the design relies on but nobody has checked is declared as the design's claim and marked `# unverified: …`; it does not block promotion.
+
+### Language version
+
+The mode line may name the version of this language the document is written for:
+the mode word, a space, two numbers.
+
+```
+#!spec 0.8
+```
+
+The language version is the first two numbers of sigil's own version (`sigil
+--version` `0.8.1` reads language `0.8`). A change to the language moves the second
+number; a change to the tools alone moves the third and leaves every document
+reading the same.
+
+- **No version.** A sketch or craft document may leave it out. It is then read as
+  the installed language and follows its updates: `sigil lint` and `sigil check`
+  say so in one line beside their summary, which is no diagnostic and moves no exit
+  code.
+- **A spec names its version.** A `#!spec` with none is lint SGL004 (warn), which
+  gives the line to write, and `sigil export` refuses it: the export's manifest
+  records the language it was compiled against. Promoting a document to spec writes
+  the version.
+- **A document newer than the tool** is lint SGL006: a warning that names both
+  versions and says to update sigil, an error in `#!spec` (so the export refuses
+  it).
+- **A document older than the tool** reads as it always did and gets no diagnostic,
+  unless a language release between the two changed how existing documents read.
+  Then it is lint SGL007 (warn): re-check it, re-export it and write the new
+  version. The changelog of such a release says what to re-check.
+- **A version that is not two numbers** (`#!spec 0.8.1`, `#!spec v1`) is lint SGL005
+  (error). Any other text after the mode word or the version is SGL001, as before.
 
 ### System kind (`#%`)
 
@@ -1492,7 +1524,7 @@ describes. The kind decides which groups of composition checks apply, so a desig
 is not asked to answer risks its kind cannot have:
 
 ```
-#!spec
+#!spec 0.8
 #% daemon
 ```
 
@@ -1713,9 +1745,11 @@ catalog, with a flagged and a declared example for every rule, is
 
 ## Ready to export
 
-A `#!spec` document that is final can be exported as a build skeleton
+A `#!spec` document that is final and names its language version (`#!spec 0.8`) can
+be exported as a build skeleton
 (`sigil export SPEC --out DIR`, see [`docs/tools.md`](./docs/tools.md)): a folder per
-**system**, a file per component, and a manifest whose hashes are the contract. The
+**system**, a file per component, and a manifest whose hashes are the contract and
+which records that language version. The
 systems are read off the document; there is no syntax for them:
 
 - every expansion `X := { … }` is a system named `X`, holding the nodes of its body.
@@ -1982,7 +2016,7 @@ to keep it small: use units and slices.
 Canonical ordering. Two documents in SNF can be diffed line-by-line for structural comparison.
 
 **Document order:**
-1. Mode declaration (`#!spec` / `#!sketch` / `#!craft`)
+1. Mode declaration (`#!spec` / `#!sketch` / `#!craft`, with its language version when it names one)
 2. Any dialect-defined document header blocks (see "Dialects"), in the order the dialect specifies
 3. Alias cluster (role / type definitions)
 4. Sections in strict **L1 → Lk** order (general → specific, depth increases down the file)
@@ -2239,7 +2273,7 @@ the interfaces of `{Doc}` itself and of every part a flow carrying it touches:
 
 12. **Encoding algorithms or data-structure internals.** Sigil describes the wiring between components, not their internals. If a user asks "how should `[Sorter]` sort?" the answer is not more Sigil — it's prose or code. Declare `[Sorter]` with its inputs/outputs and treat its internals as opaque. This boundary is what keeps Sigil language-agnostic.
 
-13. **Mode declaration with trailing text.** The mode line is exactly `#!spec`, `#!sketch`, or `#!craft` — no title, no name after it; the system's kind goes on its own `#%` line below it (see "System kind"). A document title belongs in a section header: `--- System Name ---`. Wrong: `#!spec agent-memory`. Right: `#!spec\n\n--- agent-memory ---`.
+13. **Mode declaration with trailing text.** The mode line is exactly `#!spec`, `#!sketch`, or `#!craft`, and after it at most the language version (`#!spec 0.8`) — no title, no name after it; the system's kind goes on its own `#%` line below it (see "System kind"). A document title belongs in a section header: `--- System Name ---`. Wrong: `#!spec agent-memory`. Right: `#!spec\n\n--- agent-memory ---`.
 
 14. **Writing prose verbs inside flow lines.** Every connector between glyphs must be an arrow (`->`, `~>`, `=>`, `!>`, `?>`, `*>`, `<->`). Do not write English verbs like "excludes", "surfaces", "returns", "calls", "reads" as if they were operators. Wrong: `[MCP] excludes (superseded) ∪ (retracted)`. Right: model the filter as an invariant (`[MCP] @inv excludes({Entity}.state ∈ {superseded, retracted})`), a branch, or a comment — never inline prose posing as notation.
 
@@ -2262,7 +2296,8 @@ The core grammar. A dialect's grammar addendum extends `stmt`, `entity`, `mod` a
 
 ```
 doc         := mode? stmt*
-mode        := '#!spec' | '#!sketch' | '#!craft'
+mode        := ('#!spec' | '#!sketch' | '#!craft') (' ' version)?
+version     := INT '.' INT              # the language version (see "Modes")
 stmt        := entity | flow | alias | block | state-block
              | loop-block | parallel-block | branch-block
              | section | note | comp-tree

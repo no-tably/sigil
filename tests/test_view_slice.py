@@ -91,7 +91,7 @@ class TestOnce(unittest.TestCase):
 
 
 class _Doc(unittest.TestCase):
-    TEXT = ("#!spec\n--- A ---\n[A] -> [B] : go(\n--- B ---\n[C] -> [D] : x(\n"
+    TEXT = ("#!spec 0.8\n--- A ---\n[A] -> [B] : go(\n--- B ---\n[C] -> [D] : x(\n"
             "[C] -> [E] : y(\n")
 
     def setUp(self):
@@ -320,7 +320,7 @@ class TestKeys(unittest.TestCase):
 
 
 class TestReload(_Doc):
-    TEXT = "#!spec\n--- Act ---\n[A] -> [B]\n--- Other ---\n[C] -> [D]\n"
+    TEXT = "#!spec 0.8\n--- Act ---\n[A] -> [B]\n--- Other ---\n[C] -> [D]\n"
 
     def test_a_renamed_section_falls_back_with_a_footer_row(self):
         st = app.ViewState(self.path, do_lint=False, view="graph", focus="Act")

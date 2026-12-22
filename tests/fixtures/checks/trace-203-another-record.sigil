@@ -3,7 +3,7 @@
 # them. The second `<Paid>` begins another order; this one does not drop it
 # (RFC 0006).
 # expect: (none)
-#!spec
+#!spec 0.8
 [Shop] ~> <Paid>
 [Shop] ~> <Paid>
 {Order} @inv unique(order_id)

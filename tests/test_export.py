@@ -23,7 +23,7 @@ SIGIL = _DIR / "bin" / "sigil"
 FIXTURES = _DIR / "tests" / "fixtures" / "checks"
 
 READY = """\
-#!spec
+#!spec 0.8
 # a shop and its billing
 
 (User) -> [Shop] : buy({Order}) => {Receipt}
@@ -41,7 +41,7 @@ READY = """\
 
 # The same spec reformatted and reordered: no system file may change.
 REORDERED = """\
-#!spec
+#!spec 0.8
 # a shop and its billing
 
 [Billing] := {   # accepts: unit-cycle — the ledger records into the shop it bills for
@@ -117,7 +117,7 @@ class TestGate(unittest.TestCase):
                 lines = self.gate(READY.replace("#!spec", f"#!{mode}"))
                 self.assertEqual(len(lines), 1)
                 self.assertIn(f"#!{mode}", lines[0])
-        self.assertIn("#!sketch", self.gate(READY.replace("#!spec\n", ""))[0])
+        self.assertIn("#!sketch", self.gate(READY.replace("#!spec 0.8\n", ""))[0])
 
     def test_lint_error_blocks(self):
         lines = self.gate(READY + "[Shop] := {\n  [Loose] -> [Cart] : {Order}\n")

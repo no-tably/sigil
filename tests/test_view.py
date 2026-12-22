@@ -133,7 +133,7 @@ class TestOnce(unittest.TestCase):
         return status, buf.getvalue()
 
     def test_once_ok(self):
-        status, out = self._run("#!spec\n[A] -> [B] : {Req}\n", "--payloads", "--graph")
+        status, out = self._run("#!spec 0.8\n[A] -> [B] : {Req}\n", "--payloads", "--graph")
         self.assertEqual(status, 0)
         self.assertIn("┆ {Req} ┆", out)                     # a chip on the edge
         self.assertIn("lint: OK", out)
@@ -141,7 +141,7 @@ class TestOnce(unittest.TestCase):
 
     def test_once_lint_error_exit_status(self):
         # A hole in #!spec mode is a lint error.
-        status, out = self._run("#!spec\n[?] -> [B]\n")
+        status, out = self._run("#!spec 0.8\n[?] -> [B]\n")
         self.assertEqual(status, 1)
         self.assertIn("error:", out)
 
@@ -221,7 +221,7 @@ class TestLiveView(unittest.TestCase):
         self.assertEqual(list(view.parse_keys("\x1b[Ajq\x1b[6~")), ["up", "j", "quit", "pgdn"])
 
     def test_lint_panel_and_error_count(self):
-        self.path.write_text("#!spec\n[?] -> [B]\n")
+        self.path.write_text("#!spec 0.8\n[?] -> [B]\n")
         st = view.ViewState(self.path)
         st.reload(force=True)
         frame = plain(st.frame(120, 30))

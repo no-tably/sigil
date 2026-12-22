@@ -3,7 +3,7 @@
 # The run judges `<C>` against that heading state; the check must not replay the
 # in-flight `<A>` a second time (it would step X -<A>-> Z -<C>-> W, no drop).
 # expect: error:11:SGC203
-#!spec
+#!spec 0.8
 (User) -> [Shop] : go()
 [Shop] -> <A>
 [Shop] -> <C>

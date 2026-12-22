@@ -2,6 +2,6 @@
 # write races with its own copies. The static half reports it (the trace half
 # agrees and is merged into it).
 # expect: warn:7:SGC204
-#!spec
+#!spec 0.8
 (User)×3 -> [Api] : go()
 [Api] -> |Doc| : put({Doc})

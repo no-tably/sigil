@@ -185,7 +185,7 @@ class Generics(unittest.TestCase):
         self.assertEqual([t.event for t in g.triggers], ["Msg_T__event"])
 
     def test_lint_agrees_and_roles_resolve(self):
-        doc = ("#!spec\n[Worker<N>]\n[Coord]\n|Tasks| @read(Worker) @write(Coord)\n"
+        doc = ("#!spec 0.8\n[Worker<N>]\n[Coord]\n|Tasks| @read(Worker) @write(Coord)\n"
                "[Api] -> <Msg<T>> -> [Cache<K,V>]\n")
         r = subprocess.run([sys.executable, str(SIGIL), "lint", "-"], input=doc,
                            capture_output=True, text=True)

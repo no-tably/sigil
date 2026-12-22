@@ -190,6 +190,17 @@ def deep_lines(diagnostics: list, report) -> list:
         visible(f.accepted_text()) for f in report.acknowledged]
 
 
+def language_note(text: str) -> None:
+    """Print, on stderr, the one line a sketch or craft document with no language
+    version gets from `sigil lint` and `sigil check` (language.unversioned_note):
+    a line beside the summary, no diagnostic, so no exit code reads it."""
+    from sigil.core import language
+    from sigil.core.lex import split_lines
+    note = language.unversioned_note(split_lines(text))
+    if note:
+        print(note, file=sys.stderr)
+
+
 def _report_lint(result, lint) -> int:
     """Print the plain lint report of `result` (a LintResult); its exit code."""
     if not result.diagnostics:
@@ -232,14 +243,18 @@ def _lint(argv: list, dialect) -> int:
     base = None if a.file == "-" else Path(a.file).resolve().parent
     linted = lint.lint_reading(text, dialect=loaded, base=base, deep=a.deep)
     if not a.deep:
-        return _report_lint(linted.result, lint)
+        code = _report_lint(linted.result, lint)
+        language_note(text)
+        return code
     from sigil.analyse import check
     try:                                 # check judges lint's reading and model
         report = check.check(text, dialect=loaded, walk=linted.walk, graph=linted.graph)
     except ValueError as exc:            # a refused rule pack or registry
         say("lint", f"--deep: {exc}")
         return 2
-    return _report_deep(linted.result, report, lint, check)
+    code = _report_deep(linted.result, report, lint, check)
+    language_note(text)
+    return code
 
 
 # ---------------------------------------------------------------------------
@@ -344,6 +359,7 @@ def _check(argv: list, dialect) -> int:
         out = [visible(line) for line in check.format_lines(report, a.all)]
         print("\n".join(out) if out else "sigil check: OK (no findings)")
         print(check.summary(report), file=sys.stderr)
+        language_note(text)
     return report.exit_code()
 
 
@@ -580,7 +596,8 @@ def _export_folder(argv: list, dialect) -> int:
                     "system, a file per component, manifest.json as the contract.",
         epilog="With --mermaid it draws FILE as a Mermaid chart instead "
                "(`sigil export FILE --mermaid --help`).")
-    ap.add_argument("spec", help="a .sigil file whose mode line is #!spec")
+    ap.add_argument("spec", help="a .sigil file whose mode line is #!spec and the "
+                                 "language version (#!spec N.N)")
     ap.add_argument("--out", required=True, metavar="DIR",
                     help="the export folder (empty, or an earlier export)")
     _name_flag(ap)

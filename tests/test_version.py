@@ -22,7 +22,7 @@ from sigil.publish import delta as export_delta  # noqa: E402
 import golden  # noqa: E402
 
 READY = """\
-#!spec
+#!spec 0.8
 # a shop and its billing
 
 (User) -> [Shop] : buy({Order}) => {Receipt}

@@ -52,17 +52,17 @@ class SpacedShapes(unittest.TestCase):
         for body in ("{ a, b: {X}, c: {Y} }", "{a, b: {X}, c: {Y}}",
                      "{a, b: {X}, c: {Y}} @inv unique(a)"):
             with self.subTest(body=body):
-                text = f"#!spec\n{{X}} := {{ a }}\n{{Y}} := {{ a }}\n{{S}} := {body}\n" \
+                text = f"#!spec 0.8\n{{X}} := {{ a }}\n{{Y}} := {{ a }}\n{{S}} := {body}\n" \
                        "[A] -> [B] : f({S})\n"
                 self.assertEqual(lint.lint(text).diagnostics, [])
 
     def test_the_unspaced_body_is_a_shape(self):
         for body in ("{a, b: {X}}", "{ a, b: {X} }"):
             with self.subTest(body=body):
-                g = parse_document(f"#!spec\n{{S}} := {body}\n[A] -> [B] : f({{S}})\n")
+                g = parse_document(f"#!spec 0.8\n{{S}} := {body}\n[A] -> [B] : f({{S}})\n")
                 self.assertEqual([f.name for f in g.shapes["S_data"]], ["a", "b"])
                 # SGL194 now knows its fields
-                self.assertEqual(found(f"#!spec\n{{S}} := {body}\n[A] -> [B] : f({{S}}.zz)\n",
+                self.assertEqual(found(f"#!spec 0.8\n{{S}} := {body}\n[A] -> [B] : f({{S}}.zz)\n",
                                        "SGL194"), [("warn", 3)])
 
 
@@ -70,17 +70,17 @@ class ProseHeavy(unittest.TestCase):
     """D3: SGL196."""
 
     def test_comment_share_over_a_third_is_one_document_finding(self):
-        text = "#!spec\n# one\n# two\n[A] -> [B]\n"
+        text = "#!spec 0.8\n# one\n# two\n[A] -> [B]\n"
         self.assertEqual(found(text, "SGL196"), [("info", 1)])
-        self.assertEqual(found("#!spec\n# one\n[A] -> [B]\n[B] -> [C]\n", "SGL196"), [])
+        self.assertEqual(found("#!spec 0.8\n# one\n[A] -> [B]\n[B] -> [C]\n", "SGL196"), [])
 
     def test_a_run_over_twelve_lines_is_a_finding_at_its_first_line(self):
         code = "".join(f"[A{i}] -> [B{i}]\n" for i in range(40))
         run = lambda n: "".join(f"# line {i}\n" for i in range(n))
-        self.assertEqual(found(f"#!spec\n{code}{run(13)}{code}", "SGL196"), [("info", 42)])
-        self.assertEqual(found(f"#!spec\n{code}{run(12)}{code}", "SGL196"), [])
+        self.assertEqual(found(f"#!spec 0.8\n{code}{run(13)}{code}", "SGL196"), [("info", 42)])
+        self.assertEqual(found(f"#!spec 0.8\n{code}{run(12)}{code}", "SGL196"), [])
         # a blank line ends a run
-        self.assertEqual(found(f"#!spec\n{code}{run(7)}\n{run(7)}{code}", "SGL196"), [])
+        self.assertEqual(found(f"#!spec 0.8\n{code}{run(7)}\n{run(7)}{code}", "SGL196"), [])
 
     def test_a_section_that_draws_nothing(self):
         code = "".join(f"[A{i}] -> [B{i}]\n" for i in range(10))
@@ -90,7 +90,7 @@ class ProseHeavy(unittest.TestCase):
     def test_info_in_every_mode_and_acks_links_are_no_prose(self):
         for mode in ("#!spec", "#!sketch", "#!craft"):
             self.assertEqual(found(f"{mode}\n# a\n# b\n[A] -> [B]\n", "SGL196"), [("info", 1)])
-        text = ("#!spec\n# accepts: large-unit — fine\n# see: x.md\n# shared: o.sigil\n"
+        text = ("#!spec 0.8\n# accepts: large-unit — fine\n# see: x.md\n# shared: o.sigil\n"
                 "[A] -> [B]\n")
         self.assertEqual(found(text, "SGL196"), [])
         self.assertEqual(parse_document(text).prose, ())
@@ -104,19 +104,19 @@ class ProseDefinition(unittest.TestCase):
         self.assertEqual(found(text, "SGL197"), [("warn", 2)])
 
     def test_modifiers_glyphs_and_one_word_stay_clean(self):
-        text = ("#!spec\nretry := @after(1s)\n[Cache] := {Summary} store\nalias := other\n"
+        text = ("#!spec 0.8\nretry := @after(1s)\n[Cache] := {Summary} store\nalias := other\n"
                 "[A] -> [Cache] : get() ×3 retry\n")
         self.assertEqual(found(text, "SGL197"), [])
 
     def test_store_and_event_heads_and_an_aside_are_prose_too(self):
-        text = ("#!spec\n[A] -> |PROV| : put({X})\n"
+        text = ("#!spec 0.8\n[A] -> |PROV| : put({X})\n"
                 "|PROV| := immutable time-indexed JSON-LD store\n"
                 "<Ev> := some words here\n"
                 "[MCP.r] := read-path semantic interface (hydration)\n")
         self.assertEqual(found(text, "SGL197"), [("warn", 3), ("warn", 4), ("warn", 5)])
 
     def test_a_call_or_one_word_with_an_aside_stays_clean(self):
-        text = "#!spec\n[X] := foo (bar)\n[Z] := run() now\n[A] -> [X]\n"
+        text = "#!spec 0.8\n[X] := foo (bar)\n[Z] := run() now\n[A] -> [X]\n"
         self.assertEqual(found(text, "SGL197"), [])
 
 
@@ -128,32 +128,32 @@ class DeadEndRoutes(unittest.TestCase):
             "[B] -> [F] !> [Unit]\n[Unit] := {\n  [X] -> [Y]\n}\n")
 
     def test_one_finding_per_target_warn_in_spec(self):
-        self.assertEqual(found("#!spec\n" + self.TEXT, "SGL198"), [("warn", 2)])
+        self.assertEqual(found("#!spec 0.8\n" + self.TEXT, "SGL198"), [("warn", 2)])
         self.assertEqual(found("#!craft\n" + self.TEXT, "SGL198"), [("info", 2)])
         self.assertEqual(found("#!sketch\n" + self.TEXT, "SGL198"), [("info", 2)])
 
     def test_a_composition_subtree_or_a_machine_is_no_dead_end(self):
-        bare = "#!spec\n[A] -> [B] !> [Handler]\n[Handler]\n"
+        bare = "#!spec 0.8\n[A] -> [B] !> [Handler]\n[Handler]\n"
         self.assertEqual(found(bare, "SGL198"), [("warn", 2)])
         self.assertEqual(found(bare + "  \\-> [Part]\n", "SGL198"), [])
-        self.assertEqual(found("#!spec\n[A] -> [B] !> [M]\nstate [M] {\n"
+        self.assertEqual(found("#!spec 0.8\n[A] -> [B] !> [M]\nstate [M] {\n"
                                "  Idle -<Go>-> Busy\n}\n", "SGL198"), [])
 
     def test_an_implied_edge_is_no_flow_out(self):
         # `=> <Done>` makes [H] emit <Done>: implied, so [H] still drops the error
-        text = "#!spec\n[A] -> [B] !> [H]\n[A] -> [H] : f() => <Done>\n"
+        text = "#!spec 0.8\n[A] -> [B] !> [H]\n[A] -> [H] : f() => <Done>\n"
         self.assertTrue(any(e.src == "H_service" and e.implied
                             for e in parse_document(text).edges))
         self.assertEqual(found(text, "SGL198"), [("warn", 2)])
 
 
     def test_a_route_that_calls_the_component_is_a_compensation(self):
-        text = ("#!spec\n[A] -> [Inventory] : hold({Order}) => {Hold}\n"
+        text = ("#!spec 0.8\n[A] -> [Inventory] : hold({Order}) => {Hold}\n"
                 "[A] -> [Pay] : charge({Order})\n  !> [Inventory] : release({Hold})\n")
         self.assertEqual(found(text, "SGL198"), [])
 
     def test_the_fix_offers_an_outcome_event_or_the_call(self):
-        res = lint.lint("#!spec\n[A] -> [B] !> [Rejected]\n")
+        res = lint.lint("#!spec 0.8\n[A] -> [B] !> [Rejected]\n")
         msg = next(d.message for d in res.diagnostics if d.rule == "SGL198")
         self.assertIn("`!> <Rejected>` if [Rejected] is one", msg)
         self.assertIn("`!> [Rejected] : op(…)`", msg)
@@ -168,7 +168,7 @@ class SeeLinks(unittest.TestCase):
         self.assertIsNone(see_link("we see: nothing"))
 
     def test_a_note_keeps_the_links_of_its_comment_lines(self):
-        g = parse_document("#!spec\n# The API.\n# see: a.md#b\n# Callers see: nothing much.\n"
+        g = parse_document("#!spec 0.8\n# The API.\n# see: a.md#b\n# Callers see: nothing much.\n"
                            "[Api] -> [Db]  # see: c.md, then\n")
         self.assertEqual([n.links for n in g.notes], [("a.md#b",), ("c.md",)])
 
@@ -176,7 +176,7 @@ class SeeLinks(unittest.TestCase):
         # one reader: lint never checks `nothing`, so the export lists no link
         with tempfile.TemporaryDirectory() as tmp:
             spec = Path(tmp) / "a.sigil"
-            spec.write_text("#!spec\n# Callers see: nothing much here.\n[C] -> [D]\n")
+            spec.write_text("#!spec 0.8\n# Callers see: nothing much here.\n[C] -> [D]\n")
             self.assertEqual(found(spec.read_text(), "SGL199", base=Path(tmp)), [])
             out = Path(tmp) / "out"
             p = subprocess.run([sys.executable, str(SIGIL), "export", str(spec), "--out",
@@ -189,7 +189,7 @@ class SeeLinks(unittest.TestCase):
             base = Path(tmp)
             (base / "docs").mkdir()
             (base / "docs" / "x.md").write_text("# x\n")
-            text = ("#!spec\n# see: docs/x.md#a\n[A] -> [B]\n# see: missing.md\n[B] -> [C]\n"
+            text = ("#!spec 0.8\n# see: docs/x.md#a\n[A] -> [B]\n# see: missing.md\n[B] -> [C]\n"
                     "# see: https://example.com/x\n[C] -> [D]\n")
             self.assertEqual(found(text, "SGL199", base=base), [("warn", 4)])
             self.assertEqual(found(text, "SGL199"), [])
@@ -199,7 +199,7 @@ class SeeLinks(unittest.TestCase):
             base = Path(tmp)
             (base / "limits.md").write_text("# limits\n")
             spec = base / "a.sigil"
-            spec.write_text("#!spec\n# The API.\n# see: limits.md#rate\n"
+            spec.write_text("#!spec 0.8\n# The API.\n# see: limits.md#rate\n"
                             "[Api] -> [Db] : get() => {Row}\n# see: gone.md\n[Db] -> [Log]\n")
             p = subprocess.run([sys.executable, str(SIGIL), "lint", str(spec)],
                                capture_output=True, text=True)
@@ -215,7 +215,7 @@ class SeeLinks(unittest.TestCase):
     def test_the_view_lints_beside_the_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             spec = Path(tmp) / "a.sigil"
-            spec.write_text("#!spec\n# see: gone.md\n[A] -> [B]\n")
+            spec.write_text("#!spec 0.8\n# see: gone.md\n[A] -> [B]\n")
             p = subprocess.run([sys.executable, str(SIGIL), "view", str(spec), "--once",
                                 "--tree"], capture_output=True, text=True)
             self.assertIn("SGL199", p.stdout)
@@ -226,16 +226,16 @@ class LimitDefault(unittest.TestCase):
     """D8: SGL097."""
 
     def test_a_limit_at_its_default(self):
-        self.assertEqual(found("#!spec\n#% job iterations=2\n[A] -> [B]\n", "SGL097"),
+        self.assertEqual(found("#!spec 0.8\n#% job iterations=2\n[A] -> [B]\n", "SGL097"),
                          [("info", 2)])
-        self.assertEqual(found("#!spec\n#% job iterations=3 frames=2000\n[A] -> [B]\n",
+        self.assertEqual(found("#!spec 0.8\n#% job iterations=3 frames=2000\n[A] -> [B]\n",
                                "SGL097"), [])
 
 
 class SharedContract(unittest.TestCase):
     """D7: SGL098, `lint --deep` only."""
 
-    A = ("#!spec\n[A] -> |Config| : read() => {Settings}\n[A] ~> <Saved>\n\n"
+    A = ("#!spec 0.8\n[A] -> |Config| : read() => {Settings}\n[A] ~> <Saved>\n\n"
          "--- Contract ---\n# shared: b.sigil\n~|Config|   @read(A)\n"
          "{Settings} := { max, budget?, spec: {Spec} }\n{Spec} := { name }\n<Saved>\n")
 
@@ -268,7 +268,7 @@ class AcknowledgementsAreNoNotes(unittest.TestCase):
     """E10."""
 
     def test_header_and_trailing_acks_make_no_note(self):
-        g = parse_document("#!spec\n# The system.\n\n# accepts: large-unit — fine\n\n"
+        g = parse_document("#!spec 0.8\n# The system.\n\n# accepts: large-unit — fine\n\n"
                            "# about A\n# accepts: unit-cycle — ok\n[A] -> [B]   # accepts: x — y\n")
         self.assertEqual([(n.node, n.text) for n in g.notes],
                          [(None, "The system."), ("A_service", "about A")])
@@ -277,7 +277,7 @@ class AcknowledgementsAreNoNotes(unittest.TestCase):
 class Slices(unittest.TestCase):
     """D5, D9."""
 
-    TEXT = ("#!spec\n--- L1: Top ---\n# words\n[Core] := {\n  [Api] -> [Db]\n"
+    TEXT = ("#!spec 0.8\n--- L1: Top ---\n# words\n[Core] := {\n  [Api] -> [Db]\n"
             "  [Disp] -> [Q]\n}\n--- L2: Disp ---\n# the dispatcher\n[Disp] := {\n"
             "  [H] -> [R]\n  [R] -> [S]\n}\n")
 
@@ -290,7 +290,7 @@ class Slices(unittest.TestCase):
 
     def test_a_section_aliases_its_nested_unit_and_focus_draws_it(self):
         # [Api] is written in [Core] and defined at the top: its unit is Core's
-        g = parse_document("#!spec\n--- L2: Core ---\n[Core] := {\n  [Api] -> [Db]\n"
+        g = parse_document("#!spec 0.8\n--- L2: Core ---\n[Core] := {\n  [Api] -> [Db]\n"
                            "  [X] -> [Y]\n}\n--- L3: Api ---\n# words\n[Api] := {\n"
                            "  [H] -> [Q]\n  [Q] -> [R]\n}\n")
         sec = next(c for c in sl.candidates(g) if c.name == "L3: Api")

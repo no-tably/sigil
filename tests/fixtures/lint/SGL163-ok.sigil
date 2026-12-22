@@ -1,6 +1,6 @@
 # expect: none
 # SGL163 loop without a bound modifier — catalog §8 L30
-#!spec
+#!spec 0.8
 loop @while |Q|.nonempty {
   [Worker] -> |Q| : pop => {Job}
 }

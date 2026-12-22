@@ -44,9 +44,9 @@ contexts:
     - include: bare-name
 
   comments:
-    # Mode line: a line-leading `#!` holds the whole line (sigil.core.lex
-    # .is_mode_line; trailing text is lint's SGL001, still the mode line) —
-    # first-class (gold).
+    # Mode line: a line-leading `#!` holds the whole line, its language
+    # version too (`#!spec 0.8`; sigil.core.lex.is_mode_line; trailing text is
+    # lint's SGL001, still the mode line) — first-class (gold).
     - match: '^\s*#!.*$'
       scope: keyword.other.sigil.shebang
     # Section header `--- [L<n>:] Name ---` — split rails / level / name.

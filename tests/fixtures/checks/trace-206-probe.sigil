@@ -2,7 +2,7 @@
 # reached on the happy path; each deposits and goes on, the last arrival fires
 # [C]. Quiet.
 # expect: (none)
-#!spec
+#!spec 0.8
 [S] -> [A] : a()
 [S] -> [B] : b()
 [A] & [B] -> [C] : go()

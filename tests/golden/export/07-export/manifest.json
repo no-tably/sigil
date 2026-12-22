@@ -1,8 +1,9 @@
 {
   "sigil_export": 1,
   "sigil": "VERSION",
+  "language": "0.8",
   "spec": "07-export.sigil",
-  "spec_hash": "42c36c489b8429a2",
+  "spec_hash": "6be543dee6c80af0",
   "top": "07-export",
   "systems": {
     "07-export": {

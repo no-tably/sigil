@@ -3,7 +3,7 @@
 # orders nothing; this is reported, never passed (catalog SGC204). The write is
 # declared, so the finding is exact.
 # expect: error:13:SGC204
-#!spec
+#!spec 0.8
 (User) -> [Api] : go()
 [Api] *> [A] & [B] : run()
 [A] -> [W] : save()

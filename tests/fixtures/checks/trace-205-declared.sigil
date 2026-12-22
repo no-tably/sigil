@@ -1,6 +1,6 @@
 # SGC205 ordering-unstated — the flagged design with the order stated.
 # expect: (none)
-#!spec
+#!spec 0.8
 [Payments] ~> <Paid>
 [Checkout] ~> <Placed>
 state {Order} {

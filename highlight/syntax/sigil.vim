@@ -120,8 +120,9 @@ syn region sigilSecName matchgroup=sigilSecRail
       \ start="^-\{3,}" end="-\{3,}\s*$\|$" keepend oneline
       \ contains=sigilSecLevel
 syn match sigilSecLevel "\<L\d\+\>\s*:\?" contained
-" Mode line: a line-leading `#!` holds the whole line (sigil.core.lex
-" .is_mode_line; trailing text is lint's SGL001, still the mode line).
+" Mode line: a line-leading `#!` holds the whole line, its language version too
+" (`#!spec 0.8`; sigil.core.lex.is_mode_line; trailing text is lint's SGL001,
+" still the mode line).
 syn match sigilShebang "^\s*\zs#!.*$"
 " Kind line `#% …` (sigil.core.kinds): the mark first-class, its known words
 " keywords, other words plain; a `#` ends it (a comment).

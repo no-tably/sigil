@@ -1,0 +1,5 @@
+# expect: none
+# a sketch that names the language version it is written for
+#!sketch 0.8
+(User) -> [Shop] : buy({Order}) => {Receipt}
+[Shop] -> |Orders| : save({Order}) => {Ack}

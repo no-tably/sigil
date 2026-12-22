@@ -1,6 +1,6 @@
 # expect: SGL122@4 SGL122@5 SGL122@6 SGL122@7
 # SGL122 stray or mismatched closer — catalog §8 L10, L11, L27
-#!spec
+#!spec 0.8
 [A]] -> [B]
 [A} -> [B]
 [A] -> [B])

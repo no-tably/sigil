@@ -1,6 +1,6 @@
 # expect: none
 # SGL162 empty block — catalog §8 L31
-#!spec
+#!spec 0.8
 branch on {Request}.kind {
   read  => [Reader]  -> |DB|
   _     => <Rejected>

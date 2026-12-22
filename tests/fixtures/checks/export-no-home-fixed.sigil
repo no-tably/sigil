@@ -1,4 +1,4 @@
-#!spec
+#!spec 0.8
 # SGC401 no-home — |Db| lives in Shop; Billing reaches it through Shop's own call.
 # expect: none
 

@@ -1,7 +1,7 @@
 # SGC206 stalled-join — [B] is reached only when the `?>` is taken, so on the
 # happy path [A]'s deposit is never consumed (catalog §3, Example).
 # expect: error:8:SGC206
-#!spec
+#!spec 0.8
 [S] -> [A] : a()
 [S] ?> [B] : b()
 

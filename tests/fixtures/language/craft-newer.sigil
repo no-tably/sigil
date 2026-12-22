@@ -1,0 +1,5 @@
+# expect: warn:3:SGL006
+# a craft document written for a language no sigil reads yet
+#!craft 999.0
+(User) -> [Shop] : buy({Order}) => {Receipt}
+[Shop] -> |Orders| : save({Order}) => {Ack}

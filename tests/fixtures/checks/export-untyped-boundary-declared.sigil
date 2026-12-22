@@ -1,4 +1,4 @@
-#!spec
+#!spec 0.8
 # SGC402 untyped-boundary — acknowledged: the call's return is the bare status.
 # expect: none
 

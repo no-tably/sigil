@@ -1,6 +1,6 @@
 # expect: none
 # SGL120 unclosed glyph — catalog §8 L1, L5–L9, L43, L47, L48
-#!spec
+#!spec 0.8
 [Broken] -> [Fixed]
 [A] -> {B}
 [A] ~> <B>

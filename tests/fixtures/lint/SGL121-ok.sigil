@@ -1,5 +1,5 @@
 # expect: none
 # SGL121 empty glyph — catalog §8 L12
-#!spec
+#!spec 0.8
 [_] -> [B]
 [Worker] -> run()

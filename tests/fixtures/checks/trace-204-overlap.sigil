@@ -3,7 +3,7 @@
 # overlap; an overlap run (`Bob@t`: Bob starting while Alice's episode runs) has
 # both holding it at once. The witness names that run.
 # expect: error:13:SGC204
-#!spec
+#!spec 0.8
 (Alice) -> [Editor] : save()
 (Bob) -> [Sync] : pull()
 [Editor] -> [W] : save()

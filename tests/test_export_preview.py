@@ -30,7 +30,7 @@ SKETCH = """\
 """
 
 READY = """\
-#!spec
+#!spec 0.8
 (User) -> [Shop] : buy({Order}) => {Receipt}
 [Shop] -> [Billing] : charge({Order}) => {Receipt}
 
@@ -83,7 +83,7 @@ class PromotionPreview(Tmp):
         for mode in ("sketch", "craft"):
             with self.subTest(mode=mode):
                 text = SKETCH.replace("#!sketch", f"#!{mode}")
-                promoted = SKETCH.replace("#!sketch", "#!spec")
+                promoted = SKETCH.replace("#!sketch", exporter.language.as_spec_line([]))
                 got = exporter.gate(text, None, lint, check)
                 self.assertIn(f"`#!{mode}`", got[0])
                 self.assertEqual(exporter.preview(text, None, lint, check), (True, got[1:]))
@@ -118,8 +118,9 @@ class PromotionPreview(Tmp):
 
     def test_as_spec_keeps_every_other_line(self):
         text = "# header\n\n#!craft\n[A] -> [B]\r\n[B] -> [C]"
-        self.assertEqual(exporter.as_spec(text), "# header\n\n#!spec\n[A] -> [B]\n[B] -> [C]\n")
-        self.assertEqual(exporter.as_spec("[A] -> [B]\n"), "#!spec\n[A] -> [B]\n")
+        spec = exporter.language.as_spec_line([])      # `#!spec` and the installed language
+        self.assertEqual(exporter.as_spec(text), f"# header\n\n{spec}\n[A] -> [B]\n[B] -> [C]\n")
+        self.assertEqual(exporter.as_spec("[A] -> [B]\n"), f"{spec}\n[A] -> [B]\n")
 
 
 class RenamedFrom(Tmp):

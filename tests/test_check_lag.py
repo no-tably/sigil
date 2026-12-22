@@ -24,7 +24,7 @@ RULES = ("lag-bound-unmet", "inv-contradicted", "inv-dangling", "inv-unchecked",
 
 # A read model: the projector follows the log's events and keeps the summary.
 READ_MODEL = """
-    #!spec
+    #!spec 0.8
     (Client) -> [Orders] : place({Order})
     [Orders] -> |Log| : append({Order})
     |Log| ~> <Placed>
@@ -126,7 +126,7 @@ class LagBound(unittest.TestCase):
 
     def test_a_failure_route_into_the_store_is_not_a_write_that_fills_it(self):
         text = """
-            #!spec
+            #!spec 0.8
             (Client) -> [Worker] : run({Job}) @timeout(30s)
                      !> |Dead|
             |Dead| @inv consistent(lag<1s)
@@ -181,7 +181,7 @@ class Answers(unittest.TestCase):
 
     def test_it_answers_stale_read(self):
         text = """
-            #!spec
+            #!spec 0.8
             (User) -> [Api] : save({Doc})
             [Api] -> |Primary| : put({Doc})
             |Primary| ~> |Replica|
@@ -193,7 +193,7 @@ class Answers(unittest.TestCase):
 
     def test_it_answers_stale_derived_read(self):
         text = """
-            #!spec
+            #!spec 0.8
             (Client) -> [Orders] : place({Order})
             [Orders] -> |Log| : append({Order})
             [Orders] -> |Summary| : find({Query}) => {Row}

@@ -256,7 +256,7 @@ class TestDialectLoading(unittest.TestCase):
         self.assertIn("unknown sigil dialect", p.stderr)
 
     def test_cli_dialect_flag(self):
-        doc = "#!spec\n[A] -> [B] @shiny\n"
+        doc = "#!spec 0.8\n[A] -> [B] @shiny\n"
         core = subprocess.run([sys.executable, str(SIGIL), "lint", "-"], input=doc,
                               text=True, capture_output=True,
                               env={**os.environ, "SIGIL_DIALECT": ""})

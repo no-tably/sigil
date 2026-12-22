@@ -25,7 +25,7 @@ def rules(text: str):
 
 class BlockStrings(unittest.TestCase):
     def test_block_opening_on_closing_line(self):
-        doc = '#!spec\n[A] -> [B] : """\nx\n""" -> [C] : """\ny\n"""\n'
+        doc = '#!spec 0.8\n[A] -> [B] : """\nx\n""" -> [C] : """\ny\n"""\n'
         self.assertNotIn("SGL170", rules(doc))
         folded = lint.collapse_block_strings(doc.splitlines(), vocab.LintResult())
         self.assertEqual(len(folded), len(doc.splitlines()))
@@ -37,40 +37,40 @@ class BlockStrings(unittest.TestCase):
         self.assertEqual(folded, ['[A] -> [B] : "block-string" -> [C] : "block-string"'])
 
     def test_unterminated_still_reported(self):
-        self.assertIn("SGL170", rules('#!spec\n[A] -> [B] : """\nx\n'))
+        self.assertIn("SGL170", rules('#!spec 0.8\n[A] -> [B] : """\nx\n'))
 
 
 class StateBlocks(unittest.TestCase):
     def test_generic_owner_is_a_state_block(self):
-        self.assertIn("SGL090", rules("#!spec\nstate {Job<T>} {\n  a -<go> b\n}\n"))
+        self.assertIn("SGL090", rules("#!spec 0.8\nstate {Job<T>} {\n  a -<go> b\n}\n"))
 
     def test_plain_owner_still_checked(self):
-        self.assertIn("SGL090", rules("#!spec\nstate {Job} {\n  a -<go> b\n}\n"))
+        self.assertIn("SGL090", rules("#!spec 0.8\nstate {Job} {\n  a -<go> b\n}\n"))
 
     def test_generic_owner_states_not_actors(self):
-        doc = "#!spec\nstate {Job<T>} {\n  (pending) -<go>-> (done)\n}\n"
+        doc = "#!spec 0.8\nstate {Job<T>} {\n  (pending) -<go>-> (done)\n}\n"
         self.assertNotIn("SGL020", rules(doc))
 
 
 class StringsAreInert(unittest.TestCase):
     def test_semicolon_in_string(self):
-        self.assertNotIn("SGL050", rules('#!spec\n[A] -> [B] : "a; b"\n'))
-        self.assertIn("SGL050", rules("#!spec\n[A] -> [B]; [B] -> [C]\n"))
+        self.assertNotIn("SGL050", rules('#!spec 0.8\n[A] -> [B] : "a; b"\n'))
+        self.assertIn("SGL050", rules("#!spec 0.8\n[A] -> [B]; [B] -> [C]\n"))
 
     def test_at_sign_in_string(self):
-        self.assertNotIn("SGL040", rules('#!spec\n[A] -> [B] : "mail ops@example.com"\n'))
+        self.assertNotIn("SGL040", rules('#!spec 0.8\n[A] -> [B] : "mail ops@example.com"\n'))
 
     def test_hole_in_string(self):
-        self.assertNotIn("SGL010", rules('#!spec\n[A] -> [B] : "is [?] set"\n'))
+        self.assertNotIn("SGL010", rules('#!spec 0.8\n[A] -> [B] : "is [?] set"\n'))
 
 
 class ReverseArrow(unittest.TestCase):
     def test_no_invented_match(self):
-        self.assertNotIn("SGL060", rules("#!spec\n[A] <<=- [B]\n"))
+        self.assertNotIn("SGL060", rules("#!spec 0.8\n[A] <<=- [B]\n"))
 
     def test_real_reverse_arrow(self):
-        self.assertIn("SGL060", rules("#!spec\n[A] <- [B]\n"))
-        self.assertNotIn("SGL060", rules("#!spec\n[A] <-> [B]\n"))
+        self.assertIn("SGL060", rules("#!spec 0.8\n[A] <- [B]\n"))
+        self.assertNotIn("SGL060", rules("#!spec 0.8\n[A] <-> [B]\n"))
 
 
 class Arrows(unittest.TestCase):
@@ -110,11 +110,11 @@ class Payloads(unittest.TestCase):
                          [("call()", ["@k"]), ('"a -> b"', ["@t"])])
 
     def test_ambiguous_map_after_a_modifier_or_alias(self):
-        self.assertIn("SGL100", rules("#!spec\n[A] -> [E] : {a b: c} @inv x\n"))
-        self.assertIn("SGL100", rules("#!spec\nRetry := @retry(3)\n[A] -> [E] : {a b: c} ×3 Retry\n"))
+        self.assertIn("SGL100", rules("#!spec 0.8\n[A] -> [E] : {a b: c} @inv x\n"))
+        self.assertIn("SGL100", rules("#!spec 0.8\nRetry := @retry(3)\n[A] -> [E] : {a b: c} ×3 Retry\n"))
 
     def test_bad_op_quoted_without_its_modifier(self):
-        msgs = [d.message for d in lint.lint("#!spec\n[A] -> [B] : op 9x.y() @inv x\n").diagnostics
+        msgs = [d.message for d in lint.lint("#!spec 0.8\n[A] -> [B] : op 9x.y() @inv x\n").diagnostics
                 if d.rule == "SGL102"]
         self.assertEqual(len(msgs), 1)
         self.assertIn("'op 9x.y()'", msgs[0])
@@ -122,13 +122,13 @@ class Payloads(unittest.TestCase):
 
 class Modifiers(unittest.TestCase):
     def test_nearest_match_hint(self):
-        msgs = [d.message for d in lint.lint("#!spec\n[A] -> [B] @timout(5s)\n").diagnostics
+        msgs = [d.message for d in lint.lint("#!spec 0.8\n[A] -> [B] @timout(5s)\n").diagnostics
                 if d.rule == "SGL040"]
         self.assertEqual(len(msgs), 1)
         self.assertIn("Did you mean @timeout?", msgs[0])
 
     def test_accessor_after_glyph(self):
-        self.assertNotIn("SGL040", rules("#!spec\n[A] -> {Concept}@hash\n"))
+        self.assertNotIn("SGL040", rules("#!spec 0.8\n[A] -> {Concept}@hash\n"))
 
 
 class CombiningMarkVerbs(unittest.TestCase):
@@ -150,10 +150,10 @@ class CombiningMarkVerbs(unittest.TestCase):
 
 class ModeLines(unittest.TestCase):
     def test_duplicate_mode_line(self):
-        self.assertIn("SGL080", rules("#!spec\n#!sketch\n[A] -> [B]\n"))
+        self.assertIn("SGL080", rules("#!spec 0.8\n#!sketch\n[A] -> [B]\n"))
 
     def test_single_mode_line_ok(self):
-        self.assertNotIn("SGL080", rules("# header\n#!spec\n[A] -> [B]\n"))
+        self.assertNotIn("SGL080", rules("# header\n#!spec 0.8\n[A] -> [B]\n"))
 
 
 class Main(unittest.TestCase):
@@ -166,7 +166,7 @@ class Main(unittest.TestCase):
 
     def test_stdin_utf8(self):
         p = subprocess.run([sys.executable, str(SIGIL), "lint", "-"],
-                           input="#!spec\n[A] → [B]\n".encode("utf-8"),
+                           input="#!spec 0.8\n[A] → [B]\n".encode("utf-8"),
                            capture_output=True, env={"PYTHONIOENCODING": "ascii"})
         self.assertEqual(p.returncode, 0, p.stderr)
 

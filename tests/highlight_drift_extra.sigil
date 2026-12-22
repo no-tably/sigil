@@ -1,4 +1,4 @@
-#!spec   # a mode line with a trailing comment (lint: SGL001), still the mode line
+#!spec 0.8   # a mode line with its language version and a trailing comment (lint: SGL001), still the mode line
 #% daemon in-process   # the system's kind
 #& header { address: a/b }
 #&probe one two

@@ -2,7 +2,7 @@
 # which has no transition for it. One sender, so no order explains the drop
 # (catalog §3, Example).
 # expect: error:9:SGC203
-#!spec
+#!spec 0.8
 [Shop] ~> <Paid>
 [Shop] ~> <Paid>
 state {Order} {

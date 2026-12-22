@@ -24,7 +24,8 @@ Token families (see `language.md`):
 - `@`-modifiers (`@inv @sla @timeout @fallback @cap @grants @requires @owns
   @borrow @read @write @each @all …`), critical `!`, cardinality `×N`/`xN`,
   stream caps `^N`;
-- mode lines `#!spec`/`#!sketch`/`#!craft`, `#` comments, section headers
+- mode lines `#!spec`/`#!sketch`/`#!craft` (a language version may follow:
+  `#!spec 0.8`), `#` comments, section headers
   `--- [L<n>:] Name ---`;
 - control keywords `state loop parallel branch` (+ `on`, `of`), state-block
   anchors `+` `$` and transitions `-<trigger>->`;
@@ -145,8 +146,9 @@ class SigilLexer(RegexLexer):
             # many lines as its braces take.
             (r'^([ \t]*)(#&)([ \t]*)([^\s~\[\]{}<>()|]*)',
              bygroups(Whitespace, T_Shebang, Whitespace, T_Keyword), 'decl'),
-            # Mode line: a line-leading `#!` holds the whole line
-            # (sigil.core.lex.is_mode_line; trailing text is lint's SGL001).
+            # Mode line: a line-leading `#!` holds the whole line, its
+            # language version too (`#!spec 0.8`; sigil.core.lex.is_mode_line;
+            # trailing text is lint's SGL001).
             (r'^([ \t]*)(#![^\n]*)', bygroups(Whitespace, T_Shebang)),
             (r'[ \t]+', Whitespace),
             (r'\n',     Whitespace),

@@ -20,7 +20,7 @@ from sigil.publish import exporter as export  # noqa: E402
 from sigil.publish import systems as export_model  # noqa: E402
 
 READY = """\
-#!spec
+#!spec 0.8
 # a shop and its billing
 
 (User) -> [Shop] : buy({Order}) => {Receipt}
@@ -38,7 +38,7 @@ READY = """\
 
 # Reformatted and reordered: every system unchanged.
 REORDERED = """\
-#!spec
+#!spec 0.8
 # a shop and its billing
 
 [Billing] := {   # accepts: unit-cycle — the ledger records into the shop it bills for
@@ -66,7 +66,7 @@ NO_BILLING = READY.split("[Billing] := {")[0]
 # Pane nested in Ui, Ui depending on Core outside it; EDITOR_NOTIFY changes
 # Core's interface (a flow out of it), so Pane inherits the recheck via Ui.
 EDITOR = """\
-#!spec
+#!spec 0.8
 # an editor
 
 (User) -> [Ui] : open({Doc}) => {View}

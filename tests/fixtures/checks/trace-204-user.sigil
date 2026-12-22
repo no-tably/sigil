@@ -1,5 +1,5 @@
 # SGC204 race — a plain `(User)` is one sequential caller (Q10): quiet.
 # expect: (none)
-#!spec
+#!spec 0.8
 (User) -> [Api] : go()
 [Api] -> |Doc| : put({Doc})
