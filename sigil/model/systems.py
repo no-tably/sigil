@@ -179,7 +179,7 @@ from dataclasses import dataclass, field, replace
 from typing import Iterable, Mapping, NamedTuple, Optional
 
 from sigil.core.comments import is_ack_line
-from sigil.core.graph import header_only, walk_depth
+from sigil.core.graph import guard_callers, header_only, walk_depth
 from sigil.core.lex import BLOCK_SENTINEL, GLYPH_BRACKETS, split_lines
 from sigil.core.parse import parse_glyph
 from sigil.core.tokens import glyph_spans
@@ -1204,7 +1204,7 @@ def merged(*found: dict) -> dict:
 
 def collect_flows(graph, nodes: dict) -> list:
     """Every flow between two components, in document order. A flow out of a
-    guard's subject is its caller's (guard_callers). Each carries the comment
+    guard's subject is its caller's (core.graph.guard_callers). Each carries the comment
     its line trails as its note (flow_notes)."""
     out = []
     for g in walk(graph):
@@ -1234,26 +1234,6 @@ def flow_note_lines(flows: Iterable[Flow]) -> frozenset:
     """The lines whose trailing comment went to a flow as its note: those
     comments describe no node (description)."""
     return frozenset(f.line for f in flows if f.note is not None)
-
-
-def guard_callers(g, nodes: Mapping) -> dict:
-    """{(line, guard subject id): caller id} for each `?>` guard of g: in
-    `[Orch] ?> {Job}.ready -> [Builders] : build({Job})` the parser draws
-    `[Orch] ?> {Job}` and `{Job} -> [Builders]`, but the data glyph is the
-    condition, not a sender: the flow on from it, on the same line, is
-    [Orch]'s. A chain of guards (`[A] ?> {X}.f ?> {Y}.g -> [B]`) leads back to
-    its first source. Only a data subject is a condition (`[A] ?> [B] -> [C]`
-    is two hops)."""
-    into = {(e.line, e.dst): e.src for e in g.edges
-            if e.kind == "?>" and e.dst in nodes and g.nodes[e.dst].kind == "data"}
-    out = {}
-    for (line, subject), src in into.items():
-        seen = {subject}
-        while (line, src) in into and src not in seen:
-            seen.add(src)
-            src = into[(line, src)]
-        out[(line, subject)] = src
-    return out
 
 
 def flow_of(e, src: Optional[str] = None, note: Optional[str] = None) -> Flow:

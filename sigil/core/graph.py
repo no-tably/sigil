@@ -584,6 +584,36 @@ def header_only(g, nid: str) -> bool:
     return sum(1 for _line, h in g.heads if h == nid) <= 1
 
 
+def guard_chains(g, nodes) -> dict:
+    """{(line, guard subject id): (`?>` edge, …)} for each `?>` guard of g, the
+    edges that lead to the subject on its line, the caller's first: in
+    `[Orch] ?> {Job}.ready -> [Builders] : build({Job})` the parser draws
+    `[Orch] ?> {Job}` and `{Job} -> [Builders]`, but the data glyph is the
+    condition, not a sender: the flow on from it, on the same line, is
+    [Orch]'s. A chain of guards (`[A] ?> {X}.f ?> {Y}.g -> [B]`) leads back to
+    its first source. Only a data subject is a condition (`[A] ?> [B] -> [C]`
+    is two hops). `nodes`: the ids a reader counts (a subject outside it is no
+    guard to that reader). This is the one reading of a guard: the export model
+    (model.systems.collect_flows) and the canonical scene the simulator and the
+    checks run on (model.scene.unit_wires) both take it from here."""
+    into = {(e.line, e.dst): e for e in g.edges
+            if e.kind == "?>" and e.dst in nodes and g.nodes[e.dst].kind == "data"}
+    out = {}
+    for (line, subject), e in into.items():
+        chain, seen = [e], {subject}
+        while (line, chain[0].src) in into and chain[0].src not in seen:
+            seen.add(chain[0].src)
+            chain.insert(0, into[(line, chain[0].src)])
+        out[(line, subject)] = tuple(chain)
+    return out
+
+
+def guard_callers(g, nodes) -> dict:
+    """{(line, guard subject id): caller id} for each `?>` guard of g: the first
+    source of the guards that lead to the subject (guard_chains)."""
+    return {at: chain[0].src for at, chain in guard_chains(g, nodes).items()}
+
+
 def occurrences(graph: Graph) -> list:
     """Per composition-tree entry: (occurrence id, name chain root→entry)."""
     occ = []

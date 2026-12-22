@@ -15,7 +15,7 @@ THE SCENE
 
 Scene
   graph       the Graph it was built from (parse.parse_document)
-  options     SceneOptions(events, triggers, access, depth)
+  options     SceneOptions(events, triggers, access, depth, guards)
   units       [Unit(owner, level, graph)]: the graphs drawn — the document, then
               each `X := { … }` / `state` expansion up to `depth`, depth-first in
               outline order (a composition tree's order: roots and their `\\-`
@@ -49,7 +49,9 @@ SceneNode
 
 Wire
   src, dst    node ids. An arm starting at a branch with no glyph in its header
-              starts at decision_id(owner, block index) (no SceneNode).
+              starts at decision_id(owner, block index) (no SceneNode). With
+              the guards option, a flow on from a `?>` guard's data subject
+              starts at the guard's caller (see guards below)
   kind        the arrow as written (`->`, `~>`, `!>`, …), or "trigger",
               "access:r|w|b|ƀ", "arm", or `\\-<rel>` for a composition branch
   role        flow     an edge of a unit graph
@@ -59,7 +61,8 @@ Wire
               access   a principal → the store it may read / write / borrow
               arm      a branch → the entry of one arm (label; alt = the branch)
               compose  a composition parent → child (`\\-`), spawn for `*-`
-  key         (src, dst, kind): the model's edge key, what a view draws as one
+  key         (src, dst, kind) of the edge as written: the model's edge key,
+              what a view draws as one
               stroke and what notes / payloads / joins are keyed by. Two calls
               written with one key share it: chip_lists keeps their chips apart
               and ident tells the wires apart
@@ -90,6 +93,13 @@ Wire
   call        flow: the Call it makes (see CALLS); None when it is no call
   returns_of  flow: the `=>` wire of an op-call target's return
               (`[S] -> plan() => {Plan}`): the call wire it returns from
+  guards      flow, the guards option only: the `?>` wires whose condition
+              gates it, the caller's first. In
+              `[Orders] ?> {Order}.state = Placed -> (Gateway) : charge()` the
+              wire of `{Order} -> (Gateway)` has src [Orders] and guards (the
+              `[Orders] ?> {Order}` wire,): the data glyph is the condition,
+              not a sender. It runs only where every guard is taken. () for
+              the rest, and in every scene a view draws
 
 CALLS
 
@@ -156,7 +166,8 @@ from typing import NamedTuple, Optional
 from sigil.core import lex, parse
 from sigil.core.comments import note_index
 from sigil.core.graph import (ALL_DEPTH, access_kind, base_kind, drawn_join, edge_blocks,
-                              node_label, node_lines, section_of, writer_badges)
+                              guard_chains, node_label, node_lines, section_of,
+                              writer_badges)
 
 
 # ---------------------------------------------------------------------------
@@ -173,6 +184,7 @@ class SceneOptions(NamedTuple):
     triggers: bool = True
     access: bool = False
     depth: int = ALL_DEPTH
+    guards: bool = False
 
 
 class Unit(NamedTuple):
@@ -238,6 +250,7 @@ class Wire:
     call: Optional[Call] = None
     returns_of: Optional["Wire"] = None
     ident: tuple = ()
+    guards: tuple = ()              # the `?>` wires that gate this flow (unit_wires)
 
 
 @dataclass
@@ -254,21 +267,25 @@ class Scene:
 
 
 def build_scene(graph, *, events: str = "nodes", triggers: bool = True,
-                access: bool = False, depth: int = ALL_DEPTH) -> Scene:
+                access: bool = False, depth: int = ALL_DEPTH,
+                guards: bool = False) -> Scene:
     """The Scene of a Graph drawn to `depth` (0: the document only). `events`:
     "land" draws a pass-through event where it lands (see land_events), "nodes"
     as a node of its own; `triggers`: wire events to the states they drive;
-    `access`: the permission graph. Raises ValueError for an unknown events mode."""
+    `access`: the permission graph; `guards`: read a flow on from a `?>` guard's
+    data subject as the guard's caller's (unit_wires), as what runs and what is
+    checked do; a view draws the edges as written. Raises ValueError for an
+    unknown events mode."""
     if events not in EVENTS:
         raise ValueError(f"events must be one of {', '.join(EVENTS)}, not {events!r}")
-    options = SceneOptions(events, triggers, access, depth)
+    options = SceneOptions(events, triggers, access, depth, guards)
     units = drawn_units(graph, depth)
     nodes = scene_nodes(graph, units)
     idx = note_index(graph)
     inline = trailing_notes(idx)
     wires = []
     for u in units:
-        wires += unit_wires(u, inline, nodes)
+        wires += unit_wires(u, inline, nodes, guards)
         wires += trigger_wires(u, depth, nodes) if triggers else []
     collapsed = frozenset()
     if events == "land":
@@ -402,22 +419,39 @@ def _badge(nodes: dict, g) -> None:
 # Wires
 # ---------------------------------------------------------------------------
 
-def unit_wires(u: Unit, inline: dict, nodes: dict) -> list:
+def unit_wires(u: Unit, inline: dict, nodes: dict, guards: bool = False) -> list:
     """A flow wire per edge of the unit graph, in document order, each call with
-    its Call (none in a state machine) and an op-call target's return linked."""
+    its Call (none in a state machine) and an op-call target's return linked.
+    `guards`: a flow on from a `?>` guard's data subject, on the guard's line,
+    is the guard's caller's (core.graph.guard_chains): in
+    `[Orders] ?> {Order}.state = Placed -> (Gateway) : charge()` the wire of
+    `{Order} -> (Gateway)` has src [Orders] and the `?>` wire as its guards (a
+    chain of guards: each of them, and each later guard is gated by the ones
+    before it). The data glyph is the condition, not a step of the path. The
+    wire keeps the key of the edge as written, so its ident is the same in every
+    scene of the document."""
     g = u.graph
     eb = edge_blocks(g)
     alias = _alias_of(u, nodes)
     calls = getattr(g, "role", "") != "state"
-    out = []
+    chains = guard_chains(g, g.nodes) if guards and calls else {}
+    out, gated = [], []
     for k, e in enumerate(g.edges):
-        w = Wire(e.src, e.dst, e.kind, "flow", (e.src, e.dst, e.kind),
+        chain = tuple(c for c in chains.get((e.line, e.src), ()) if c is not e)
+        src = chain[0].src if chain else e.src
+        dst = src if chain and e.dst == e.src else e.dst    # `… -> op()`: the caller's own op
+        gated.append(chain)
+        w = Wire(src, dst, e.kind, "flow", (e.src, e.dst, e.kind),
                  payload=e.payload, mods=list(e.mods), notes=tuple(inline.get(e.key, ())),
                  join=_joins_of(g, e), block=eb.get(k), paths=(e.src_path, e.dst_path),
                  alt=_alt_group(u, e), line=e.line, owner=u.owner, level=u.level,
                  label=e.label, edge=e, call=edge_call(e, alias) if calls else None)
         w.colour = wire_colour(w, _kind_of(nodes, e.src))
         out.append(w)
+    if chains:
+        of_edge = {id(w.edge): w for w in out}
+        for w, chain in zip(out, gated):
+            w.guards = tuple(of_edge[id(c)] for c in chain)
     _link_returns(out, nodes)
     return out
 
