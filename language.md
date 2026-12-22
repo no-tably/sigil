@@ -1159,6 +1159,12 @@ The checks that ask whether two writes can meet (`race`, `lost-update`) read it:
 - **A writer from outside the parent reaches every instance's store** and is judged
   as before.
 
+A finding says which of these it read. A store with a home is named with it
+(`|Local| (one per [Phone])`), and a writer asked about only because it runs in
+every instance says so: "it can run concurrently with itself (once in each
+`[Phone]`)", or "(reached from `[Replica]`, once in each `[Phone]`)" for something
+a part calls.
+
 A store written under two different parents is one kind of store in each of them
 (above); the checks then read it as they did before, as one store.
 

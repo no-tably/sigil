@@ -76,7 +76,10 @@ closed, and the checks read it.
   component, and a store written outside every tree once for all. `race` (SGC204)
   and `lost-update` (SGC133) no longer count the parent's instances as contending
   for such a store, and a part of a component that has instances is now read as
-  running once in each, so the shared store it reaches is asked about.
+  running once in each, so the shared store it reaches is asked about. The two
+  findings say what they read: `|Local| (one per [Phone])` for a store with a
+  home, and "once in each `[Phone]`" for a writer asked about only because it
+  runs in every instance.
 - **One machine per record** ([RFC 0006](./rfcs/0006-addressed-events.md), a draft). No
   notation is added: `@inv unique(field)` on a record that owns a state machine
   (`{Order} @inv unique(order_id)`) says each record has a machine of its own. The

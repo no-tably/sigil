@@ -6,7 +6,8 @@
   Semantics, and "One per instance") · the cardinality note under "Call
   resilience"
 - **Tools:** `rules/state.py` (`Facts.places`, `home`, `instanced`, `private`,
-  `concurrent_but`, `overlaps_itself`; SGC133 and the static half of SGC204),
+  `concurrent_but`, `overlaps_itself`, `one_per`, `once_in_each`; SGC133 and the
+  static half of SGC204),
   `rules/trace.py` (the trace half of SGC204, `race_notes`)
 
 ## Problem
@@ -159,3 +160,17 @@ statesmon, pi-sidequest and category-theory-evals, with the code before and afte
 7. **Saying it in the finding.** A `race` on a store whose home was read could say
    "(one per `[Phone]`)", and one asked because of inherited instances could say
    "once in each `[Phone]`". The messages are unchanged here.
+   **Resolved 2026-12-22: they say it.** In `race` (SGC204, both halves) and
+   `lost-update` (SGC133):
+   - a store whose home has a component with instances is written
+     `|Local| (one per [Phone])`, with its nearest such ancestor
+     (`Facts.one_per`), whoever the writer is;
+   - a writer that overlaps itself on the store only because a part inherits its
+     parent's instances is said to run "once in each `[Phone]`", or "reached from
+     `[Replica]`, once in each `[Phone]`" when the part is its caller
+     (`Facts.once_in_each`). A writer with any other reason to overlap (a count
+     of its own, many callers, a stream feed, two arrivals) gets the text it had.
+
+   Message text only: over the corpus (327 files) no finding appears or
+   disappears, and four findings in three files change text, all in this RFC's
+   fixtures (`state-instance-store*.sigil`).

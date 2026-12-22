@@ -508,6 +508,22 @@ class Races(unittest.TestCase):
         stores = {tf.wires[h.anchor[1]].dst for h in ct.race_hits(ck, d)}
         self.assertEqual(stores, {"Shared_store"})
 
+    def test_a_race_in_a_run_says_the_store_is_one_per_parent(self):
+        # RFC 0007 open question 7: two tasks of one tablet meet on its own notes
+        d = make_doc("""
+            #!spec
+            [Tablet]×N
+                \\-> |Notes|
+            (User) -> [Api] : go()
+            [Api] *> [A] & [B] : run()
+            [A] -> [W] : save()
+            [B] -> [W] : save()
+            [W] -> |Notes| : put({Doc})
+            """)
+        (h,) = ct.race_hits(ck, d)
+        self.assertIn("`[W]` writes `|Notes|` (one per `[Tablet]`) from two tasks", h.statement)
+        self.assertIn("`|Notes|` (one per `[Tablet]`)", h.ask)
+
     def test_examples_md_running_flag_is_quiet(self):
         text = (ROOT / "examples.md").read_text(encoding="utf-8")
         start = text.index("[Loop]  -> ~|running| : true")

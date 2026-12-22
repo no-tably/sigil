@@ -1411,7 +1411,7 @@ def resolved(st, f, c: Clash) -> bool:
 def race_text(f, tf: TraceFacts, run: Run, c: Clash) -> tuple:
     """(statement, ask, fix) of one clash (fix "": the rule's)."""
     sid = c.writer.store
-    s = f"`{f.g(sid)}`"
+    s = state_rules.store_said(f, sid)
     me = tf.principal(tf.wires[c.writer.wire])
     them = tf.principal(tf.wires[c.other.wire])
     across = c.writer.episode != c.other.episode      # two entries running at once
