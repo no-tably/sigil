@@ -95,6 +95,29 @@ displays one.
 Validates a document and prints one `severity:line:rule: message` line per issue.
 Its exit code follows the [table](#exit-codes): 0 clean, 1 warnings, 2 errors.
 
+**The language version.** The mode line may name the language version the document
+is written for (`#!spec 0.8`; "Language version" in
+[`language.md`](../language.md)). The installed language is the first two numbers
+of `sigil --version`. Lint judges it on the mode line:
+
+| Rule | Severity | When |
+| --- | --- | --- |
+| SGL004 | warn | a `#!spec` names no version; the message gives the line to write |
+| SGL005 | error | the version is not two numbers (`0.8.1`, `v1`) |
+| SGL006 | warn, error in `#!spec` | the document is newer than the installed language: update sigil |
+| SGL007 | warn | the document is older, and a language release since changed how existing documents read: re-check, re-export, write the new version |
+
+A sketch or craft document with no version (or a document with no mode line) is
+read as the installed language. `sigil lint` and `sigil check` then print one line
+on stderr after the summary:
+
+```
+sigil: the document names no language version: it is read as language 0.8, the installed one, and will follow its updates (`#!sketch 0.8` names it)
+```
+
+It is no diagnostic: it has no rule, changes no exit code, and is not in
+`check --json` (which prints no summary either).
+
 Lint reads a document once, the same way the parser does: one statement walk and
 one tokenizer (`sigil/core/statements`, `sigil/core/tokens`) give both the model
 every other subcommand draws and checks and the lines lint's rules judge. So a
@@ -249,14 +272,19 @@ Exports a ready `#!spec` document as a build skeleton: a folder per system, a fi
 per component, and `manifest.json` as the contract. Whoever builds against it reads
 the manifest first. Building itself happens outside sigil.
 
-**The gate.** Only a ready document exports: its mode line is `#!spec`, `sigil lint`
+**The gate.** Only a ready document exports: its mode line is `#!spec` and names
+the language version (`#!spec 0.8`), `sigil lint`
 reports no error, and `sigil check --export` (spec mode, so the overlap runs too) leaves
 no error and no warning unacknowledged; info findings are fine (SGC090's unrun
 budget is info). Otherwise `sigil export` prints the lines that block it, exits 2
-and touches nothing. On a sketch or craft document it lists the mode line first.
+and touches nothing. A spec with no language version is refused with a `language:`
+line that gives the mode line to write, ahead of whatever else blocks it; one newer
+than the installed language is refused by lint's SGL006. On a sketch or craft
+document it lists the mode line first.
 Then come lint's errors as written; if there are none, it lists lint's errors and
-check's blocking lines with the document read as `#!spec` (the mode line replaced
-in place; with no mode line, `#!spec` becomes line 1, and the mode line says so
+check's blocking lines with the document read as a spec (the mode line replaced
+in place by the one a promotion writes: `#!spec` and the version the document
+names, else the installed one; with no mode line, that line becomes line 1, and the mode line says so
 when the lines listed are the `#!spec` reading. Lint's errors as written keep the
 file's own line numbers). `--dry-run` therefore previews promotion; it writes
 nothing and exits 2.
@@ -366,7 +394,8 @@ lines and is each covered member's requirement, as on any block.
 **`manifest.json`**:
 
 ```
-{"sigil_export": 1, "sigil": "X.Y.Z", "spec": <file name>, "spec_hash": …, "top": <key>,
+{"sigil_export": 1, "sigil": "X.Y.Z", "language": "X.Y", "spec": <file name>,
+ "spec_hash": …, "top": <key>,
  "dialect": {"name": …, "version": …},
  "systems": {name: {"path", "interface", "body", "components", "depends_on",
                     "parent",
@@ -376,6 +405,10 @@ lines and is each covered member's requirement, as on any block.
 `sigil` is the version of sigil that wrote the export (as `sigil --version` prints
 it). No hash reads it and the delta ignores it, so a new sigil marks nothing to
 rebuild; a builder that wants to re-export on a new sigil compares it itself.
+`language` is the language version the spec's mode line names (`#!spec 0.8` gives
+`"0.8"`): the language the export was compiled against. It is never newer than the
+`sigil` that wrote it, no hash reads it and the delta ignores it. A manifest
+written before the field existed has none; a re-export adds it.
 `spec_hash` is the hash of the spec file's text as written (so a reformat moves it).
 `top` is the top system's key (the first of `systems`).
 `dialect` is there only when a dialect was loaded: its `NAME`, and its `VERSION`

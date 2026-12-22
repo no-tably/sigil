@@ -55,7 +55,8 @@ against the machine.
 
 Every document starts with a mode line — exactly `#!spec` (final: binds the
 builder, no holes; says what to build, not that it works),
-`#!sketch` (partial, holes allowed) or `#!craft` (work in progress). Titles go in
+`#!sketch` (partial, holes allowed) or `#!craft` (work in progress), and after it
+at most the language version (`#!spec 0.8`). Titles go in
 section headers: `--- Checkout ---`. Modifiers (`@inv`, `@sla`, `@timeout`, `×N`,
 `@cap`, …), control blocks (`state`, `loop`, `parallel`, `branch`), expansions
 (`[X] := { … }`), payloads (`: {X}`, `: verb(args)`, `: op ns.verb(args)`, value literals) and Sigil Normal Form are all
@@ -266,7 +267,8 @@ a section list with a lane per flow, so use flow, or slice first.
    whose `--slices` row shows 0 nodes is prose: move it out.
 9. Emit in Sigil Normal Form, then run `python3 scripts/bin/sigil lint` and fix what it reports.
 
-Output one code block; first line is the bare mode line. No prose unless asked.
+Output one code block; first line is the mode line (with the language version in
+`#!spec`). No prose unless asked.
 
 ### expand — Sigil → prose
 Walk statements in order; each flow becomes one sentence (source, verb from the
@@ -282,7 +284,7 @@ layers. Report: identical shape, same shape with different details, or different
 shape — then side-by-side skeletons and the meaningful differences.
 
 ### tighten — messy Sigil → Sigil Normal Form
-Mode line first; aliases clustered at the top; sections shallow → deep; within a
+Mode line first, its language version kept as written; aliases clustered at the top; sections shallow → deep; within a
 section: declarations, state blocks, sync flow (source → sink), async flows, error
 paths, constraints. Inline single-use aliases, chain flows where it stays
 readable, list remaining holes under a `# TODO` comment. Always finish with
@@ -396,7 +398,16 @@ extract a part to promote it alone.
 - sketch → spec: no holes; `sigil check FILE --mode spec --export` leaves no error
   or warning that is not declared or acknowledged (see **check**; `export FILE
   --out DIR --dry-run` lists them all); every `--sim all` row matches the expected outcomes;
-  the user says the design is final.
+  the user says the design is final. Promoting to spec writes the language
+  version on the mode line: `#!spec N.N`, the first two numbers of `sigil
+  --version` (lint's SGL004 gives the exact line).
+
+The language version says which release of the notation the document was written
+and checked against, so a later release that reads something differently can say
+so (lint SGL007: re-check and re-export) and an export records what it was compiled
+against. A sketch or craft document without one is unversioned: it is read as the
+installed language and follows its updates, and lint and check say so in one line
+that is no finding.
 
 Nothing else gates promotion: no code, tests, prototype or separate sketch of a
 part, no larger `--budget`. If you think something more is needed, ask the user
@@ -666,7 +677,8 @@ unacknowledged. The tool enforces that gate itself.
    comment on a line that draws flows is those flows' note; `# see:` links go under
    the component's "See", `# accepts:` lines under its Requirements.
 2. `python3 scripts/bin/sigil export FILE --out DIR`. If it exits 2 it prints what blocks
-   it (lint errors, findings, a non-spec mode line) and writes nothing; take those
+   it (lint errors, findings, a non-spec mode line, a spec with no language
+   version) and writes nothing; take those
    back to the user like any finding.
 3. What the folder means: one folder per system, one `.md` per component (kind,
    description, interface, requirements, lifecycle, as the spec states them —

@@ -88,6 +88,27 @@ closed, and the checks read it.
   (SGC205) leave it out, and no state has to list it as ignored. An `event-ignored`
   finding on a record's start event met mid-life now offers it in its fix
   ("or `{Order} @inv unique(field)` if this begins another record").
+- **A language version on the mode line** ([RFC 0009](./rfcs/0009-language-version.md)).
+  `#!spec 0.8` (and `#!craft 0.8`, `#!sketch 0.8`) names the version of the notation
+  a document is written for: the first two numbers of sigil's version. A change to
+  the language moves the second number; a change to the tools alone moves the third.
+  A document newer than the installed sigil is lint SGL006 (warn; error in
+  `#!spec`). An older one reads as before; when a language release changes how
+  existing documents read, it is lint SGL007 (re-check and re-export). A version that
+  is not two numbers is SGL005. An export's `manifest.json` records the spec's
+  version as `"language"`, beside `"sigil"`.
+
+### Upgrading
+
+- A `#!spec` with no language version gains one lint warning (SGL004, which gives
+  the line to write) and no longer exports: write `#!spec N.N`, the first two
+  numbers of `sigil --version`, as its mode line. An earlier sigil reads that line
+  as trailing text (SGL001), so update sigil wherever the document is read.
+- A sketch or craft document with no version reads as before. `sigil lint` and
+  `sigil check` add one line on stderr saying it is read as the installed language;
+  no exit code changes.
+- `manifest.json` gains `"language"` after `"sigil"`. No hash reads it and the
+  delta ignores it, so nothing is marked to rebuild.
 
 ### Fixed
 
