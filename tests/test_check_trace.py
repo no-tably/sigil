@@ -314,6 +314,53 @@ class Machines(unittest.TestCase):
             "state [Till]", "[Till] @inv unique(id)\nstate [Till]")
         self.assertEqual(len(of(check(modes), "SGC203")), 1)
 
+    # RFC 0006 open question 3: where that reading applies, the finding offers it.
+    OFFER = ("or `{Order} @inv unique(field)` if this begins another record (there are "
+             "many, told apart by that field)")
+
+    def test_a_dropped_start_event_of_a_record_is_offered_unique(self):
+        (f,) = of(check(IGNORED), "SGC203")
+        self.assertEqual(f.hit.fix, "a transition `Settled -<Paid>-> …`, a `_ -<Paid>-> …` "
+                         "wildcard, or the self-loop `Settled -<Paid>-> Settled` to ignore "
+                         "it on purpose, " + self.OFFER)
+        # the question itself is the one it was
+        self.assertEqual(f.hit.ask, "`<Paid>` reaches `{Order}` while it is `Settled`. "
+                                    "Should it be ignored, or is a transition missing?")
+
+    def test_the_offer_is_made_only_where_unique_would_answer(self):
+        def fixes(text):
+            return {f.hit.statement.split(" and is dropped")[0]: f.hit.fix
+                    for f in of(check(text), "SGC203")}
+        # an event that begins nothing, dropped after the record ended
+        (fix,) = fixes("""
+            #!spec
+            [Shop] ~> <Paid>
+            [Shop] ~> <Sent>
+            [Shop] ~> <Sent>
+            state {Order} {
+              +        -<Paid>->  Settled
+              Settled  -<Sent>->  $
+            }
+        """).values()
+        self.assertNotIn("unique", fix)
+        # one that begins nothing, dropped mid-life, beside a start event that is offered it
+        nothing = fixes("""
+            #!spec
+            [Shop] ~> <Paid>
+            [Shop] ~> <Paid>
+            [Shop] ~> <Sent>
+            [Shop] ~> <Sent>
+            state {Order} {
+              +        -<Paid>->  Settled
+              Settled  -<Sent>->  Gone
+            }
+        """)
+        self.assertIn(self.OFFER, nothing["`<Paid>` reaches `{Order}` while it is `Settled`"])
+        self.assertNotIn("unique", nothing["`<Sent>` reaches `{Order}` while it is `Gone`"])
+        # a component's machine is its modes: `unique` on it is not read, so not offered
+        (fix,) = fixes(IGNORED.replace("{Order}", "[Till]")).values()
+        self.assertNotIn("unique", fix)
+
     def test_an_event_that_begins_nothing_is_still_the_records_own(self):
         rep = check("""
             #!spec

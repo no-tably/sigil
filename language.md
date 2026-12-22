@@ -663,7 +663,10 @@ order. This one does not drop it, so no state has to list it as ignored, and
 for it still takes it (`Open -<Placed>-> Open` says a repeat for the same order
 is seen and ignored), and any other event is the record's own wherever it
 arrives. Only a record (`{X}`) is read this way: a component's machine is its
-modes. `sigil view --sim` still runs one record.
+modes. `sigil view --sim` still runs one record. Where it applies, the
+`event-ignored` finding offers it: on a start event of a record's machine met
+mid-life, its fix ends "or `{Order} @inv unique(field)` if this begins another
+record".
 
 **Typo hint.** Matching ignores case. Lint `SGL091` (info) flags a trigger that
 matches no event but is one edit away from one (two edits for names of five or more

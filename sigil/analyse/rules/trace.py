@@ -1310,6 +1310,11 @@ def machine_line(m) -> int:
 
 def ignored_hit(ck, st, m, run: Run, d: Delivery):
     o, s = m.owner_glyph, m.name(d.state)
+    # The start event of a record's machine, met mid-life: the case `unique(field)`
+    # on the record reads as another record beginning (RFC 0006), so offer it.
+    another = (f", or `{o} @inv unique(field)` if this begins another record (there "
+               "are many, told apart by that field)"
+               if m.data and begins_another(m, d) else "")
     return trace_hit(
         ck, run, m.state_line(d.state) or machine_line(m),
         f"`{d.label}` reaches `{o}` while it is `{s}` and is dropped {in_run(run)}",
@@ -1319,7 +1324,7 @@ def ignored_hit(ck, st, m, run: Run, d: Delivery):
         fix=(f"the self-loop `$ -{d.label}-> $` to ignore it on purpose, or a "
              f"`+ -{d.label}-> …` that begins a new record" if s == "$" else
              f"a transition `{s} -{d.label}-> …`, a `_ -{d.label}-> …` wildcard, or the "
-             f"self-loop `{s} -{d.label}-> {s}` to ignore it on purpose"))
+             f"self-loop `{s} -{d.label}-> {s}` to ignore it on purpose{another}"))
 
 
 def events_ignored(ck, doc):

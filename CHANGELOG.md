@@ -82,7 +82,9 @@ closed, and the checks read it.
   (`{Order} @inv unique(order_id)`) says each record has a machine of its own. The
   event that begins a record, arriving while the one a run follows is already
   begun, then begins another: `event-ignored` (SGC203) and `ordering-unstated`
-  (SGC205) leave it out, and no state has to list it as ignored.
+  (SGC205) leave it out, and no state has to list it as ignored. An `event-ignored`
+  finding on a record's start event met mid-life now offers it in its fix
+  ("or `{Order} @inv unique(field)` if this begins another record").
 
 ### Fixed
 
