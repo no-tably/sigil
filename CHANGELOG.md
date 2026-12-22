@@ -113,6 +113,16 @@ closed, and the checks read it.
 
 ### Fixed
 
+- **A branch on what a host operation returns ran as a run of its own.** After
+  `[A] -> op host.probe() => {H}`, a `branch on {H}.down { … }` whose arms are
+  `[A]`'s was simulated as a second episode, after everything else `[A]` does; in
+  a loop it ran once, after the loop, not on each pass. The same held for an op the
+  subject runs itself (`[A] -> plan() => {H}`). The simulator did not count such a
+  call as one that returns the branch's subject, though `language.md` says a flow
+  that returns `{X}` gives it. The branch now decides in `[A]`'s run right after
+  the call, as it already did after a call to a store or a component, and the
+  failure scenarios and the trace checks read it there. Views and the export read
+  no order from it and are unchanged; so is every document with no such branch.
 - **A guard on a call no longer puts the guard's subject on the path**
   ([RFC 0005](./rfcs/0005-state-guards.md), its open question 2). In
   `[Orders] ?> {Order}.state = Placed -> (Gateway) : charge(…)` the data glyph is

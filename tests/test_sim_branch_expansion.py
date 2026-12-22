@@ -137,6 +137,70 @@ class TestBranchInPlace(unittest.TestCase):
         self.assertTrue(a < b < c < d)
 
 
+# A call the subject runs itself hands its return back to the subject: a host op
+# (`op host.probe()`), or an op of its own (`plan()`). The branch on what it
+# returns decides in that subject's body, as it does after a call to a store.
+OP_RETURN = ("#!craft\n"
+             "[A] -> op host.probe() @timeout(1s) => {H}\n"
+             "branch on {H}.down {\n"
+             "  yes => [A] -> [B] : fix()\n"
+             "}\n")
+SELF_RETURN = OP_RETURN.replace("op host.probe() @timeout(1s)", "plan()")
+STORE_RETURN = OP_RETURN.replace("op host.probe() @timeout(1s)", "|S| : probe()")
+OP_RETURN_LOOP = ("#!craft\n"
+                  "loop over {Services} {\n"
+                  "  [A] -> op host.probe({Service}) @timeout(1s) => {H}\n"
+                  "  branch on {H}.down {\n"
+                  "    yes => [A] -> [B] : fix()\n"
+                  "  }\n"
+                  "}\n"
+                  "[A] -> [C] : report()\n")
+# The probe's caller is no part of the arm: nothing gives the branch's owner {H}.
+OP_RETURN_ELSEWHERE = OP_RETURN.replace("yes => [A] -> [B]", "yes => [C] -> [B]")
+
+
+class TestSelfCallReturnGivesTheSubject(unittest.TestCase):
+    def one_episode(self, text: str, call: str):
+        sc = build(text)
+        tr = run(sc)
+        self.assertEqual(tr.outcome, "ok")
+        self.assertEqual([e["entry"] for e in tr.end["episodes"]], ["A_service"])
+        self.assertEqual(sim._program_of(sc.graph).decisions, {})
+        a, b, c = order(tr, call, "branch {H}.down: yes", "[A] -> [B] : fix()")
+        self.assertTrue(a < b < c)
+
+    def test_a_host_ops_return(self):
+        self.one_episode(OP_RETURN, "host.probe()")
+
+    def test_an_op_of_its_own(self):
+        self.one_episode(SELF_RETURN, "plan()")
+
+    def test_a_store_call_reads_the_same(self):
+        self.one_episode(STORE_RETURN, "[A] -> |S|")
+
+    def test_the_return_is_produced_before_the_branch_decides(self):
+        a, b = order(run(build(OP_RETURN)), "[A] => {H}", "branch {H}.down: yes")
+        self.assertLess(a, b)
+
+    def test_inside_a_loop_it_decides_on_each_pass(self):
+        tr = run(build(OP_RETURN_LOOP))
+        self.assertEqual([e["entry"] for e in tr.end["episodes"]], ["A_service"])
+        steps = [x.split(" ", 1)[1] for x in log(tr)
+                 if any(n in x for n in ("host.probe", "branch {H}", "fix()", "report()"))]
+        one_pass = ["[A] ⇱ host.probe({Service}) ↩ {H}", "branch {H}.down: yes",
+                    "[A] -> [B] : fix()"]
+        self.assertEqual(steps, one_pass * 2 + ["[A] -> [C] : report()"])
+
+    def test_a_failed_probe_stops_before_the_branch(self):
+        tr = run(build(OP_RETURN), "A.host.probe:fails")
+        self.assertEqual(tr.outcome, "failed")
+        self.assertFalse(any("branch {H}" in x or "fix()" in x for x in log(tr)))
+
+    def test_a_branch_owned_elsewhere_stays_an_entry(self):
+        prog = sim._program_of(build(OP_RETURN_ELSEWHERE).graph)
+        self.assertEqual(len(prog.decisions), 1)
+
+
 class TestArmCallFaults(unittest.TestCase):
     def test_a_fault_inside_the_arms_callee_is_reached(self):
         for label, text in [("arm call", ARM_CALL), ("arm event", ARM_EVENT),
