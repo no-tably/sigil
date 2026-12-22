@@ -4,8 +4,8 @@ __pycache__/
 _site/
 node_modules/
 
-# local working notes for agents (not published)
-CLAUDE.md
+# local settings for agents (not published); AGENTS.md holds the project's rules
+# and CLAUDE.md only points at it
 .claude/
 
 # cure comes from the shared store (sigil/vendor/cure.lock names the commit); a
