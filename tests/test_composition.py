@@ -324,6 +324,9 @@ class TestTreeView(unittest.TestCase):
         self.assertEqual(roles["("], "syntax-call")          # a call's ( )
         self.assertEqual(roles["=>"], "syntax-operator")
         self.assertEqual(roles["×3"], "syntax-cardinality")
+        runs = kit.payload_runs("{ status: hit / miss, link? } or ?")
+        marks = [st[0].role for t, st in runs if t == "?"]
+        self.assertEqual(marks, ["syntax-modifier", "kinds-hole"])   # optional mark, hole
         self.assertEqual(roles["quote"], "syntax-call-name")  # the name: the complement
 
     def test_live_toggle(self):

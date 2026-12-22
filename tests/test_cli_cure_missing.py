@@ -71,7 +71,8 @@ class CureMissing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as store:
             done = self.run_sigil(Path(store), ["lint", str(DOC)])
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual(done.stderr, "")
+            # the one line a sketch with no language version gets, and nothing of cure
+            self.assertRegex(done.stderr, r"\Asigil: the document names no language version[^\n]*\n\Z")
 
 
 class Unloadable(unittest.TestCase):

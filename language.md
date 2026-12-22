@@ -58,6 +58,7 @@ lines, Mermaid; JSON outputs keep the name as written.
 | `->` or `→`    | sync call / request         |
 | `~>`           | async / fire-and-forget     |
 | `<->`          | bidirectional / RPC         |
+| `<=>`          | two data shapes that convert both ways, nothing lost (see "Conversions") |
 | `=>`           | returns / produces / yields |
 | `!>`           | error / failure path        |
 | `?>`           | conditional branch          |
@@ -413,6 +414,20 @@ of the lender's** (`child ⊆ parent`). The forms:
 The narrowing argument is `read` or `write` (anything else is `SGL144`).
 Delegation chains end at the top entity. No hierarchy keyword is introduced.
 
+### Ranked roles — `@inv ranks(…)`
+
+Where the principals are ordered (a viewer, an editor, an admin), the order is an
+invariant, not a keyword: `@inv ranks(Viewer < Editor < Admin)`, lowest first.
+It states that whoever is listed for a store, everyone ranked above may do the
+same, and the check holds each `@read(…)` / `@write(…)` list to it (see
+"Recognised invariants"). The lists stay the record of who may do what; the
+order adds no access of its own.
+
+```
+|Docs| @read(Viewer, Editor, Admin) @write(Editor, Admin)
+[Policy] @inv ranks(Viewer < Editor < Admin)
+```
+
 ### Dynamic membership — generic roles
 
 When the principal set is **not known at design time** (N workers created at
@@ -454,7 +469,7 @@ lowering, not part of this surface.
 | `a / b`            | alternative (one-of)         |
 | `a & b`            | **strict join** (both must succeed) |
 | `a &? b`           | race / first-wins            |
-| `#!spec`, `#!sketch`, `#!craft` | mode declaration (top of doc) |
+| `#!spec`, `#!sketch`, `#!craft` | mode declaration (top of doc); a language version may follow (`#!spec 0.8`, see "Modes") |
 | `#& name …`        | dialect declaration (line-leading; see "Dialects") |
 
 `[X] := plain words` (two or more bare words, nothing else but an aside in parentheses at the end) is not a definition: it names `[X]` and draws nothing. The same holds whatever the head: `{X}`, a bare word, or a store or event, which `:=` never defines (`|PROV| := immutable JSON-LD store`). Lint SGL197 `prose-definition` (warn); write `# [X]: …` above its first line instead. A modifier-only (`retry := @after(…)`), glyph (`[Cache] := {Summary} store`) or one-word right-hand side is fine.
@@ -541,7 +556,12 @@ state {Name} {
   fields as the shape and the machine as `{Quest}`'s own. An owner whose `:=`
   holds members (`[Checkout] := { [Cart] -> [Pay] }`) keeps them, and its machine
   nests beside them as a `states` part.
-- Per-transition modifiers: `×N` (retry count), `@inv`, `@timeout`, etc.
+- Per-transition modifiers: `×N` (retry count), `@inv`, `@timeout`, etc. A
+  condition written as a transition's `@inv` is its **guard**: the transition is
+  taken only while the condition holds (see "Only in certain states" below). A
+  `?> cond` after the target (`Open -<pay>-> Settled ?> {Order}.paid`) is not that
+  guard and nothing reads it: lint reports an error (`SGL202`) and gives the line with the
+  condition as its `@inv`.
 
 Lifecycle is just a state machine with `+` and `$`. No separate keyword.
 
@@ -620,6 +640,34 @@ state [Checkout] {
 
 With no such flows, the event still drives every machine naming the trigger.
 
+**One machine per record.** A record's machine is one of many: each order has its
+own. A run follows one record, and every event in the run is that record's. Say
+that the record is told apart by a field with `@inv unique(field)`, on the record's
+own line or after the block's `}` ([RFC 0006](./rfcs/0006-addressed-events.md)):
+
+```
+#!sketch
+[Shop] ~> <Placed>
+{Order} @inv unique(order_id)
+
+state {Order} {
+  +     -<Placed>->  Open
+  Open  -<Paid>->    Settled
+}
+```
+
+An event that begins a record (`<Placed>`, a trigger of a `+` transition) and
+arrives while the record the run follows is already begun then begins another
+order. This one does not drop it, so no state has to list it as ignored, and
+`event-ignored` and `ordering-unstated` leave it out. A state with a transition
+for it still takes it (`Open -<Placed>-> Open` says a repeat for the same order
+is seen and ignored), and any other event is the record's own wherever it
+arrives. Only a record (`{X}`) is read this way: a component's machine is its
+modes. `sigil view --sim` still runs one record. Where it applies, the
+`event-ignored` finding offers it: on a start event of a record's machine met
+mid-life, its fix ends "or `{Order} @inv unique(field)` if this begins another
+record".
+
 **Typo hint.** Matching ignores case. Lint `SGL091` (info) flags a trigger that
 matches no event but is one edit away from one (two edits for names of five or more
 characters): "trigger <Payed> matches no event; did you mean <Paid>?". A trigger
@@ -629,6 +677,62 @@ outside the document.
 **When to use `state` blocks.** Any time an entity, component, task, job, document, session, or record can be in one of several named modes — use a `state` block. Triggers: the words "state," "status," "phase," "lifecycle," "mode," or any enumeration like "live/disputed/retracted," "pending/running/done," "draft/published/archived." Do not model these as actor glyphs `(X)`, data glyphs `{X}`, or ad-hoc tags. The state block is the single canonical place lifecycle information lives.
 
 **Referencing states inline.** To filter, predicate, or gate on an entity's current state from outside the state block, use the `.field` accessor: `{Fact}.state = live`, `{Order}.status ∈ {pending, active}`, `{Task}.phase != archived`. This works inside `@inv`, `branch on`, guard conditions, and loop terminators. A comparison after a `.field` (`=`, `!=`, `==`, `>=`, `<=`, `>`, `<`) reads as `∈` does: `?> {Fact}.state = live -> [E]` and `?> {Fact}.state ∈ {live} -> [E]` draw the same flow. Do not introduce new glyph shorthands for states — the state block defines them, the `.field` accessor references them.
+
+**Only in certain states.** Three things say that something happens only in
+certain states. None adds notation: each is the state block, the `.state` accessor
+or a per-transition `@inv` ([RFC 0005](./rfcs/0005-state-guards.md)).
+
+- *A transition taken only while a condition holds.* Write the condition as the
+  transition's `@inv`. With no other transition for that trigger from that state,
+  the trigger does nothing there while the condition does not hold. To say what it
+  does otherwise, write the second transition with its own condition; the two are
+  then a choice, and `sigil view --sim` and `sigil check` run both.
+
+  ```
+  #!sketch
+  (Operator) ~> <Advance>
+  state [Migration] {
+    +          -<Advance>->  DualWrite
+    DualWrite  -<Advance>->  NewReads   @inv {Diffs}.quiet
+    DualWrite  -<Advance>->  DualWrite  @inv not {Diffs}.quiet    # stays until the diffs are quiet
+  }
+  ```
+
+  A condition on a transition is not listed as an unchecked invariant: it says what
+  the machine does, not a law a check could hold the design to. Two transitions
+  from one state on one trigger with no condition on each stay ambiguous
+  (`ambiguous-transition`).
+- *A flow that runs only while a record is in a state.* Guard it on the owner's
+  `.state`: `[Orders] ?> {Order}.state = Placed -> (Gateway) : charge({Order})`,
+  `<LocalChange> ?> [Link].state != Offline -> [Sync]`. The forms are `= S`,
+  `!= S`, `∈ {S, T}` and `∉ {S, T}`; a state's name is matched as a trigger's is,
+  ignoring case.
+- *An event raised only in certain states.* Guard the raise:
+  `[Orders] ?> {Order}.state = Placed ~> <Paid>`.
+
+The checks read these conditions against the machine the glyph owns, wherever they
+are written (a `?>` guard, a transition's `@inv`, any other `@inv`, a loop's
+condition). `guard-state-unknown` (SGC149) reports a condition that names a state
+the machine does not have. `guarded-event-dropped` (SGC140) reports a guarded raise
+of an event that drives the machine, when the guard lets through a state where no
+transition takes that event; narrow the guard, or give that state a transition (a
+self-loop to ignore the event on purpose). Both are advisory, and neither judges a
+glyph that owns no machine, a field other than `.state`, or a value that is no
+plain name. A run does not decide a `?>` by the machine's state: a guard is taken
+or not as the scenario says, as every `?>` is.
+
+A guard's data glyph is the condition, not a step of the path. The flow on from
+it, on the guard's line, is the guard's caller's: in
+`[Orders] ?> {Order}.state = Placed -> (Gateway) : charge({Order})` the call is
+`[Orders]`'s. A run takes it as a step of `[Orders]`, only where the scenario
+takes the guard; the checks judge it as the same call written with no guard (its
+failure travels to `[Orders]`'s caller, a `!>` under the line guards the call);
+the export writes it as the call `[Orders] -> (Gateway)`. `{Order}` runs nothing
+of that line, so an event narrowed to it (`<expire> -> {Order}`) does not charge.
+After a chain of guards (`[A] ?> {X}.f ?> {Y}.g -> [B]`) the flow is the first
+source's and runs where every guard is taken. Only a data glyph is read so: a
+component after `?>` is a hop (`[A] ?> [B] -> [C]` is `[A]` to `[B]`, then
+`[B]` to `[C]`).
 
 ### Loops
 
@@ -649,7 +753,14 @@ language: a bare `@each` with no `loop` host is rejected. (A dialect may give
 parallel @all  { ... }    # wait for all, fail if any fails
 parallel @any  { ... }    # race, first wins, cancel rest
 parallel @none { ... }    # fire-and-forget all
+parallel @gather { ... }  # wait for all whatever fails, then fail once if any did
 ```
+
+`@all` stops at the first failure and cancels the rest. `@gather` cuts nothing
+short: every member runs to its end, and the block fails once, after the last, when
+any of them failed. Use it where every failure is wanted (validation that reports
+each problem, not the first). Its `!>` route goes after the closing `}`, as any
+block's does.
 
 Use `parallel` blocks when each branch has internal structure. For single-destination fan-out, inline `&` / `&?` is sufficient.
 
@@ -805,8 +916,12 @@ whole document).
   the data, not a part. A glyph a shape names only in its fields is drawn nowhere
   and exports as no component; write it in a flow, or give it a shape of its own,
   to make it one.
+- A field may list its **cases**, the closed set of names it takes:
+  `status: hit / miss` (two or more names, `/` between). The cases are names, as
+  the field is. A `branch on {X}.status` is then held to them (below).
 - There are **no types**, no defaults and no values: a shape says which fields the
-  data has, not what they hold. Say more in a comment.
+  data has, and at most which names one of them takes, not what they hold. Say
+  more in a comment.
 - A flow written inside the shape is drawn as usual and adds no field. A line inside
   a control block in a shape is no field either.
 
@@ -828,6 +943,109 @@ Lint checks the fields and where they are written:
   Every expansion of X counts together, a nested field is judged by its first
   name (`{Doc}.Meta.path` by `Meta`), and a glyph that owns a `state` block also
   reads `.state`. A glyph with no shape is not judged.
+
+### Sums
+
+A one-line data definition whose right-hand side is data glyphs with `/` between is
+a **sum**: the data is one of those shapes.
+
+```
+#!sketch
+{Placed}    := { order_id, lines }
+{Cancelled} := { order_id, reason }
+{Event}     := {Placed} / {Cancelled}
+{Entry}     := { status: hit / miss, link? }
+
+branch on {Event} {
+  Placed    => [Orders] -> |Open| : add({Event})
+  Cancelled => [Orders] -> |Open| : remove({Event})
+}
+```
+
+A `branch on` a sum, or on a field that lists its cases, has an arm for each case
+or a `_` arm for the rest. The check `branch-not-exhaustive` (SGC182, advisory)
+names the cases no arm takes. A branch on anything else is not judged.
+
+### Conversions
+
+`{A} => {B}` between two data glyphs says an A can be turned into a B. It is a
+statement about the two shapes, not work: it places no component, nothing has to
+reach it, and who performs it is a call as before
+(`[Api] -> [Codec] : toV2({OrderV1}) => {OrderV2}`). A conversion that can fail is
+written on that call, with its `!>`.
+
+```
+#!sketch
+{User}    := { id, email, name, {Prefs}? }
+{UserRow} := { id, email, name, prefs_json?, updated_at }
+{Card}    := { id, name }
+{Kelvin}  := { degrees }
+{Celsius} := { degrees }
+
+{User}    => {UserRow} @inv lossless        # every User survives being stored
+{User}    => {Card}    @inv drops(email, Prefs)
+{Celsius} <=> {Kelvin}                      # the same information, both ways
+```
+
+| Written | Means |
+| --- | --- |
+| `{A} <=> {B}` | the same information; each converts to the other and both round trips return the original |
+| `{A} => {B} @inv lossless` | nothing of A is lost in B: converting back returns the original. A fits inside B |
+| `{A} => {B} @inv drops(f, …)` | one way: these fields of A are gone |
+| `{A} => {B}` | a conversion that says nothing about what it keeps |
+
+`<=>` joins two data glyphs only (lint SGL200, error, anywhere else: a call and its
+reply is `<->`). Where both shapes are written, the checks compare their field
+names:
+
+- **`conversion-loss-unstated`** (SGC181, advisory): A has a field B does not, and
+  the conversion says neither `lossless` nor `drops(…)` naming it. Write
+  `drops(…)` for what is gone, `lossless` when B carries it under another name.
+- `drops(f)` naming a field B still has is `inv-contradicted`; naming what is no
+  field of A, or `lossless` / `drops(…)` on a line with no conversion, is
+  `inv-dangling`.
+
+`lossless` on a conversion written this way is taken as stated: with fields renamed
+or split between the two shapes no comparison of names can refute it, so it still
+wants its round-trip test in code.
+
+A conversion may carry a body that says where the fields go that the two shapes do
+not share by name:
+
+```
+#!sketch
+{OrderV1} := { id, name, total, note? }
+{OrderV2} := { id, given_name, family_name, amount, currency }
+
+{OrderV1} => {OrderV2} {
+  name  => given_name, family_name     # split
+  total => amount                      # renamed
+  _     => currency                    # no source: a default is needed
+} @inv drops(note)
+```
+
+Each line is `fields => fields`: the fields of A on the left, the fields of B they
+go to on the right, comma-separated, written as a shape writes them (a name, or a
+glyph alone for a field named after it). Several on the left merge
+(`first, last => full_name`). `_` on the left, as in a `branch on` arm, stands for
+"nothing": the fields on the right have no source. A field of the same name in both
+shapes needs no line, and a field that goes nowhere is `drops(…)`, not a line. The
+body is names only and draws nothing: every view and the Mermaid export show the
+conversion as they do without it. The conversion's modifiers go before the `{` or
+after the `}`. `<=>` takes a body too. A line that is no mapping is lint
+**SGL201** (error): nothing is read from it.
+
+With a body the conversion has said where its fields go, so the checks hold it to
+that (still only where both shapes are written):
+
+- a field a line names on the left is not lost: `conversion-loss-unstated` asks only
+  about the fields left over, and asks under `<=>` too;
+- `lossless` is `inv-contradicted` when a field of A is not in B by name, is on the
+  left of no line, and is in no `drops(…)`;
+- **`conversion-unsourced-field`** (SGC183, hint): a field B requires (no `?`) that
+  A does not have by name and no line has on its right. Name its source, write
+  `_ => field` when there is none, or mark the field optional. A conversion with no
+  body is not asked: a target that holds more than its source is the usual case.
 
 ---
 
@@ -901,6 +1119,11 @@ an optional `*-`. A count stays the ordinary cardinality token on the child's li
   it applies to every occurrence — exactly how a system in an entity-component-system
   design touches every entity that has the component. A qualified path narrows that
   (next section).
+- A part exists **once per instance** of its parent. Under `[Phone]×N`, a
+  `\-> |Local|` is one list on each phone, and a `\-> [Replica]` is one replica on
+  each: N of them in all, without a `×N` of their own. A store written outside
+  every tree exists once for the whole design, whatever the counts of the
+  components that use it (see "One per instance" below).
 - `X := { … }` and composition trees are complementary: `:=` zooms into how a
   component *works* (its internal flows); a composition tree states what it
   *consists of*. A document can use both; viewers nest expansions under their node.
@@ -914,6 +1137,49 @@ spawned instances, systems wired to components), UI component trees, deployment
 topology (region → cluster → service), fan-out/fan-in services, failover pairs,
 organisational structure, document or scene graphs — anything that is both a
 hierarchy and a network.
+
+### One per instance
+
+A count on a component (`[Phone]×N`, a generic role, a spawned `\-*-> [Bullet]`)
+says there are many of it. The tree says what each one has. Write a store under the
+component and every instance has its own; write it outside the tree and all of them
+use the one.
+
+```
+#!sketch
+[Phone]×N
+    \-> [Replica]
+    \-> |Local|                     # one list per phone
+    \-> |Outbox|                    # one outbox per phone
+[Replica] -> |Local|  : merge({Op})
+[Replica] -> |Outbox| : append({Op})
+[Replica] -> [Server] : sync({Batch}) => {Batch}
+[Server]  -> |Master| : merge({Op})  # one master, reached by every phone
+```
+
+The checks that ask whether two writes can meet (`race`, `lost-update`) read it:
+
+- **A part of a component that has instances runs once in each**, so what it calls
+  outside its parent is called by all of them at once: `[Server]` above is asked how
+  writes to `|Master|` are resolved.
+- **The parent's count does not make an instance's own parts contend for the
+  instance's own store.** N phones are N lists, so `[Replica]` is not asked about
+  `|Local|` on that account.
+- **What happens inside one instance is still judged.** Two arrivals that reach the
+  same store on one phone, a part with a count of its own (`\-> [Worker]×3`), or
+  many callers of one instance (`(Member)×N -> [Replica]`) are concurrent as
+  before.
+- **A writer from outside the parent reaches every instance's store** and is judged
+  as before.
+
+A finding says which of these it read. A store with a home is named with it
+(`|Local| (one per [Phone])`), and a writer asked about only because it runs in
+every instance says so: "it can run concurrently with itself (once in each
+`[Phone]`)", or "(reached from `[Replica]`, once in each `[Phone]`)" for something
+a part calls.
+
+A store written under two different parents is one kind of store in each of them
+(above); the checks then read it as they did before, as one store.
 
 ### Qualified paths
 
@@ -1002,14 +1268,119 @@ instead (last column).
 | `retry-budget(p)` | retries are capped at a share `p` of traffic | — |
 | `limit(N)` | a data result is capped (a page size) | `^N` on a stream result |
 | `concurrency <= N` | at most `N` spawned tasks at once | `×N` on the child, `^N` upstream |
-| `consistent(model)` | the read model a reader accepts | — |
+| `consistent(model)`, `consistent(model, lag<t)` | the read model a reader accepts; with `lag<t`, the most a store may be behind what it copies | — |
+| `pure` | the same input gives the same output and nothing else happens | — |
+| `derived(\|S\|, …)` | everything in this store can be recomputed from the named stores | — |
+| `commutative` | writes to this store give the same result in any order | — |
+| `convergent` | any order, any number of repeats: replicas that saw the same writes agree | — |
+| `unique(field, …)` | no two items share the field (or the combination) | — |
+| `monotonic(field)` | the field only grows | — |
+| `lossless` | a conversion loses nothing (see "Conversions") | `<=>`, when it holds both ways |
+| `drops(field, …)` | a conversion forgets exactly these fields | — |
+| `agrees([A], [B], …)` | the named components give the same answer for the same input | — |
+| `inverse(a, b)` | `b` undoes `a`: two ops, or two events a machine moves on | `{A} <=> {B}`, for two shapes |
+| `ranks(a < b < c)` | whoever may do a thing, everyone ranked above may too (lowest first) | `layers(…)`, for `@loc` tiers |
 
 Other risks already have notation and get no `@inv` head: a bound (`^N`), a rate or
 latency (`@sla`), ownership (`@owns`, `@write(…)`), a time bound (`@timeout`,
 `@deadline`), a handled failure (`!>`, `@fallback`), an exit (`?>`), a terminal
 state (`$`), a reply (`=>`), and "ignored on purpose" (the self-loop `S -<T>-> S`).
-Anything else written after `@inv` (`unique:email`, `>= 0`) is a claim for readers
-that tools list as unchecked.
+Anything else written after `@inv` (`sorted`, `>= 0`) is a claim for readers
+that tools list as unchecked. The one exception is a condition on a transition
+(`Open -<pay>-> Settled @inv {Bill}.full`), which is the transition's guard and is
+not listed (see "Only in certain states").
+
+**How stale a copy may be** (RFC 0008). `consistent(…)` on a store takes one more
+argument, `lag<t` (or `lag<=t`): the store is at most `t` behind what it copies.
+`|Totals| @inv consistent(eventual, lag<5s)` reads "totals are at most five seconds
+behind"; `consistent(lag<5s)` alone says the same. It answers what
+`consistent(eventual)` answers (`stale-read`, `stale-derived-read`), and the check
+holds it against the times the design states on what fills the store
+(`lag-bound-unmet`, advisory): a write into the store whose worst case is above the
+bound (its attempts × its `@timeout`, plus the waits between them, cut to its
+`@deadline`), and a writer whose `@sla` declares a percentile above it. A write
+that states no `@timeout` or `@deadline` is not judged, and neither is a read, a
+`!>` route into the store, or a bound written on a component or a call (taken as
+stated). A bound that is no positive duration (`lag<soon`) is `inv-contradicted`.
+`@sla` stays the latency of a call; `lag` is the age of data.
+
+**What the last eleven state, and what reads them** (RFC 0004):
+
+- `pure` goes on a component, or on one call. A call to a pure component has no
+  effect: nothing has to undo it when a later step fails, and it may be retried
+  with no key. The check holds a component's claim against its own work: a store
+  write, a host `op` that is no read, an emitted event, a `~>` send, or a call to
+  something that has one contradicts it (`inv-contradicted`).
+- `derived(|S|, …)` goes on a store that is a copy or a view (a cache, a read
+  model, a totals table). A write to it leaves nothing to undo when a later step
+  fails: it can be rebuilt. The check asks that it name a source, that no actor
+  writes it directly, and that every writer is reached by data from a source.
+  A component that writes a source and then, in the same episode, reads the
+  derived store that another component keeps may not see its own write
+  (`stale-derived-read`, a hint). `@inv consistent(read-your-writes)` or
+  `consistent(eventual)` on the derived store or the reader answers it. Nothing
+  is asked when the reader keeps the store itself, calls its keeper before it
+  reads, or no writer of the store is drawn.
+- `commutative` and `convergent` go on a store with several writers, and answer
+  the question `serialised`, `cas` and `ordered` answer, the other way: no order
+  is needed. `convergent` also says a repeat is harmless, so it answers what
+  `idempotent(key)` and `dedup(key)` answer, with no key, and it states how a
+  machine's out-of-order arrivals resolve. A write that overwrites the store with
+  a carried value (`: ${x}`) contradicts either; arithmetic over the store's own
+  state (`${state.n} + 1`) contradicts `convergent`, since a repeat counts twice.
+- `unique(field)` and `monotonic(field)` name a field of the items a store holds
+  or of a record (`unique:field` reads the same). `unique` on a record that owns
+  a machine says each record has a machine of its own (see "One machine per
+  record"). `monotonic` on a machine's owner
+  or its events states how out-of-order arrivals resolve: by a field that only
+  grows.
+- `agrees([A], [B], …)` names two or more components and may be written on any
+  line (on one of them, or on what chooses between them). It states that they
+  can stand in for each other: an old and a new implementation during a
+  migration, a dry run and the real one, the plug-ins behind one role. A
+  component is named by its glyph, or bare as in a `@write(…)` list. Stores and
+  shapes are not compared this way: `derived(…)` says one store is computed from
+  another, and `{A} <=> {B}` that two shapes hold the same. The check compares
+  what is written: for an op both components are called with, the data glyphs
+  they are called with, and the data glyphs they return. Where both write data
+  and no shape on one side is one on the other, or related to it by a conversion,
+  a sum or a field that holds it, the claim is contradicted
+  (`inv-contradicted`); declaring the conversion (`{Old} => {New}`) answers it.
+  Ops only one of them has, and data left unwritten, are not compared. A name
+  that is no component the design draws, or fewer than two components, is
+  `inv-dangling`. It answers no other rule: that two components agree is a
+  property to test, and the claim marks the pair that needs the test.
+- `inverse(a, b)` names what is done and then what undoes it, and may be written
+  on any line. Two ops are named bare, as calls write them
+  (`@inv inverse(apply, undo)`); two events by glyph or bare
+  (`@inv inverse(<Advance>, <Retreat>)`). A name that is no op a call is written
+  with and no event, a component, store or shape, or anything but two arguments
+  is `inv-dangling`. Two ops are taken as stated: what an op undoes is its effect,
+  which no call writes. Two events are read against each machine that names both:
+  for every move `S -<a>-> T` between two named states, some `<b>` transition out
+  of `T` returns to `S` or ends the machine. Where `<b>` leads elsewhere, or `T`
+  drops it, the claim is contradicted (`inv-contradicted`); the transition
+  `T -<b>-> S` answers it. Moves out of `+` or `_`, moves into `$` and self-loops
+  are not judged. It answers no other rule: an undo that exists is not a route
+  that calls it, so a step that can fail after an effect still needs its `!>`.
+- `ranks(a < b < c)` orders roles, lowest first, and may be written on any line:
+  whoever may do a thing, everyone ranked above may do it too. Several chains,
+  comma-separated, give an order that is not a single line
+  (`ranks(Viewer < Admin, Auditor < Admin)`). A role is a principal of the
+  permission graph, named bare as a `@write(…)` list names it or by its glyph
+  (`[Editor]`, `(Admin)`), or a case a field lists
+  (`role: viewer / editor / admin`, for roles that are data). A name that is
+  neither, a store, shape or event, or an order of fewer than two names is
+  `inv-dangling`. For principals the check reads the stores' lists: where
+  `@read(…)` or `@write(…)` names a principal, each one ranked above must have
+  that access too, by the list, a `@borrow`, `@owns`, or a flow it draws; if not,
+  the claim is contradicted (`inv-contradicted`), and adding the name to the list
+  answers it. Reading and writing are judged apart. A name ranked above itself is
+  contradicted too. Cases are ordered and taken as stated: no list names them. It
+  answers no other rule.
+- A key or field these heads and `idempotent`, `dedup`, `ordered`, `cas` name
+  that is one edit away from a field of the data on its line, and is none of its
+  fields, is reported as a likely typo (`inv-key-unknown`, a hint).
 
 **SLAs and timing:**
 ```
@@ -1048,6 +1419,10 @@ cardinality, and its place says which:
   another;
 - trailing a flow with no payload (`[Api] -> [Shard] ×4`) — read as cardinality of
   the destination; lint notes it (SGL187) and suggests the glued `[Shard]×4`.
+
+A store that each instance has for itself is written under the component in a
+composition tree ("One per instance"); a store written anywhere else is shared by
+all of them.
 
 ```
 #!sketch
@@ -1108,7 +1483,39 @@ itself (see "Streams, generators, backpressure").
              # agent actively surfaces gaps and proposes structure
 ```
 
-Mode declaration goes on the first non-empty line of the document. A document moves craft → sketch → spec in place, as one file. It becomes a sketch when its shape is agreed and lint is clean, and a spec when it has no holes, passes `sigil check --mode spec --export`, and its author calls it final (the export gate; `sigil export FILE --out DIR --dry-run` on a sketch lists what still blocks it). Craft is a process mode, not a resting state. An outside fact the design relies on but nobody has checked is declared as the design's claim and marked `# unverified: …`; it does not block promotion.
+Mode declaration goes on the first non-empty line of the document. A document moves craft → sketch → spec in place, as one file. It becomes a sketch when its shape is agreed and lint is clean, and a spec when it has no holes, passes `sigil check --mode spec --export`, and its author calls it final; its mode line then names the language version ("Language version", below) (the export gate; `sigil export FILE --out DIR --dry-run` on a sketch lists what still blocks it). Craft is a process mode, not a resting state. An outside fact the design relies on but nobody has checked is declared as the design's claim and marked `# unverified: …`; it does not block promotion.
+
+### Language version
+
+The mode line may name the version of this language the document is written for:
+the mode word, a space, two numbers.
+
+```
+#!spec 0.8
+```
+
+The language version is the first two numbers of sigil's own version (`sigil
+--version` `0.8.1` reads language `0.8`). A change to the language moves the second
+number; a change to the tools alone moves the third and leaves every document
+reading the same.
+
+- **No version.** A sketch or craft document may leave it out. It is then read as
+  the installed language and follows its updates: `sigil lint` and `sigil check`
+  say so in one line beside their summary, which is no diagnostic and moves no exit
+  code.
+- **A spec names its version.** A `#!spec` with none is lint SGL004 (warn), which
+  gives the line to write, and `sigil export` refuses it: the export's manifest
+  records the language it was compiled against. Promoting a document to spec writes
+  the version.
+- **A document newer than the tool** is lint SGL006: a warning that names both
+  versions and says to update sigil, an error in `#!spec` (so the export refuses
+  it).
+- **A document older than the tool** reads as it always did and gets no diagnostic,
+  unless a language release between the two changed how existing documents read.
+  Then it is lint SGL007 (warn): re-check it, re-export it and write the new
+  version. The changelog of such a release says what to re-check.
+- **A version that is not two numbers** (`#!spec 0.8.1`, `#!spec v1`) is lint SGL005
+  (error). Any other text after the mode word or the version is SGL001, as before.
 
 ### System kind (`#%`)
 
@@ -1117,7 +1524,7 @@ describes. The kind decides which groups of composition checks apply, so a desig
 is not asked to answer risks its kind cannot have:
 
 ```
-#!spec
+#!spec 0.8
 #% daemon
 ```
 
@@ -1177,7 +1584,7 @@ Each composition check (below) belongs to one group:
 
 | Group | Off for | Rules |
 | --- | --- | --- |
-| global | — | SGC001–004, 090, 113, 121, 122, 132, 141–143, 148, 151, 161, 162, 167, 171, 172, 174, 176, 177, 201–203, 301–304, 401, 402, and every dialect rule |
+| global | — | SGC001–004, 090, 113, 121, 122, 132, 137, 140–143, 148, 149, 151, 161, 162, 167, 171, 172, 174, 176, 177, 181, 182, 201–203, 301–304, 307, 308, 401, 402, and every dialect rule |
 | network | `in-process` | SGC101–104, 111, 112, 114, 135, 165, 206, 306 |
 | concurrency | `deterministic` | SGC123, 131, 133, 134, 136, 173, 204, 205 |
 | traffic | `library`, `job` | SGC163, 166 |
@@ -1249,6 +1656,8 @@ as its witness (`dropped in the Ticket=Done run`). A state start replays the epi
 that brought the machine there, so an event on a way from the machine's initial
 state to the start state that arrives again (`<Opened>` meeting a `{Ticket}` begun in
 `Done`) is that replay, not an event dropped (`event-ignored`, SGC203, skips it).
+Nor is the event that begins a record, meeting one already begun, when the record
+states `@inv unique(field)`: it begins another (see "One machine per record").
 *Invariant* rules check the document's own `@inv` lines where
 the head is a recognised one (see "Recognised invariants" under "Invariants,
 capabilities, resource ownership"); any other `@inv` is listed as unchecked, never
@@ -1285,7 +1694,8 @@ stopped. Neither changes the findings.
 
 - **declare** the handling in notation the language already has — `@timeout(t)`,
   `@deadline(t)`, `×N` with `@after(…)`, `@fallback(x)`, a `!>` route, a recognised
-  `@inv` (`idempotent(key)`, `atomic(…)`, `cas(field)`, `depth <= N`, …),
+  `@inv` (`idempotent(key)`, `atomic(…)`, `cas(field)`, `depth <= N`, `pure`,
+  `derived(|S|)`, `commutative`, …),
   `@owns |S|`, `@read(…)` / `@write(…)`, a `^N` bound, an `@sla`, a `?>` exit, a
   terminal state `$`, a consumer for an event — whatever is true of the system;
 - or **acknowledge** an accepted risk with a comment: `# accepts: rule-name — the
@@ -1335,9 +1745,11 @@ catalog, with a flagged and a declared example for every rule, is
 
 ## Ready to export
 
-A `#!spec` document that is final can be exported as a build skeleton
+A `#!spec` document that is final and names its language version (`#!spec 0.8`) can
+be exported as a build skeleton
 (`sigil export SPEC --out DIR`, see [`docs/tools.md`](./docs/tools.md)): a folder per
-**system**, a file per component, and a manifest whose hashes are the contract. The
+**system**, a file per component, and a manifest whose hashes are the contract and
+which records that language version. The
 systems are read off the document; there is no syntax for them:
 
 - every expansion `X := { … }` is a system named `X`, holding the nodes of its body.
@@ -1604,7 +2016,7 @@ to keep it small: use units and slices.
 Canonical ordering. Two documents in SNF can be diffed line-by-line for structural comparison.
 
 **Document order:**
-1. Mode declaration (`#!spec` / `#!sketch` / `#!craft`)
+1. Mode declaration (`#!spec` / `#!sketch` / `#!craft`, with its language version when it names one)
 2. Any dialect-defined document header blocks (see "Dialects"), in the order the dialect specifies
 3. Alias cluster (role / type definitions)
 4. Sections in strict **L1 → Lk** order (general → specific, depth increases down the file)
@@ -1861,7 +2273,7 @@ the interfaces of `{Doc}` itself and of every part a flow carrying it touches:
 
 12. **Encoding algorithms or data-structure internals.** Sigil describes the wiring between components, not their internals. If a user asks "how should `[Sorter]` sort?" the answer is not more Sigil — it's prose or code. Declare `[Sorter]` with its inputs/outputs and treat its internals as opaque. This boundary is what keeps Sigil language-agnostic.
 
-13. **Mode declaration with trailing text.** The mode line is exactly `#!spec`, `#!sketch`, or `#!craft` — no title, no name after it; the system's kind goes on its own `#%` line below it (see "System kind"). A document title belongs in a section header: `--- System Name ---`. Wrong: `#!spec agent-memory`. Right: `#!spec\n\n--- agent-memory ---`.
+13. **Mode declaration with trailing text.** The mode line is exactly `#!spec`, `#!sketch`, or `#!craft`, and after it at most the language version (`#!spec 0.8`) — no title, no name after it; the system's kind goes on its own `#%` line below it (see "System kind"). A document title belongs in a section header: `--- System Name ---`. Wrong: `#!spec agent-memory`. Right: `#!spec\n\n--- agent-memory ---`.
 
 14. **Writing prose verbs inside flow lines.** Every connector between glyphs must be an arrow (`->`, `~>`, `=>`, `!>`, `?>`, `*>`, `<->`). Do not write English verbs like "excludes", "surfaces", "returns", "calls", "reads" as if they were operators. Wrong: `[MCP] excludes (superseded) ∪ (retracted)`. Right: model the filter as an invariant (`[MCP] @inv excludes({Entity}.state ∈ {superseded, retracted})`), a branch, or a comment — never inline prose posing as notation.
 
@@ -1884,7 +2296,8 @@ The core grammar. A dialect's grammar addendum extends `stmt`, `entity`, `mod` a
 
 ```
 doc         := mode? stmt*
-mode        := '#!spec' | '#!sketch' | '#!craft'
+mode        := ('#!spec' | '#!sketch' | '#!craft') (' ' version)?
+version     := INT '.' INT              # the language version (see "Modes")
 stmt        := entity | flow | alias | block | state-block
              | loop-block | parallel-block | branch-block
              | section | note | comp-tree
@@ -1902,6 +2315,7 @@ src         := entity | path              # a bare name = every occurrence; a pa
 dst         := entity | path | op-target  # occurrences it matches
 op-target   := int-op-call | ext-op-call  # a self-call: the subject runs the op itself
 arrow       := '->' | '~>' | '<->' | '=>' | '!>' | '?>' | '*>' | '→'
+             | '<=>'                      # between two data glyphs only (a conversion)
 
 mod         := '@' name ('(' arg (',' arg)* ')')?     # @inv @sla @cap @grants @requires
                                                       # @owns @borrow @loc @timeout @after
@@ -1948,6 +2362,12 @@ alias       := name ':=' (expr | '{' stmt* '}' (mod)*)
 shape       := DATA ':=' '{' (fields | flow)* '}' (mod)*   # a data expansion: its fields
 fields      := field (',' field)*
 field       := name '?'? (':' DATA '?'?)? | DATA '?'?       # names only, no types
+             | name '?'? ':' name ('/' name)+               # the field's closed cases
+sum         := DATA ':=' DATA ('/' DATA)+ (mod)*            # one of these shapes
+conversion  := DATA ('=>' | '<=>') DATA (mod)*              # @inv lossless / drops(…)
+             | DATA ('=>' | '<=>') DATA (mod)* '{' mapping* '}' (mod)*
+mapping     := ('_' | fname (',' fname)*) '=>' fname (',' fname)*   # where fields go;
+fname       := name | DATA                                 # `_`: no source
 block       := name '{' stmt* '}' (mod)*
 # Any block's closing `}` may carry modifiers for the whole block
 # (`} @deadline(3s)`, `} @inv terminates`); an expansion's go to its entity.

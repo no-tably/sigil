@@ -85,6 +85,12 @@ class _Stroke(NamedTuple):
     role: str
 
 
+def _both_ways(stroke: _Stroke) -> bool:
+    """A head at both ends: `<->`, or a conversion written `<=>` (Edge.mutual)."""
+    return stroke.kind == "<->" or any(
+        getattr(getattr(w, "edge", None), "mutual", False) for w in stroke.wires)
+
+
 @dataclass
 class _Part:
     title: str                  # "" | an expansion's title | a kit.Rule (a section)
@@ -914,7 +920,7 @@ def _paint(cv: _Canvas, lay: _Layout, ctx: "_Ctx", paths: list, vids: list) -> N
     traces = []
     for p in paths:
         p.cells = _draw_path(cv, lay, p)
-        tr = vgraph._Trace(p.style, False, p.stroke.kind == "<->", edge=None)
+        tr = vgraph._Trace(p.style, False, _both_ways(p.stroke), edge=None)
         tr.cells = list(p.cells)
         traces.append(tr)
     for cell, st in vgraph._nearest_owners(traces, cv.lines).items():
@@ -928,7 +934,7 @@ def _paint(cv: _Canvas, lay: _Layout, ctx: "_Ctx", paths: list, vids: list) -> N
             cv.put(*p.cells[-1], p.head, p.style)
             if dst.what == "node":
                 _put_join(cv, paths, p)
-        if p.stroke.kind == "<->" and len(p.cells) > 1:  # its own first cell, else by its head
+        if _both_ways(p.stroke) and len(p.cells) > 1:  # its own first cell, else by its head
             shared = sum(q.via[0] == p.via[0] for q in lay.paths) > 1
             at = p.cells[-2] if shared and len(p.cells) > 2 else p.cells[0]
             cv.put(*at, "◀", p.style)

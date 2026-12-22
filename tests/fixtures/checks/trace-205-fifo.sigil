@@ -2,7 +2,7 @@
 # arrive in send order (per-sender FIFO), so the runs show no reordering. The
 # static half still guesses from the two emits (info, a guess).
 # expect: info:10:SGC205
-#!spec
+#!spec 0.8
 (User) -> [Shop] : go()
 [Shop] ~> <Placed>
 [Shop] ~> <Paid>

@@ -1,6 +1,6 @@
 # expect: SGL161@5 SGL161@7 SGL161@11 SGL161@13
 # SGL161 transition without trigger — catalog §8 L29, and state lines the parser drops
-#!spec
+#!spec 0.8
 state {X} {
   + -> S
 }

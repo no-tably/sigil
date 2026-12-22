@@ -1,6 +1,6 @@
 # expect: none
 # SGL161 transition without trigger — catalog §8 L29, and state lines the parser drops
-#!spec
+#!spec 0.8
 state {Job} {
   +         -<submit>->    Pending
   Retryable -<retry>->     Pending     ×3

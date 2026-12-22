@@ -288,6 +288,123 @@ class Machines(unittest.TestCase):
         self.assertEqual(of(rep, "SGC203"), [])
         self.assertEqual([f.rule.id for f in rep.acknowledged], ["SGC203"])
 
+    # RFC 0006: a record told apart by a field has a machine per record, and the
+    # run's is one of them. The event that begins one, meeting it already begun,
+    # begins another.
+    def test_a_start_event_meeting_a_begun_record_begins_another(self):
+        keyed = IGNORED.replace("state {Order}", "{Order} @inv unique(order_id)\nstate {Order}")
+        self.assertNotEqual(keyed, IGNORED)
+        self.assertEqual(of(check(keyed), "SGC203"), [])
+        for after in ("} @inv unique(order_id)", "} @inv unique:order_id",
+                      "} @inv unique(shop, order_id)"):
+            with self.subTest(after=after):
+                text = IGNORED.rstrip()
+                self.assertTrue(text.endswith("}"))
+                self.assertEqual(of(check(text[:-1] + after + "\n"), "SGC203"), [])
+
+    def test_only_unique_with_a_field_on_a_record_says_so(self):
+        for line in ("{Order} @inv unique", "{Order} @inv ordered(order_id)",
+                     "{Order} @inv dedup(order_id)", "|Orders| @inv unique(order_id)",
+                     "<Paid> @inv unique(order_id)"):
+            with self.subTest(line=line):
+                rep = check(IGNORED.replace("state {Order}", line + "\nstate {Order}"))
+                self.assertEqual(len(of(rep, "SGC203")), 1)
+        # a component is one thing with modes, not one of many records
+        modes = IGNORED.replace("{Order}", "[Till]").replace(
+            "state [Till]", "[Till] @inv unique(id)\nstate [Till]")
+        self.assertEqual(len(of(check(modes), "SGC203")), 1)
+
+    # RFC 0006 open question 3: where that reading applies, the finding offers it.
+    OFFER = ("or `{Order} @inv unique(field)` if this begins another record (there are "
+             "many, told apart by that field)")
+
+    def test_a_dropped_start_event_of_a_record_is_offered_unique(self):
+        (f,) = of(check(IGNORED), "SGC203")
+        self.assertEqual(f.hit.fix, "a transition `Settled -<Paid>-> …`, a `_ -<Paid>-> …` "
+                         "wildcard, or the self-loop `Settled -<Paid>-> Settled` to ignore "
+                         "it on purpose, " + self.OFFER)
+        # the question itself is the one it was
+        self.assertEqual(f.hit.ask, "`<Paid>` reaches `{Order}` while it is `Settled`. "
+                                    "Should it be ignored, or is a transition missing?")
+
+    def test_the_offer_is_made_only_where_unique_would_answer(self):
+        def fixes(text):
+            return {f.hit.statement.split(" and is dropped")[0]: f.hit.fix
+                    for f in of(check(text), "SGC203")}
+        # an event that begins nothing, dropped after the record ended
+        (fix,) = fixes("""
+            #!spec
+            [Shop] ~> <Paid>
+            [Shop] ~> <Sent>
+            [Shop] ~> <Sent>
+            state {Order} {
+              +        -<Paid>->  Settled
+              Settled  -<Sent>->  $
+            }
+        """).values()
+        self.assertNotIn("unique", fix)
+        # one that begins nothing, dropped mid-life, beside a start event that is offered it
+        nothing = fixes("""
+            #!spec
+            [Shop] ~> <Paid>
+            [Shop] ~> <Paid>
+            [Shop] ~> <Sent>
+            [Shop] ~> <Sent>
+            state {Order} {
+              +        -<Paid>->  Settled
+              Settled  -<Sent>->  Gone
+            }
+        """)
+        self.assertIn(self.OFFER, nothing["`<Paid>` reaches `{Order}` while it is `Settled`"])
+        self.assertNotIn("unique", nothing["`<Sent>` reaches `{Order}` while it is `Gone`"])
+        # a component's machine is its modes: `unique` on it is not read, so not offered
+        (fix,) = fixes(IGNORED.replace("{Order}", "[Till]")).values()
+        self.assertNotIn("unique", fix)
+
+    def test_an_event_that_begins_nothing_is_still_the_records_own(self):
+        rep = check("""
+            #!spec
+            [Shop] ~> <Paid>
+            [Shop] ~> <Paid>
+            [Shop] ~> <Sent>
+            [Shop] ~> <Sent>
+            {Order} @inv unique(order_id)
+            state {Order} {
+              +        -<Paid>->  Settled
+              Settled  -<Sent>->  Gone
+            }
+        """)
+        self.assertEqual([f.hit.statement.split(" reaches ")[0] for f in of(rep, "SGC203")],
+                         ["`<Sent>`"])
+
+    def test_another_records_start_takes_no_part_in_this_ones_order(self):
+        text = """
+            #!spec
+            [A] ~> <Placed>
+            [B] ~> <Placed>
+            [A] ~> <Shipped>
+            state {Order} {
+              +     -<Placed>->   Open
+              Open  -<Shipped>->  Done
+            }
+        """
+        m = cs.facts_of(make_doc(doc(text))).machines[0]
+        done = next(s for s, n in m.states.items() if n == "Done")
+
+        def delivery(label, state, accepted):
+            return ct.Delivery(m.owner, label, {}, 0, 0, 0, state, accepted, False)
+
+        self.assertTrue(ct.begins_another(m, delivery("<Placed>", done, False)))
+        self.assertFalse(ct.begins_another(m, delivery("<Shipped>", done, False)))
+        self.assertFalse(ct.begins_another(m, delivery("<Placed>", next(iter(m.start)), True)))
+        self.assertEqual(len(of(check(text), "SGC203")), 1)
+        keyed = check(text.replace("state {Order}", "{Order} @inv unique(id)\n"
+                                   "            state {Order}"))
+        self.assertEqual(of(keyed, "SGC203"), [])
+        # the static guess about independent sources is not this rule's to answer
+        self.assertEqual([f.rule.id for f in keyed.findings if f.rule.id.startswith("SGC2")],
+                         ["SGC205"])
+
     def test_sketch_hides_it(self):
         rep = check(IGNORED.replace("#!spec", "#!sketch"))
         self.assertEqual([f.severity for f in of(rep, "SGC203")], ["info"])
@@ -382,6 +499,30 @@ class Races(unittest.TestCase):
         tf = ct.trace_facts(ck, d)
         self.assertEqual(tf.self_concurrent(tf.runs[0]), frozenset({1}))
         self.assertTrue(list(ct.race_hits(ck, d)))
+
+    def test_an_instanced_entry_does_not_race_on_its_own_store(self):
+        # RFC 0007: each phone has its own |Local|; all of them write |Shared|
+        d = make_doc(fixture("trace-204-instance-entry.sigil"))
+        tf = ct.trace_facts(ck, d)
+        self.assertEqual(tf.self_concurrent(tf.runs[0]), frozenset({1}))
+        stores = {tf.wires[h.anchor[1]].dst for h in ct.race_hits(ck, d)}
+        self.assertEqual(stores, {"Shared_store"})
+
+    def test_a_race_in_a_run_says_the_store_is_one_per_parent(self):
+        # RFC 0007 open question 7: two tasks of one tablet meet on its own notes
+        d = make_doc("""
+            #!spec
+            [Tablet]×N
+                \\-> |Notes|
+            (User) -> [Api] : go()
+            [Api] *> [A] & [B] : run()
+            [A] -> [W] : save()
+            [B] -> [W] : save()
+            [W] -> |Notes| : put({Doc})
+            """)
+        (h,) = ct.race_hits(ck, d)
+        self.assertIn("`[W]` writes `|Notes|` (one per `[Tablet]`) from two tasks", h.statement)
+        self.assertIn("`|Notes|` (one per `[Tablet]`)", h.ask)
 
     def test_examples_md_running_flag_is_quiet(self):
         text = (ROOT / "examples.md").read_text(encoding="utf-8")

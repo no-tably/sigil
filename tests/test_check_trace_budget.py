@@ -33,7 +33,7 @@ def fixture(name: str) -> str:
 
 def with_kind(text: str, kind: str) -> str:
     """`text` with the `#%` line `kind` right after its mode line."""
-    head, mode, rest = text.partition("#!spec\n")
+    head, mode, rest = text.partition("#!spec 0.8\n")
     return f"{head}{mode}{kind}\n{rest}"
 
 
@@ -73,7 +73,7 @@ class TheHintIsNoGate(unittest.TestCase):
         self.assertNotIn("--budget", rule.fix)
 
     def test_no_cause_asks_for_more_evidence(self):
-        cut = "#!spec\n(U) -> [A] : go({X}) => {Y}\n[A] -> [B] : step({X}) => {Y}\n"
+        cut = "#!spec 0.8\n(U) -> [A] : go({X}) => {Y}\n[A] -> [B] : step({X}) => {Y}\n"
         loop = "#!craft\n(U) -> [B] : run()\nloop @times 5 {\n  [B] -> |Q| : push({I})\n}\n"
         reports = [ck.check(OVERLAP, mode="craft", overlaps="all", budget=2,
                                     registry=REGISTRY),

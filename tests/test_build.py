@@ -360,7 +360,7 @@ class BuildTestCase(unittest.TestCase):
         """`sigil export` runs from an archive's scripts: its model and readiness
         rules ship in the package, and a ready spec exports with manifest.json last."""
         import subprocess
-        sample = ("#!spec\n\n--- Notes ---\n(User) -> [Api] : save({Note}) => {Ack}\n"
+        sample = ("#!spec 0.8\n\n--- Notes ---\n(User) -> [Api] : save({Note}) => {Ack}\n"
                   "[Api] -> |Notes| : put({Note}) => {Ack}\n")
         scripts = self.out / "claude" / "skills" / "sigil" / "scripts"
         for rel in ("sigil/publish/exporter.py", "sigil/model/systems.py",

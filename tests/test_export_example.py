@@ -52,7 +52,7 @@ def changed_lines(old: str, new: str) -> list:
 class TestExampleIsReady(unittest.TestCase):
     def test_spec_mode_and_lint_clean(self):
         text = EXAMPLE.read_text(encoding="utf-8")
-        self.assertTrue(text.startswith("#!spec\n"))
+        self.assertTrue(text.startswith("#!spec 0.8\n"))
         self.assertEqual(lint.lint(text).diagnostics, [])
 
     def test_gate_lets_both_through(self):

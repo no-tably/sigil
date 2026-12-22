@@ -3,7 +3,9 @@
     core  ←  model  ←  analyse  ←  publish / present  ←  cli
 
 A module may import its own layer and any layer to its left; publish and present
-never import each other. Every import counts, a lazy one inside a function too,
+never import each other. The package itself (`sigil/__init__.py`) is none of the
+layers: it holds the one version and imports nothing, so any layer may read it
+(sigil.core.language reads the language version off it). Every import counts, a lazy one inside a function too,
 and so does `importlib.import_module("sigil.…")`. No module loads a sibling by
 path (`spec_from_file_location`, `module_from_spec`, a `_sibling` helper, a
 `sys.path` edit): the exceptions are core/dialects.py, since a dialect is a
@@ -34,6 +36,8 @@ LAYERS = {"core": 0, "model": 1, "analyse": 2, "publish": 3, "present": 3, "cli"
 # The vendored libraries (sigil.vendor and the top-level packages it puts on the
 # path) and the only layers that may import them.
 VENDOR = "vendor"
+# The package itself: sigil/__init__.py, which holds the version and no import.
+ROOT_LAYER = "package"
 VENDORED = {"cure", "supply"}     # supply: cure's loader and store, copied verbatim
 MAY_IMPORT_VENDOR = {"present", VENDOR}
 PATH_LOADERS = {"spec_from_file_location", "module_from_spec", "SourceFileLoader",
@@ -51,8 +55,9 @@ def module_name(path: Path) -> str:
 
 
 def layer_of(name: str):
-    """The layer of a module of the package (`sigil.core.parse` → core); the
-    package itself, its __main__ and cli are the command (cli); None outside it."""
+    """The layer of a module of the package (`sigil.core.parse` → core); its
+    __main__ and cli are the command (cli); the package itself (`sigil`, its
+    __init__: the version) is ROOT_LAYER; None outside it."""
     parts = name.split(".")
     if parts[0] in VENDORED:
         return VENDOR
@@ -60,7 +65,9 @@ def layer_of(name: str):
         return None
     if len(parts) > 1 and parts[1] == VENDOR:
         return VENDOR
-    if len(parts) == 1 or parts[1] in ("cli", "__main__"):
+    if len(parts) == 1:
+        return ROOT_LAYER
+    if parts[1] in ("cli", "__main__"):
         return "cli"
     return parts[1] if parts[1] in LAYERS else "cli"
 
@@ -130,6 +137,10 @@ def violation(importer: str, target: str):
     mine, theirs = layer_of(importer), layer_of(target)
     if theirs is None or mine == theirs:
         return None
+    if theirs == ROOT_LAYER:
+        return None
+    if mine == ROOT_LAYER:
+        return f"the package's __init__ imports {theirs} (it holds the version alone)"
     if theirs == VENDOR:
         return None if mine in MAY_IMPORT_VENDOR else f"{mine} imports vendored code (only present may)"
     if mine == VENDOR:
@@ -177,6 +188,10 @@ class CheckerTest(unittest.TestCase):
         self.assertIsNone(violation("sigil.model.scene", "sigil.core.parse"))
         self.assertIsNone(violation("sigil.cli", "sigil.present.app"))
         self.assertIsNone(violation("sigil.analyse.lint", "re"))
+        self.assertIsNone(violation("sigil.core.language", "sigil"))     # the version
+        self.assertIsNone(violation("sigil.cli", "sigil"))
+        self.assertIn("version alone", violation("sigil", "sigil.core.lex"))
+        self.assertIn("version alone", violation("sigil", "sigil.cli"))
         self.assertIn("below", violation("sigil.model.scene", "sigil.present.kit"))
         self.assertIn("below", violation("sigil.core.parse", "sigil.analyse.check"))
         self.assertIn("beside", violation("sigil.publish.exporter", "sigil.present.kit"))
@@ -188,6 +203,14 @@ class CheckerTest(unittest.TestCase):
                          "sigil.publish.exporter", "sigil.cli"):
             self.assertIn("vendored", violation(importer, "cure.draw.canvas"), importer)
             self.assertIn("vendored", violation(importer, "sigil.vendor"), importer)
+
+    def test_the_package_itself_imports_nothing(self):
+        self.assertEqual(imports_of(PACKAGE / "__init__.py"), [])
+
+    def test_only_core_language_reads_the_version_below_the_command(self):
+        readers = {module_name(p) for p in modules()
+                   if any(t == "sigil" for _l, t in imports_of(p))}
+        self.assertEqual(readers, {"sigil.core.language", "sigil.cli"})
 
     def test_vendored_modules_are_not_scanned(self):
         self.assertIn(PACKAGE / "vendor" / "__init__.py", modules())

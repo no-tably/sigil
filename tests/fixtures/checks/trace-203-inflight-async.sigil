@@ -6,7 +6,7 @@
 # trace-205-fifo).
 # expect: error:14:SGC203
 # expect: info:14:SGC205
-#!spec
+#!spec 0.8
 (User) -> [Shop] : go()
 [Shop] ~> <A>
 [Shop] ~> <C>

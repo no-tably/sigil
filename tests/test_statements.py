@@ -373,3 +373,42 @@ class CommentBelowAStatement(unittest.TestCase):
         for head in ("-- Part --", "}"):
             self.assertEqual(collect_comments([head, "    # about C", "[C]"], None),
                              {1: ("about C", True)}, head)
+
+
+class ConversionBody(unittest.TestCase):
+    """`{A} => {B} { … }`: the body's lines are mappings, never statements."""
+    TEXT = ("#!sketch\n{A} => {B} {\n  name => given, family   # split\n"
+            "  _ => currency\n  oops\n} @inv lossless\n[X] -> [Y]\n")
+
+    def test_a_mapping_line_is_read(self):
+        read = statements.read_mapping
+        self.assertEqual(read("name => given, family"), (("name",), ("given", "family")))
+        self.assertEqual(read(" first, last=>full_name "), (("first", "last"), ("full_name",)))
+        self.assertEqual(read("_ => currency"), ((), ("currency",)))
+        self.assertEqual(read("{Meta} => info"), (("Meta",), ("info",)))
+        for bad in ("name", "name -> given", "name => ", " => given", "a => b => c",
+                    "a => _", "_, a => b", "a, a => b", "a => b, b", "a b => c",
+                    "[A] => b", "a => 3x"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(read(bad))
+
+    def test_the_body_is_a_block_of_map_lines_and_the_header_a_statement(self):
+        w = walk(self.TEXT)
+        self.assertEqual([(s.line, s.code.raw.strip()) for s in w.statements],
+                         [(2, "{A} => {B}"), (7, "[X] -> [Y]")])
+        self.assertEqual([(b.kind, b.line, b.content, b.closed) for b in w.blocks],
+                         [("mapping", 2, True, True)])
+        lines = [it for it in w.doc.items if isinstance(it, statements.MapLine)]
+        self.assertEqual([(m.line, m.sources, m.targets, m.text) for m in lines],
+                         [(2, ("name",), ("given", "family"), "name => given, family"),
+                          (3, (), ("currency",), "_ => currency"),
+                          (4, None, None, "oops")])
+        mods = [it for it in w.doc.items if isinstance(it, statements.BlockMods)]
+        self.assertEqual([(m.line, m.text.strip()) for m in mods], [(5, "@inv lossless")])
+
+    def test_only_a_conversion_between_two_data_glyphs_opens_one(self):
+        for head in ("[A] => {B} {", "{A} -> {B} {", "[S] -> [T] : get() => {B} {",
+                     "{A} => {B} : x {"):
+            with self.subTest(head=head):
+                w = walk("#!sketch\n" + head + "\n  a => b\n}\n")
+                self.assertEqual([b.kind for b in w.blocks], [])

@@ -1,6 +1,6 @@
 # expect: SGL193@5 SGL193@6 SGL193@7 SGL193@8
 # SGL193 a data shape's line that is neither fields nor a flow (the parser drops it)
-#!spec
+#!spec 0.8
 {Doc} := {
   a b
   x: y

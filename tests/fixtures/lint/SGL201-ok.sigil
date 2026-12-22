@@ -1,0 +1,17 @@
+# expect: none
+# SGL201 the body a conversion carries: where renamed, split, merged and defaulted fields go
+#!sketch
+{OrderV1} := { id, name, total, {Meta} }
+{OrderV2} := { id, given_name, family_name, amount, currency, info: {Meta} }
+{Row} := { first, last }
+{Person} := { full_name }
+{OrderV1} => {OrderV2} {
+  name   => given_name, family_name   # split
+  total  => amount                    # renamed
+  {Meta} => info
+  _      => currency                  # no source: a default is needed
+} @inv lossless
+{Row} <=> {Person} { first, last => full_name }
+{Person} => {Row} @inv lossless {
+  full_name => first, last
+}

@@ -166,6 +166,8 @@ def emit_node(n: Node, indent: str = "    ", dialect=None) -> str:
 
 def emit_edge(e: Edge, indent: str = "    ", dialect=None) -> str:
     arrow = ARROW_MAP.get(e.kind) or _hook(dialect, "RENDER_ARROWS", {}).get(e.kind, "-->")
+    if e.mutual:                                # `<=>`: the conversion holds both ways
+        arrow = "<==>"
     label = e.label or getattr(e, "target_op", None)    # `[W] -> run()`: the op it runs
     if label:
         arrow = _labelled(arrow, mermaid_text(label))

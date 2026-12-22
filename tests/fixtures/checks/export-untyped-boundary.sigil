@@ -1,4 +1,4 @@
-#!spec
+#!spec 0.8
 # SGC402 untyped-boundary — a call into the Shop system with no return, and a
 # message out of it with no payload.
 # expect: 7:SGC402

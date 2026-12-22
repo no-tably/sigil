@@ -1,6 +1,6 @@
 # expect: none
 # SGL160 unclosed block — a loop never closed (closed by the parser at the end)
-#!spec
+#!spec 0.8
 loop @times 3 {
   [A] -> [B]
 }

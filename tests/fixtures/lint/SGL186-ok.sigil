@@ -1,6 +1,6 @@
 # expect: none
 # SGL186 tree line without its \- — a composition branch read as a continuation
-#!spec
+#!spec 0.8
 [Ship]
     \-& {Health}
     \-*-> [Bullet]

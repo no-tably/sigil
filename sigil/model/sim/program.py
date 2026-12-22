@@ -427,9 +427,11 @@ class Program:
 
 
 def canonical(graph):
-    """The scene every run uses: every unit, events as nodes, triggers to states."""
+    """The scene every run uses: every unit, events as nodes, triggers to states,
+    a flow on from a `?>` guard's data subject read as the guard's caller's
+    (Wire.guards), as the export model reads it."""
     return scene_mod.build_scene(graph, events="nodes", triggers=True, access=False,
-                                 depth=ALL_DEPTH)
+                                 depth=ALL_DEPTH, guards=True)
 
 
 def program(sc) -> Program:
@@ -635,7 +637,8 @@ _SUBJECT_GLYPH = re.compile(r"^\s*\{\s*([^{}]*?)\s*\}")
 
 def _subject_giver(prog: Program, b, before: list) -> Optional[str]:
     """The source of the last flow written before branch b that gives its subject
-    (`{X}` of `branch on {X}.f`: it carries {X}, returns it or flows into {X})
+    (`{X}` of `branch on {X}.f`: it carries {X}, returns it — to its caller, or
+    to the subject that runs the op itself, handed_back — or flows into {X})
     and reaches the branch's owner (its source or its target is an arm's entry,
     the node that acts in the arm). The branch decides in that source's body,
     right after that flow; None when no such flow is written before it (the
@@ -652,7 +655,7 @@ def _subject_giver(prog: Program, b, before: list) -> Optional[str]:
     def gives(w) -> bool:
         if w.src not in owners and w.dst not in owners:
             return False
-        texts = (carried(w), returned(w), w.payload)
+        texts = (carried(w), handed_back(w), w.payload)
         return w.dst in names or any(t and glyph.search(t) for t in texts)
 
     giving = [w for w in before if gives(w)]
@@ -717,15 +720,18 @@ def route_guard(w, blocks: list, wires: list) -> Optional[tuple]:
     beside each route): ("block", index) for a `!>` continuing a block's `}`
     (Block.after); ("calls", frozenset of ("call", ident)) for one continuing a flow
     line (Edge.cont): the subject's work wires written on that line; else None (the
-    node's own route)."""
+    node's own route). Under a guarded call (`[A] ?> {X}.ready -> [B] : run()`)
+    that is the call, which is [A]'s (Wire.guards), and not the `?>` wire that
+    gates it: a condition is consulted, it is no call that fails."""
     for bi, b in enumerate(blocks):
         if w.key in b.after and w.line >= b.lines[1]:
             return ("block", bi)
     cont = getattr(w.edge, "cont", 0)
     if cont:
+        conditions = {id(g) for x in wires if x.line == cont for g in x.guards}
         calls = frozenset(("call", x.ident) for x in wires
                           if x.src == w.src and x.line == cont and x.kind != "!>"
-                          and x.returns_of is None)
+                          and x.returns_of is None and id(x) not in conditions)
         if calls:
             return ("calls", calls)
     return None
@@ -990,6 +996,16 @@ def returned(w) -> Optional[str]:
     if w.call is None and w.payload and " => " in w.payload:
         return w.payload.split(" => ", 1)[1].strip()
     return "" if w.kind == "<->" else None
+
+
+def handed_back(w) -> Optional[str]:
+    """What a call gives its caller: returned(w), and what a call the subject runs
+    itself returns (`[A] -> op host.probe() => {H}`, `[S] -> plan() => {Plan}`).
+    That call has no reply hop, its `=>` wires say what it produces (prog.returns),
+    so returned(w) is None for it; its caller holds the result all the same."""
+    if w.call is not None and w.call.self_call:
+        return w.call.returns
+    return returned(w)
 
 
 def carried(w) -> Optional[str]:

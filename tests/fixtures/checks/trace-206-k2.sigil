@@ -1,7 +1,7 @@
 # SGC206 stalled-join — `[B]` fails to arrive only when the `?>` is taken and
 # `x.q` fails: a witness of two deviations, so binding caps at warn.
 # expect: warn:11:SGC206
-#!spec
+#!spec 0.8
 (User) -> [S] : go()
 [S] ?> [P] : p()
 [P] -> [A] : a()

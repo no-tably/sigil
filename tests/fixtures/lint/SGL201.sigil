@@ -1,0 +1,15 @@
+# expect: SGL201@8 SGL201@9 SGL201@10 SGL201@11 SGL201@12 SGL201@13
+# SGL201 a line of a conversion's body that is no mapping
+#!sketch
+{OrderV1} := { id, name, total, note }
+{OrderV2} := { id, given_name, family_name, amount, currency }
+{OrderV1} => {OrderV2} {
+  name => given_name, family_name
+  total -> amount
+  note
+  note => _
+  _, total => amount
+  name => given_name => family_name
+  [Mapper] -> convert()
+  _ => currency
+} @inv drops(note)

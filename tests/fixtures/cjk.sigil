@@ -1,4 +1,4 @@
-#!spec
+#!spec 0.8
 # 短縮サービス — wide (CJK) names in every place a view draws a name: boxes,
 # tree rows, flow wires, run lanes, payload chips, titles, notes. A café with
 # a combining accent (cafe + U+0301) is one column narrower than its letters,

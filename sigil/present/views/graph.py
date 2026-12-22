@@ -590,6 +590,12 @@ def _route(lay: _Layout) -> None:
             y += lay.tracks[i][1] + 2
 
 
+def _both_ways(e) -> bool:
+    """A head at both ends: a call and its reply (`<->`), or a conversion that
+    holds both ways (`<=>`, Edge.mutual)."""
+    return e.kind == "<->" or bool(getattr(e, "mutual", False))
+
+
 def _head(kind: str, up: bool = False) -> str:
     """An arrowhead: ✖ for `!>` (an error reads without colour), a permission
     edge's access letter (r / w / b / ƀ), else ▼ / ▲."""
@@ -667,7 +673,7 @@ def _paint(lay: _Layout, only: frozenset | None = None, sketch: _Sketch | None =
             continue
         key = _wire_key(g, e)
         style = lay.styles.get(key) or _unkeyed_style(e.kind, lay.sim is not None)
-        trace = _Trace(style, rev, e.kind == "<->", edge=e)
+        trace = _Trace(style, rev, _both_ways(e), edge=e)
         traces.append(trace)
         drawn.append(ci)
 
@@ -738,7 +744,7 @@ def _paint(lay: _Layout, only: frozenset | None = None, sketch: _Sketch | None =
                 heads.append((dx, y1, _head(e.kind), style))
             if first and rev and g.nodes[chain[0]].kind != kit.JOIN:
                 heads.append((sx, y0, _head(e.kind, up=True), style))
-            if e.kind == "<->":
+            if _both_ways(e):
                 if first and not rev:
                     heads.append((sx, y0, "▲", style))
                 if last and rev:

@@ -671,7 +671,8 @@ def _glyph(text: str, at: int, roles: list, node=None, lx: Lexicon = CORE) -> No
 def _pieces(raw: str, start: int, end: int, roles: list) -> None:
     """Text a statement holds as one span (a payload, a modifier's argument, an
     event's argument) by its pieces (lex.PAYLOAD_PIECE_RE): a call's name and its
-    `( )` as calls, glyphs as glyphs, the rest by their role."""
+    `( )` as calls, glyphs as glyphs, a `?` standing alone as a hole, the rest by
+    their role."""
     if start >= end:
         return
     parens, pending = [], False
@@ -684,6 +685,8 @@ def _pieces(raw: str, start: int, end: int, roles: list) -> None:
             _paint(roles, a, b, "syntax.call_name")
             pending = True
             continue
+        elif role == "hole":
+            _paint(roles, a, b, "kinds.hole")
         elif tok == "(":
             parens.append(pending)
             _paint(roles, a, b, "syntax.call" if pending else PUNCT)

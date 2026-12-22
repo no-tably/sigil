@@ -23,17 +23,17 @@ from sigil.publish import systems as em  # noqa: E402
 
 EXAMPLE = _DIR / "site" / "examples" / "07-export.sigil"
 
-BARE_LOOP = "#!spec\nloop {\n  [A] -> [B]\n}\n"
+BARE_LOOP = "#!spec 0.8\nloop {\n  [A] -> [B]\n}\n"
 
-SHOP = ("#!spec\n(User) -> [Shop] : go({Req}) => {Res}\n"
+SHOP = ("#!spec 0.8\n(User) -> [Shop] : go({Req}) => {Res}\n"
         "[Shop] := {\n  [A] -> |S| : put({Req}) => {Ack}\n}\n")
-SHOP_AND_BANG = ("#!spec\n(User) -> [Shop] : go({Req}) => {Res}\n"
+SHOP_AND_BANG = ("#!spec 0.8\n(User) -> [Shop] : go({Req}) => {Res}\n"
                  "(User) -> [SHOP!] : go({Req}) => {Res}\n"
                  "[Shop] := {\n  [A] -> |S| : put({Req}) => {Ack}\n}\n"
                  "[SHOP!] := {\n  [Z] -> |Q| : put({Req}) => {Ack}\n}\n")
 
 LONG = "漢" * 50
-LONG_SPEC = (f"#!spec\n(User) -> [{LONG}] : go({{Req}}) => {{Res}}\n"
+LONG_SPEC = (f"#!spec 0.8\n(User) -> [{LONG}] : go({{Req}}) => {{Res}}\n"
              f"[{LONG}] := {{\n  [{'A' * 300}] -> |S| : put({{Req}}) => {{Ack}}\n}}\n")
 
 
@@ -171,7 +171,7 @@ class StableFolders(Tmp):
         self.assertEqual(self.export(SHOP)[0], 0)
         out = self.tmp / "out"
         (out / "shop" / "impl.py").write_text("builder code for Shop\n", encoding="utf-8")
-        only_bang = ("#!spec\n(User) -> [SHOP!] : go({Req}) => {Res}\n"
+        only_bang = ("#!spec 0.8\n(User) -> [SHOP!] : go({Req}) => {Res}\n"
                      "[SHOP!] := {\n  [Z] -> |Q| : put({Req}) => {Ack}\n}\n")
         code, _out, err = self.export(only_bang)
         self.assertEqual(code, 0, err)
@@ -234,7 +234,7 @@ class Slugs(Tmp):
 
     def test_device_named_files(self):
         code, _out, err = self.export(
-            "#!spec\n(User) -> [Con] : go({Req}) => {Res}\n"
+            "#!spec 0.8\n(User) -> [Con] : go({Req}) => {Res}\n"
             "[Con] := {\n  [Nul] -> |Aux| : put({Req}) => {Ack}\n}\n")
         self.assertEqual(code, 0, err)
         names = {p.name for p in (self.tmp / "out" / "con-x").iterdir()}

@@ -66,8 +66,9 @@ HOTKEYS: tuple[Hotkey, ...] = (
            "slice picker: type to filter, a digit or enter picks, 0 the whole design, "
            "esc closes"),
     Hotkey("step", ("{", "}"), "{ }", "step", "the previous / next slice, in document order"),
-    Hotkey("clear", ("F",), "F", "all",
-           "the whole design again (listed while a slice is shown)"),
+    Hotkey("whole", ("f",), "f", "all",
+           "the slice off / on: the whole design, then back to the last slice "
+           "(listed once a slice has been shown)"),
     Hotkey("lint", ("l",), "l", "lint", "lint panel (collapsed to a count by default)"),
     Hotkey("centre", ("z",), "z", "centre", "centre across, keeping the row"),
     Hotkey("home", ("g", "home"), "g", "home", "home: the entry, the top row"),
@@ -97,7 +98,7 @@ HOTKEYS: tuple[Hotkey, ...] = (
            "pick that one (nothing typed yet)", mode="picker"),
     Hotkey("pick_all", ("0",), "0", "all", "the whole design (nothing typed yet)",
            mode="picker"),
-    Hotkey("pick_close", ("esc",), "esc", "", "close the picker", mode="picker"),
+    Hotkey("pick_close", ("esc",), "esc", "closes", "close the picker", mode="picker"),
 )
 
 
@@ -122,7 +123,7 @@ def find(action: str) -> Hotkey:
 
 
 def picker_hint() -> str:
-    """The picker's hint: `enter picks · 1–9 · 0 all · esc`."""
+    """The picker's hint: `enter picks · 1–9 · 0 all · esc closes`."""
     return " · ".join(f"{hk.label} {hk.word}".strip() for hk in of_mode("picker"))
 
 

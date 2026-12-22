@@ -431,8 +431,9 @@ OP_HEAD_RE = VerbPattern(r"(?:op\s+)?(?P<verb>" + _VERB_DOTTED + r")\(")
 # Arrows and joins
 # ---------------------------------------------------------------------------
 
-# The closed arrow set, ordered longest-first so `<->` is not matched as `->`.
-ARROWS = ["<->", "->", "~>", "=>", "!>", "?>", "*>", "→"]
+# The closed arrow set, ordered longest-first so `<->` is not matched as `->`,
+# nor `<=>` (two data shapes that convert both ways, RFC 0004) as `=>`.
+ARROWS = ["<=>", "<->", "->", "~>", "=>", "!>", "?>", "*>", "→"]
 ARROW_RE = re.compile("(" + "|".join(map(re.escape, ARROWS)) + ")")
 
 
@@ -527,27 +528,31 @@ def glyph_name_source(kind: str, group: str = "") -> str:
 # One pattern per core glyph kind, group 1 the name (no generics: lint's reading).
 GLYPH_PATTERNS = {kind: re.compile(glyph_name_source(kind)) for kind in GLYPH_BRACKETS}
 
-# Any glyph at all (for flow-line analysis). The `<->` bidirectional arrow is
-# never an event glyph `<-…>`.
+# Any glyph at all (for flow-line analysis). The `<->` and `<=>` arrows are
+# never an event glyph `<-…>` / `<=…>`.
 ANY_GLYPH_RE = re.compile(
-    r"(\[[^\[\]]+\]|" + NOT_A_MEMBER_SET + r"\{(?![^{}<]*,)[^\{\}]+\}|<(?!->)[^<>]+>|\([^()]+\)|\|[^|]+\|)"
+    r"(\[[^\[\]]+\]|" + NOT_A_MEMBER_SET + r"\{(?![^{}<]*,)[^\{\}]+\}|<(?!->|=>)[^<>]+>|\([^()]+\)|\|[^|]+\|)"
 )
 
 # The pieces of a shown text — a payload, a modifier's argument, a block header,
 # a section title — finer than a statement's tokens (sigil.core.tokens hands a
 # payload back as one span): strings, `${…}` references, glyphs (with their `~` /
 # `*` prefix), call names, operators, counts, modifiers, the `op` keyword,
-# numbers and punctuation. Only colour reads it (sigil.present.kit's payload runs,
+# numbers and punctuation, and the two meanings `?` has in held text: a hole
+# (`?` standing alone) and the optional mark (`link?`, `{Meta}?`), which with
+# the critical `!` is a modifier. `?>` is an operator (read first), `&?` a join
+# and `!=` a comparison, none of them a mark. Only colour reads it (sigil.present.kit's payload runs,
 # sigil.present.highlight); what it reads decides no fact.
 PAYLOAD_PIECE_RE = re.compile(r"""
     (?P<string>"(?:[^"\\]|\\.)*")
   | (?P<ref>\$\{[^}]*\})
-  | (?P<glyph>""" + PREFIXES_CLASS + r"""?(?:\[[^\]\s,][^\],]*\]|""" + NOT_A_MEMBER_SET + r"""\{[^}\s:,][^}:,]*\}|<(?!->)[^<>\s][^<>]*>
+  | (?P<glyph>""" + PREFIXES_CLASS + r"""?(?:\[[^\]\s,][^\],]*\]|""" + NOT_A_MEMBER_SET + r"""\{[^}\s:,][^}:,]*\}|<(?!->|=>)[^<>\s][^<>]*>
                     |(?<!\w)\([^)\s][^)]*\)|\|[^|\s][^|]*\|))
   | (?P<call>[A-Za-z_][\w.]*)(?=\()
-  | (?P<operator>=>|->|~>|!>|\?>|\*>|<->|\+\+|\|\||[+\-*/])
+  | (?P<operator><=>|=>|->|~>|!>|\?>|\*>|<->|\+\+|\|\||[+\-*/])
   | (?P<cardinality>[×^]\d+\w*)
-  | (?P<modifier>@[A-Za-z_][\w-]*)
+  | (?P<hole>(?<![\w\]})>|&])\?(?![\w>]))
+  | (?P<modifier>@[A-Za-z_][\w-]*|!(?![>=])|(?<!&)\?(?!>))
   | (?P<keyword>\bop\b)
   | (?P<number>\b\d+(?:\.\d+)?\b)
   | (?P<punct>[(),:{}\[\]])
@@ -700,6 +705,12 @@ LOOP_HEAD_RE = re.compile(r"^(loop|parallel|branch)\b")
 SCOPE_HEAD_RE = re.compile(r"^[A-Za-z_][\w.-]*\s*\{(?=\s|$)")
 # A branch arm `label => flow` (grammar: arm := (name | '_') '=>' flow).
 ARM_RE = re.compile(r'^(?P<label>_|[\w.-]+|"[^"]*")\s*=>\s*(?P<body>.*)$')
+# A conversion that carries a body (RFC 0004): `{A} => {B} {`, `{A} <=> {B} {`,
+# its modifiers before the `{` or after the `}`. The body's lines say where
+# fields go (statements.read_mapping); they are no flows.
+CONVERSION_HEAD_RE = re.compile(
+    r"^\s*" + glyph_name_source("data") + r"\s*(?:<=>|=>)\s*" + glyph_name_source("data")
+    + r"\s*(?:@.*)?$")
 
 # A composition-tree branch marker: `\\-` [`*-` spawn] [`(N)-` weight | `{cond}-`]
 # <rel>, or a bare spawn `\\-*`. Core relations are CORE_RELATIONS; the parser

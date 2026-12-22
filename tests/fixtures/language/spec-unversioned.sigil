@@ -1,0 +1,5 @@
+# expect: warn:3:SGL004
+# a spec that names no language version: lint asks for it, the export refuses it
+#!spec
+(User) -> [Shop] : buy({Order}) => {Receipt}
+[Shop] -> |Orders| : save({Order}) => {Ack}

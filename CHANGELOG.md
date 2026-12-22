@@ -2,6 +2,163 @@
 
 Each release's notes, newest first. The same text is the GitHub release's description.
 
+## 0.9.0 — 2026-12-22
+
+Laws and conversions ([RFC 0004](./rfcs/0004-laws-and-conversions.md)): a design can
+say that an operation has no effects, how concurrent writes combine, that one store is
+computed from another, how two shapes of one thing relate, and that a set of cases is
+closed, and the checks read it.
+
+### Added
+
+- **Eight recognised invariants.** `@inv pure` (a call to it has no effect: nothing
+  to undo, safe to retry), `derived(|S|, …)` (a store that can be rebuilt),
+  `commutative` and `convergent` (several writers need no order; `convergent` also
+  absorbs repeats), `unique(field)`, `monotonic(field)`, and `lossless` /
+  `drops(field, …)` on a conversion. Each is checked against the wiring where it can
+  be: a `pure` component that writes, a `derived` store an actor writes, a
+  `commutative` store overwritten with a carried value are `inv-contradicted`.
+- **`@inv agrees([A], [B], …)`.** The named components give the same answer for the
+  same input: an old and a new implementation, a dry run and the real one, the
+  plug-ins behind one role. A name that is no component of the design is
+  `inv-dangling`; an op both are called with, written with unrelated data on the two
+  (no shared shape and no conversion between them), is `inv-contradicted`.
+- **`@inv inverse(a, b)`.** `b` undoes `a`: two ops as calls write them
+  (`inverse(apply, undo)`), or two events a machine moves on
+  (`inverse(<Advance>, <Retreat>)`). A name that is no op and no event is
+  `inv-dangling`; a machine move on the first event that the second does not take
+  back is `inv-contradicted`.
+- **`@inv ranks(a < b < c)`.** An order on roles, lowest first: whoever may do a
+  thing, everyone ranked above may too. The names are principals of the permission
+  graph or the cases of a field (`role: viewer / editor / admin`). A store whose
+  `@read(…)` / `@write(…)` list names a principal and not one ranked above it is
+  `inv-contradicted`; a name the design never writes is `inv-dangling`.
+- **Conversions between shapes.** `{A} => {B}` between two data glyphs declares that
+  an A can be turned into a B, and `{A} <=> {B}` that they hold the same
+  information. `conversion-loss-unstated` (SGC181) asks about a field the target
+  does not have.
+- **Where a conversion's fields go.** A conversion may carry a body,
+  `{OrderV1} => {OrderV2} { … }`, with one line per renamed, split, merged or
+  defaulted field: `name => given_name, family_name`, `total => amount`,
+  `_ => currency` (`_`: no source). A field a line names is not lost; `lossless` on
+  a conversion with a body is `inv-contradicted` by a field that goes nowhere;
+  `conversion-unsourced-field` (SGC183, a hint) asks about a required field of the
+  target nothing fills. A line that is no mapping is lint SGL201.
+- **Closed cases.** A field may list the names it takes (`status: hit / miss`), a
+  one-line `{Event} := {Placed} / {Paid}` is a sum, and `branch-not-exhaustive`
+  (SGC182) names the cases no arm of a `branch on` takes.
+- **`parallel @gather`.** Every member runs to its end, and the block fails once if
+  any did: for validation that reports every problem, not the first.
+- **`inv-key-unknown`** (SGC307, a hint): a keyed invariant whose key is one edit
+  away from a field of the data on its line.
+- **`stale-derived-read`** (SGC137, a hint): a component writes a source of a
+  `derived(…)` store and then reads that store, which another component keeps.
+  `@inv consistent(read-your-writes)` or `consistent(eventual)` answers it.
+- **How stale a copy may be** ([RFC 0008](./rfcs/0008-staleness-bounds.md), a draft).
+  `@inv consistent(eventual, lag<5s)` on a store says it is at most five seconds
+  behind what it copies. `lag-bound-unmet` (SGC308, advisory) reports a write into
+  the store whose stated worst case, or a writer whose `@sla` percentile, is above
+  the bound; a bound that is no duration is `inv-contradicted`.
+- **Only in certain states** ([RFC 0005](./rfcs/0005-state-guards.md), a draft). No
+  notation is added: a condition on a glyph's `.state` (`?> {Order}.state = Placed`)
+  is now read against the machine that glyph owns. `guard-state-unknown` (SGC149,
+  advisory) reports a condition on a state the machine does not have, and
+  `guarded-event-dropped` (SGC140, advisory) a guarded raise of an event in a state
+  where no transition takes it. A condition written as a transition's `@inv` is
+  its guard, and is no longer listed by `inv-unchecked`.
+- **SGL202** (error): a `?> cond` written after a transition's target
+  (`Open -<pay>-> Settled ?> {Order}.paid`). Nothing reads it there, and it was
+  dropped without a word. The message gives the line with the condition as the
+  transition's `@inv`, the one spelling of a transition's guard (RFC 0005).
+- **One store per instance** ([RFC 0007](./rfcs/0007-instance-stores.md), a draft). No
+  notation is added: a store written under a component in a composition tree
+  (`[Phone]×N` with `\-> |Local|` beneath it) exists once per instance of that
+  component, and a store written outside every tree once for all. `race` (SGC204)
+  and `lost-update` (SGC133) no longer count the parent's instances as contending
+  for such a store, and a part of a component that has instances is now read as
+  running once in each, so the shared store it reaches is asked about. The two
+  findings say what they read: `|Local| (one per [Phone])` for a store with a
+  home, and "once in each `[Phone]`" for a writer asked about only because it
+  runs in every instance.
+- **One machine per record** ([RFC 0006](./rfcs/0006-addressed-events.md), a draft). No
+  notation is added: `@inv unique(field)` on a record that owns a state machine
+  (`{Order} @inv unique(order_id)`) says each record has a machine of its own. The
+  event that begins a record, arriving while the one a run follows is already
+  begun, then begins another: `event-ignored` (SGC203) and `ordering-unstated`
+  (SGC205) leave it out, and no state has to list it as ignored. An `event-ignored`
+  finding on a record's start event met mid-life now offers it in its fix
+  ("or `{Order} @inv unique(field)` if this begins another record").
+- **A language version on the mode line** ([RFC 0009](./rfcs/0009-language-version.md)).
+  `#!spec 0.8` (and `#!craft 0.8`, `#!sketch 0.8`) names the version of the notation
+  a document is written for: the first two numbers of sigil's version. A change to
+  the language moves the second number; a change to the tools alone moves the third.
+  `sigil --version` prints both: `sigil 0.9.0 (language 0.9)`.
+  A document newer than the installed sigil is lint SGL006 (warn; error in
+  `#!spec`). An older one reads as before; when a language release changes how
+  existing documents read, it is lint SGL007 (re-check and re-export). A version that
+  is not two numbers is SGL005. An export's `manifest.json` records the spec's
+  version as `"language"`, beside `"sigil"`.
+
+### Upgrading
+
+- A `#!spec` with no language version gains one lint warning (SGL004, which gives
+  the line to write) and no longer exports: write `#!spec N.N`, the first two
+  numbers of `sigil --version`, as its mode line. An earlier sigil reads that line
+  as trailing text (SGL001), so update sigil wherever the document is read.
+- A sketch or craft document with no version reads as before. `sigil lint` and
+  `sigil check` add one line on stderr saying it is read as the installed language;
+  no exit code changes.
+- `manifest.json` gains `"language"` after `"sigil"`. No hash reads it and the
+  delta ignores it, so nothing is marked to rebuild.
+
+### Fixed
+
+- **A branch on what a host operation returns ran as a run of its own.** After
+  `[A] -> op host.probe() => {H}`, a `branch on {H}.down { … }` whose arms are
+  `[A]`'s was simulated as a second episode, after everything else `[A]` does; in
+  a loop it ran once, after the loop, not on each pass. The same held for an op the
+  subject runs itself (`[A] -> plan() => {H}`). The simulator did not count such a
+  call as one that returns the branch's subject, though `language.md` says a flow
+  that returns `{X}` gives it. The branch now decides in `[A]`'s run right after
+  the call, as it already did after a call to a store or a component, and the
+  failure scenarios and the trace checks read it there. Views and the export read
+  no order from it and are unchanged; so is every document with no such branch.
+- **A guard on a call no longer puts the guard's subject on the path**
+  ([RFC 0005](./rfcs/0005-state-guards.md), its open question 2). In
+  `[Orders] ?> {Order}.state = Placed -> (Gateway) : charge(…)` the data glyph is
+  the condition and the call is `[Orders]`'s. The export already read it so; now
+  the simulator and the checks do too, from one definition
+  (`core.graph.guard_chains`). A run takes the call as a step of `[Orders]`, only
+  where the scenario takes the guard, and `{Order}` runs nothing of the line:
+  taking one guard on `{Order}` used to run every flow written from `{Order}`
+  on any line, and so did an event narrowed to it (`<expire> -> {Order}`). Gone
+  with it: a `saga-uncompensated` hint naming `{Order}` as what can fail, a
+  `poison-message` error on the way to the narrowed event, an
+  `unhandled-failure` on a guarded call that has a `!>` under its line, and a
+  scenario in which the guard itself "fails". The failure scenario is named for
+  the caller (`Orders.charge:fails`, not `Order.charge:fails`). The guard is
+  still a scenario choice: a run does not decide it from the machine's state.
+  Views draw the two edges as before, and a document with no such guard reads
+  exactly as it did.
+- **`<=>` was silently read as `=>`.** The lexer dropped the `<`. It is now an
+  arrow of its own, and lint reports it anywhere but between two data glyphs (SGL200).
+- **A conversion between two shapes was reported as unreached work.** It declares
+  what the data is; no entry has to start it.
+- **A view the agent names always wins over the saved one.** The Claude Code mod and
+  the pi extension pass a named view to the live view as a flag, flow included; a
+  request that names no view still opens the live view as it was last left.
+- **A slice no longer pushes keys out of the keys row.** Its name is cut to 24 cells
+  there (the status bar says it whole), and keys that do not fit with their settings
+  are written without them.
+- **`f` turns the slice off and on.** `f` shows the whole design, then goes back to
+  the slice it left. It replaces `F`, which only cleared and is no longer a key.
+- **The tree view draws `{A} <=> {B}` with a head at both ends**, as the flow and
+  graph views do.
+- **`?` and `!` after a `name: …` field colour the same everywhere**: in `sigil
+  highlight`, the live views and the editor grammars
+  (`{Entry} := { status: hit / miss, link? }`). The vim grammar gains a `sigilHole`
+  group.
+
 ## 0.8.1 — 2026-12-20
 
 The live view's keys come from one registry and say what they do, the view

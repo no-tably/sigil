@@ -37,7 +37,7 @@ def fields_of(line: str):
     return read_fields(st)
 
 
-DOC = "#!spec\n(User) -> [Api] : get() => {Doc}\n[Api] -> |Docs| : read() => {Doc}\n"
+DOC = "#!spec 0.8\n(User) -> [Api] : get() => {Doc}\n[Api] -> |Docs| : read() => {Doc}\n"
 
 
 class Reading(unittest.TestCase):
@@ -184,18 +184,18 @@ class Export(unittest.TestCase):
     def test_the_data_lives_where_its_shape_is_written(self):
         # {Doc} carried by Core's flows, its shape at the top: the shape declares
         # it there, and Core refers to it (campaign D6).
-        text = ("#!spec\n(User) -> [Core] : go() => {Ok}\n[Core] := {\n"
+        text = ("#!spec 0.8\n(User) -> [Core] : go() => {Ok}\n[Core] := {\n"
                 "  [A] -> [B] : put({Doc}) => {Ok}\n}\n{Doc} := { path }\n")
         m = self.model(text)
         self.assertEqual(sorted(m.systems), ["Core", "d"])
         self.assertEqual(m.components["Doc_data"].home, "d")
         # its shape inside the unit homes it there
-        text = ("#!spec\n(User) -> [Core] : go({Doc}) => {Ok}\n[Core] := {\n"
+        text = ("#!spec 0.8\n(User) -> [Core] : go({Doc}) => {Ok}\n[Core] := {\n"
                 "  [A] -> [B] : put({Doc}) => {Ok}\n  {Doc} := { path }\n}\n")
         self.assertEqual(self.model(text).components["Doc_data"].home, "Core")
 
     def test_a_nested_glyph_written_elsewhere_keeps_that_home(self):
-        text = ("#!spec\n(User) -> [Core] : go() => {Ok}\n[Core] := {\n"
+        text = ("#!spec 0.8\n(User) -> [Core] : go() => {Ok}\n[Core] := {\n"
                 "  [A] -> [B] : put({Meta}) => {Ok}\n  {Meta}\n}\n{Doc} := { path, {Meta} }\n")
         m = self.model(text)
         self.assertEqual(m.components["Meta_data"].home, "Core")
@@ -210,29 +210,29 @@ class Export(unittest.TestCase):
 
 class Lint(unittest.TestCase):
     def test_a_bare_name_outside_a_data_expansion_is_a_warn(self):
-        text = "#!spec\npath\n[Api] := {\n  token\n  rows: {Row}\n  [A] -> [B]\n}\n"
+        text = "#!spec 0.8\npath\n[Api] := {\n  token\n  rows: {Row}\n  [A] -> [B]\n}\n"
         self.assertEqual(rules(text), [(2, "SGL191"), (4, "SGL191"), (5, "SGL191")])
         d = next(d for d in lint(text).diagnostics if d.rule == "SGL191")
         self.assertEqual(d.severity, "warn")
         self.assertIn("`path`", d.message)
 
     def test_fields_in_a_data_expansion_lint_clean(self):
-        text = ("#!spec\n[A] -> [B] : f({Doc}, {Batch})\n{Doc} := { path, text, note? }\n"
+        text = ("#!spec 0.8\n[A] -> [B] : f({Doc}, {Batch})\n{Doc} := { path, text, note? }\n"
                 "{Batch} := {\n  id\n  rows: {Row}, {Meta}?\n}\n")
         self.assertEqual(rules(text), [])
         self.assertEqual(lint(text).diagnostics, [])
 
     def test_a_glyph_alone_outside_a_shape_is_a_declaration(self):
-        self.assertEqual(rules("#!spec\n{Meta}\n[A] -> [B] : f({Meta})\n"), [])
+        self.assertEqual(rules("#!spec 0.8\n{Meta}\n[A] -> [B] : f({Meta})\n"), [])
 
     def test_a_field_written_twice_is_an_error(self):
-        text = "#!spec\n{Doc} := { path, path? }\n{Row} := {\n  {Meta}\n  {Meta}\n}\n"
+        text = "#!spec 0.8\n{Doc} := { path, path? }\n{Row} := {\n  {Meta}\n  {Meta}\n}\n"
         self.assertEqual(rules(text), [(2, "SGL192"), (5, "SGL192")])
         self.assertTrue(all(d.severity == "error" for d in lint(text).diagnostics
                             if d.rule == "SGL192"))
 
     def test_the_same_name_in_two_shapes_is_fine(self):
-        self.assertEqual(rules("#!spec\n{Doc} := { path }\n{Row} := { path }\n"), [])
+        self.assertEqual(rules("#!spec 0.8\n{Doc} := { path }\n{Row} := { path }\n"), [])
 
     def test_quiet_and_alias_lines_are_not_judged(self):
         self.assertEqual(rules("#!sketch\nretry := @after(1s)\n[Cache] := {Summary} store\n"),

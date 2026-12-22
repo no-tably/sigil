@@ -134,11 +134,11 @@ describe('requests', () => {
   test('a file is needed the first time; fields left out keep their value', () => {
     expect(parseRequest({}, null)).toEqual({ error: 'name the Sigil file to show (file)' })
     const first = parseRequest({ file: 'a.sigil', view: 'tree', depth: 'all', scenario: 'happy' }, null)
-    expect(first).toEqual({ request: { file: 'a.sigil', view: 'tree', depth: 99, scenario: 'happy' } })
+    expect(first).toEqual({ request: { file: 'a.sigil', view: 'tree', viewAsked: true, depth: 99, scenario: 'happy' } })
     if ('error' in first) throw new Error('unexpected')
     const again = parseRequest({ frame: 3, play: true }, first.request)
     expect(again).toEqual({ request: first.request, frame: 3, play: true })
-    expect(parseRequest({ scenario: '' }, first.request)).toEqual({ request: { file: 'a.sigil', view: 'tree', depth: 99 } })
+    expect(parseRequest({ scenario: '' }, first.request)).toEqual({ request: { file: 'a.sigil', view: 'tree', viewAsked: true, depth: 99 } })
     expect(parseRequest({ frame: 'last' }, first.request)).toEqual({ request: first.request, frame: -1 })
     expect(parseRequest({ frame: 150 }, first.request)).toMatchObject({ frame: 150 })      // a frame is no depth: never capped at 99
     expect(parseRequest(parseCommandArgs('frame 840'), first.request)).toMatchObject({ frame: 840 })
@@ -173,10 +173,25 @@ describe('requests', () => {
 })
 
 describe('commands', () => {
-  test("sigil view's live flags, a view other than flow (the default) passed through", () => {
-    expect(viewArgv({ file: '/d/a.sigil', view: 'graph', depth: 99, scenario: 'happy' }))
+  test("sigil view's live flags: a view that was named is passed, flow (the default) too; one nobody named is left to the live view", () => {
+    expect(viewArgv({ file: '/d/a.sigil', view: 'graph', viewAsked: true, depth: 99, scenario: 'happy' }))
       .toEqual(['/d/a.sigil', '--depth', 'all', '--graph', '--sim', 'happy'])
+    expect(viewArgv({ file: '/d/a.sigil', view: 'flow', viewAsked: true, depth: 0 }))
+      .toEqual(['/d/a.sigil', '--depth', '0', '--flow'])
     expect(viewArgv({ file: '/d/a.sigil', view: 'flow', depth: 0 })).toEqual(['/d/a.sigil', '--depth', '0'])
+  })
+  test('a request remembers that its view was named: by this call, or by one before it', () => {
+    const first = parseRequest({ file: 'a.sigil' }, null)
+    if ('error' in first) throw new Error(first.error)
+    expect(first.request).toEqual({ file: 'a.sigil', view: 'flow', depth: 1 })
+    const named = parseRequest({ view: 'flow' }, first.request)
+    if ('error' in named) throw new Error(named.error)
+    expect(named.request).toEqual({ file: 'a.sigil', view: 'flow', viewAsked: true, depth: 1 })
+    const kept = parseRequest({ depth: 2 }, named.request)
+    if ('error' in kept) throw new Error(kept.error)
+    expect(kept.request).toEqual({ file: 'a.sigil', view: 'flow', viewAsked: true, depth: 2 })
+    expect(viewArgv(kept.request)).toContain('--flow')
+    expect(viewArgv(first.request).some(a => ['--graph', '--tree', '--flow', '--run'].includes(a))).toBe(false)
   })
   test('a focus is passed to the split and to frames draw', () => {
     expect(viewArgv({ file: '/d/a.sigil', view: 'flow', depth: 1, focus: 'L2' }))
@@ -196,7 +211,7 @@ describe('commands', () => {
     expect(statusLine(d, { file: 'a.sigil', view: 'flow', depth: 1 }, 0, false)).toContain('· slice L2: Campaign')
   })
   test("the split starts a run as the pane shows a new one: the frame asked, else the last, the first when it plays", () => {
-    const req = { file: '/d/a.sigil', view: 'graph' as const, depth: 1, scenario: 'happy' }
+    const req = { file: '/d/a.sigil', view: 'graph' as const, viewAsked: true as const, depth: 1, scenario: 'happy' }
     expect(splitStart({ request: req })).toEqual({ frame: -1, play: false })
     expect(splitStart({ request: req, play: true })).toEqual({ frame: 0, play: true })
     expect(splitStart({ request: req, frame: 4, play: false })).toEqual({ frame: 4, play: false })

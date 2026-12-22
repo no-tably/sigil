@@ -22,8 +22,9 @@ grammar block, a mode line with trailing text and a mode line under a heading
 are not Sigil to compare — plus site/examples/*.sigil, design/sigil.sigil and
 tests/highlight_drift_extra.sigil (the lines the documents hold few of or none:
 a mode line with a trailing comment, a `#%` kind line, `#&` declarations with a
-body over several lines, one-line and many-line state blocks, trigger lists
-and sets `{a, b}` in held text).
+body over several lines, one-line and many-line state blocks, trigger lists,
+sets `{a, b}` in held text, and `?` / `!` in held text: the optional mark on a
+field or a glyph after a `name: …` field, a hole standing alone).
 
     python3 tests/test_highlight_drift.py     prints each grammar's agreement and
                                               the exceptions it meets
@@ -145,7 +146,7 @@ PYGMENTS_CLASSES = (
 
 
 # The vim syntax groups (syntax/sigil.vim) → role class. sigilPunct also holds the
-# comparisons, sigilMeta the hole `?`.
+# comparisons, sigilMeta the state anchors and the wildcard, sigilHole the hole `?`.
 VIM_CLASSES = {
     "sigilKeyword": "syntax.keyword", "sigilGlyphDelim": "syntax.keyword",
     "sigilTypeName": "kinds", "sigilTriggerName": "kinds", "sigilStateName": "kinds", "sigilGlyph": "kinds", "sigilBranchCond": "kinds",
@@ -157,7 +158,7 @@ VIM_CLASSES = {
     "sigilDecl": "ui.payload", "sigilSecName": "ui.section", "sigilSecRail": "ui.section",
     "sigilSecLevel": "ui.section", "sigilRef": "syntax.ref", "sigilRefBrace": "syntax.ref",
     "sigilString": "syntax.string", "sigilConst": "constant", "sigilComment": "ui.note",
-    "sigilMeta": "syntax.punct", "sigilPunct": "syntax.punct", "sigilTag": "syntax.tag",
+    "sigilMeta": "syntax.punct", "sigilHole": "kinds", "sigilPunct": "syntax.punct", "sigilTag": "syntax.tag",
 }
 
 
@@ -423,6 +424,30 @@ class TestDrift(unittest.TestCase):
     @unittest.skipIf(not (shutil.which("vim") or shutil.which("nvim")), "no vim/nvim installed")
     def test_vim(self):
         self.check("vim")
+
+    def test_optional_mark_after_a_typed_field(self):
+        """`link?` reads the same before and after a `name: …` field, in every
+        grammar here (the natural order of language.md's "Sums" example)."""
+        lines = ("{Entry}     := { status: hit / miss, link? }\n",
+                 "{Entry}     := { link?, status: hit / miss }\n",
+                 "{S} := { rows: {Row}, note? }\n", "{S} := { rows: {Row}, {Meta}? }\n")
+        texts = [(line.strip(), line) for line in lines]
+        grammars = [textmate_classes(_textmate.tmlanguage(_HL / "sigil.tmLanguage.json"))]
+        if yaml is not None:
+            grammars.append(textmate_classes(_textmate.sublime(_HL / "sigil.sublime-syntax")))
+        if Token is not None:
+            grammars.append(pygments_classes())
+        vim = shutil.which("vim") or shutil.which("nvim")
+        if vim:
+            grammars.append(vim_classes(vim, texts))
+        for fn in grammars:
+            rep = compare(fn, texts)
+            self.assertEqual(rep.unexplained, [], _show(rep))
+            marks = [cells[raw.index("?")] for (_n, raw), cells in zip(texts, fn("".join(lines)))]
+            self.assertEqual(marks, ["syntax.modifier"] * len(lines))
+        for _name, raw in texts:
+            roles = [role for run, role in hl.lines(raw)[0].runs for _ in run]
+            self.assertEqual(roles[raw.index("?")], "syntax.modifier")
 
     def test_no_stale_exception(self):
         """Each exception is still met by the tmLanguage (a fixed one is removed)."""

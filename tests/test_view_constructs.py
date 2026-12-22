@@ -249,6 +249,24 @@ class TestArrowKinds(unittest.TestCase):
         self.assertNotIn("●", out)
         self.assertIn("◀─▶ both ways", "".join(t for r in vtree.tree_legend() for t, _ in r))
 
+    def test_conversion_both_ways_has_a_head_at_both_ends(self):
+        # `<=>` (Edge.mutual on a `=>`): the heavy stroke of `=>`, the two heads of `<->`
+        out = tree("{A} <=> {B}\n")
+        self.assertEqual(line_with(out, "{A}").split("}")[1].strip(), "◀━▶")
+        self.assertEqual(line_with(out, "{B}").split("}")[1].strip(), "◀━┛")
+        self.assertNotIn("◆", out)
+        one_way = tree("{A} => {B}\n")                       # a plain `=>` is unchanged
+        self.assertEqual(line_with(one_way, "{A}").split("}")[1].strip(), "━━◆")
+        self.assertNotIn("▶", one_way)
+
+    def test_conversion_both_ways_is_not_bundled_with_one_way(self):
+        # one trunk has one source mark: a `<=>` and a `=>` into one target stay two lanes
+        out = tree("{A} <=> {C}\n{B} => {C}\n", wires="bundle")
+        self.assertIn("▶", line_with(out, "{A}"))
+        self.assertIn("◀", line_with(out, "{A}"))
+        self.assertIn("◆", line_with(out, "{B}"))
+        self.assertNotIn("◀", line_with(out, "{B}"))
+
 
 class TestModifiers(unittest.TestCase):
     DOC = ("[Api] @sla(p99<200ms)\n(User) -> [Api] : {Cart} !\n"

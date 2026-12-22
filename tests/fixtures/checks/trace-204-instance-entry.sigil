@@ -1,0 +1,8 @@
+# SGC204 race, RFC 0007: each of the N phones has its own `|Local|`, so the entry's
+# copies do not race there; they do on the one `|Shared|` all of them write.
+# expect: warn:8:SGC204
+#!spec 0.8
+[Phone]×N
+    \-> |Local|
+[Phone] -> |Local| : put({Item})
+[Phone] -> |Shared| : put({Item})

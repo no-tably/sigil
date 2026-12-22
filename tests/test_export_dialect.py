@@ -49,7 +49,7 @@ from sigil.publish import systems as em  # noqa: E402
 
 PROBE = _DIR / "tests" / "fixtures" / "dialect_export_probe.py"
 
-SPEC = """#!spec
+SPEC = """#!spec 0.8
 #& probe {
   name: shop
   root: src/
@@ -267,10 +267,11 @@ class Dialect(Tmp):
     def test_name_and_version(self):
         manifest = read_json(self.export() / "manifest.json")
         self.assertEqual(manifest["dialect"], {"name": "export-probe", "version": "1.2"})
-        self.assertEqual(list(manifest)[:6], ["sigil_export", "sigil", "spec", "spec_hash", "top", "dialect"])
+        self.assertEqual(list(manifest)[:7], ["sigil_export", "sigil", "language", "spec",
+                                              "spec_hash", "top", "dialect"])
 
     def test_no_version_and_no_dialect(self):
-        model = em.build_model("#!spec\n[A] -> [B] : {X}\n", "s")
+        model = em.build_model("#!spec 0.8\n[A] -> [B] : {X}\n", "s")
         bare = types.ModuleType("bare")
         bare.NAME = "bare"
         self.assertEqual(exporter.plan_export(model, "s.sigil", "", bare).manifest["dialect"],

@@ -246,10 +246,11 @@ class LineAndGlyphReadings(unittest.TestCase):
     def test_the_mode_rules_and_check_read_one_first_content_line(self):
         from sigil.analyse import check
         for doc, mode in ((["# t", "", "#!craft"], "craft"), (["#!spec x"], "spec"),
+                          (["#!spec 0.8"], "spec"),
                           (["[A]", "#!spec"], "sketch"), (["# t"], "sketch")):
             self.assertEqual(check.read_mode(doc), mode, doc)
         r = vocab.LintResult()
-        self.assertEqual(lines.lint_mode_line(["# t", "#!spec x"], r), "#!spec")
+        self.assertEqual(lines.lint_mode_line(["# t", "#!spec 0.8 x"], r), "#!spec")
         lines.lint_mode_not_first(["# t", "[A]", "  #!spec"], r)
         self.assertEqual([(d.line, d.rule) for d in r.diagnostics], [(2, "SGL001"), (3, "SGL080")])
 

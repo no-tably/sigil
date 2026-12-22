@@ -1,0 +1,14 @@
+#!craft
+# SGC149 guard-state-unknown — every state a condition names is the machine's (case ignored).
+# expect: 12:SGC205
+# expect: 13:SGC147
+
+[Checkout] ~> <Placed>
+[Payments] ~> <Paid>
+[Desk] ?> {Order}.state = settled -> [Packer]
+[Desk] ?> {Order}.state ∈ {Open, Settled} -> [Clerk]
+
+state {Order} {
+  +     -<Placed>->  Open
+  Open  -<Paid>->    Settled
+}

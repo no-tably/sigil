@@ -2,7 +2,7 @@
 # the `*>` fan-out. One arrival, so the static half is quiet; the write is read
 # off its verb (a guess), so binding drops to advisory.
 # expect: warn:10:SGC204
-#!spec
+#!spec 0.8
 (User) -> [Api] : go()
 [Api] *> [A] & [B] : run()
 [A] -> [W] : save()

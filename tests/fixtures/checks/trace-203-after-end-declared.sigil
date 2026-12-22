@@ -2,7 +2,7 @@
 # `$ -<Paid>-> $` (ignored on purpose), and a second `<Placed>` meets the `+`
 # transition: a new record begins in `Open`. Nothing is dropped.
 # expect: (none)
-#!spec
+#!spec 0.8
 (User) -> [Shop] : go() @sla(1s)
 [Shop] ~> <Placed>
 [Shop] ~> <Paid>

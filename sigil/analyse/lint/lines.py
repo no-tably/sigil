@@ -1,6 +1,7 @@
 """
-Per-line rules: the mode line (SGL001/SGL002), holes in spec mode, an actor named
-like a state, prose verbs between glyphs, invented modifiers, `;` separators,
+Per-line rules: the mode line (SGL001/SGL002) and the language version it may
+name (SGL004 to SGL007, read by core's language.read), holes in spec mode, an
+actor named like a state, prose verbs between glyphs, invented modifiers, `;` separators,
 reversed arrows, a glyph twice in one flow, a `state` block's syntax, a `#&`
 declaration no dialect declares (SGL189) — and the edit-distance index the
 near-name suggestions use (here and in lint.graph).
@@ -19,6 +20,7 @@ from sigil.core.vocab import (
     ANY_GLYPH_RE, ARROW_RE, LintResult, VALID_LOOP_MODS, VALID_MODES,
     VALID_MODIFIERS, VALID_PARALLEL_MODS, VALID_STREAM_POLICIES)
 
+from sigil.core import language
 from sigil.core.kinds import CHOICE_OF, CHOICES, Kind, split_words
 from sigil.core.lex import (HOLE_RE, MOD_TOKEN_RE, comment_col, first_content, is_comment_line,
                             is_mode_line)
@@ -60,13 +62,55 @@ def lint_mode_line(lines: list, result: LintResult) -> Optional[str]:
             f"(#!spec / #!sketch / #!craft). Got: {stripped[:40]!r}"
         )
         return None
-    if len(parts) > 1:
+    line = language.read(lines)
+    if line.extra:
         result.add(
             "error", k + 1, "SGL001",
-            f"mode line must be exactly '{parts[0]}' — no trailing text. "
+            f"mode line must be exactly '{line.word}', or '{line.word}' and the language "
+            f"version ('{line.word} {language.installed()}') — no trailing text. "
             f"Put titles in section headers: `--- Title ---`"
         )
-    return parts[0]
+    lint_language_version(line, result)
+    return line.word
+
+
+def lint_language_version(line, result: LintResult):
+    """The language version on a mode line (`line`: language.read's ModeLine).
+    SGL004: a `#!spec` with none (warn). SGL005: one that is not N.N (error).
+    SGL006: one past the installed language (warn; error in `#!spec`). SGL007:
+    an older one, with a release since that changed how existing documents read
+    (language.REREAD; warn)."""
+    at, now = line.index + 1, language.installed()
+    if line.malformed:
+        result.add(
+            "error", at, "SGL005",
+            f"'{line.malformed}' is not a language version: write two numbers, "
+            f"as in `{line.word} {now}`"
+        )
+    elif not line.version:
+        if line.word == "#!spec":
+            result.add(
+                "warn", at, "SGL004",
+                f"a spec names the language version it is written for, and this one has "
+                f"none: it is read as language {now}, the installed one, and will follow "
+                f"its updates. Write `#!spec {now}`"
+            )
+    elif language.newer(line.version):
+        result.add(
+            "error" if line.word == "#!spec" else "warn", at, "SGL006",
+            f"the document is written for language {line.version}, and this sigil "
+            f"({language.tool()}) reads language {now}: update sigil"
+        )
+    else:
+        changed = language.rereads(line.version)
+        if changed:
+            what = "; ".join(f"{v}: {language.REREAD[v]}" for v in changed)
+            result.add(
+                "warn", at, "SGL007",
+                f"the document is written for language {line.version}, and language "
+                f"{', '.join(changed)} changed how such a document reads ({what}). "
+                f"Re-check it, re-export it, then write `{line.word} {now}`"
+            )
 
 
 def lint_holes_in_spec_mode(views: tuple, mode: Optional[str], result: LintResult):

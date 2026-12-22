@@ -354,6 +354,25 @@ class TestRoles(unittest.TestCase):
         runs, _ = roles_of("  _ => <Rejected>")
         self.assertEqual(runs[0], ("_", "syntax.punct"))
 
+    def test_question_mark_in_held_text(self):
+        """`?` after a `name: …` field is held text (a payload), where it reads as
+        it does before one: the optional mark on a field or a glyph, a hole when
+        it stands alone; `?>`, `&?` and `!=` are not marks."""
+        first, _ = roles_of("{Entry} := { link?, status: hit / miss }")
+        self.assertIn(("?", "syntax.modifier"), first)
+        for line in ("{Entry} := { status: hit / miss, link? }",
+                     "{S} := { rows: {Row}, note? }",
+                     "{S} := { rows: {Row}, {Meta}? }",
+                     "[A] -> [B] : {C}?"):
+            with self.subTest(line):
+                runs, _ = roles_of(line)
+                self.assertEqual([r for t, r in runs if "?" in t], ["syntax.modifier"])
+                self.assertEqual(runs[-1][0] in ("?", "}"), True)
+        runs, _ = roles_of("[A] -> [B] : pick ? or [?] ?> x != y, a &? b, now!")
+        self.assertEqual([(t, r) for t, r in runs if "?" in t or "!" in t],
+                         [("?", "kinds.hole"), ("?", "kinds.hole"), ("?>", "syntax.operator"),
+                          (" x != y", None), (" a &? b", None), ("!", "syntax.modifier")])
+
 
 class TestDialect(unittest.TestCase):
     @classmethod

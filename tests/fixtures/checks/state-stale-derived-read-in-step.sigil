@@ -1,0 +1,10 @@
+#!craft
+# SGC137 stale-derived-read — the writer calls the projector before it reads: quiet.
+# expect: none
+
+(Client) -> [Orders] : place({Order}) => {Row}
+[Orders] -> |Log| : append({Order})
+[Orders] -> [Projector] : project({Order})
+[Projector] -> |Summary| : upsert({Row})
+[Orders] -> |Summary| : find({Order}) => {Row}
+|Summary| @inv derived(|Log|)

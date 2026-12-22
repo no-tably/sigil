@@ -1,0 +1,5 @@
+# expect: error:3:SGL005
+# three numbers are sigil's version, not the language's
+#!spec 0.8.1
+(User) -> [Shop] : buy({Order}) => {Receipt}
+[Shop] -> |Orders| : save({Order}) => {Ack}

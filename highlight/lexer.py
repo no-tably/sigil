@@ -8,7 +8,7 @@ vocabulary may ship its own, extended grammar set; words a dialect adds (unknown
 Highlights by *responsibility*: glyph delimiters (`[ ]{ }< >( )| |`) + the
 control keywords are the binding magenta (`#c850e0`; keyword bold, brackets
 not) while the NAME inside a glyph pops in periwinkle (`#8aa0ff`); arrows
-(`-> ~> <-> => !> ?> *> →`), `:=`, the joins `&`/`&?` and the value operators
+(`-> ~> <-> <=> => !> ?> *> →`), `:=`, the joins `&`/`&?` and the value operators
 are the pink operator, and cardinality (`×N`/`xN`/`^N`) a softer pink; every
 `@`-modifier reads one warm less-gold; the document markers are first-class —
 mode line gold, section header slate rails + violet `L<n>` level + near-white
@@ -24,7 +24,8 @@ Token families (see `language.md`):
 - `@`-modifiers (`@inv @sla @timeout @fallback @cap @grants @requires @owns
   @borrow @read @write @each @all …`), critical `!`, cardinality `×N`/`xN`,
   stream caps `^N`;
-- mode lines `#!spec`/`#!sketch`/`#!craft`, `#` comments, section headers
+- mode lines `#!spec`/`#!sketch`/`#!craft` (a language version may follow:
+  `#!spec 0.8`), `#` comments, section headers
   `--- [L<n>:] Name ---`;
 - control keywords `state loop parallel branch` (+ `on`, `of`), state-block
   anchors `+` `$` and transitions `-<trigger>->`;
@@ -85,7 +86,7 @@ T_StateName      = T.Glyph.Name.State   # a state name in a `state` block's body
 T_Keyword        = T.Keyword
 
 # Operators: arrows, `:=`, value operators; joins are a child (same hue).
-T_Arrow          = T.Arrow              # -> ~> <-> => !> ?> *> →  :=  ++ || + - * /
+T_Arrow          = T.Arrow              # -> ~> <-> <=> => !> ?> *> →  :=  ++ || + - * /
 T_Join           = T.Arrow.Join         # & (strict join) / &? (race)
 T_Path           = T.Arrow.Path         # `/` of a qualified path `[A]/{B}` (no spaces)
 
@@ -145,8 +146,9 @@ class SigilLexer(RegexLexer):
             # many lines as its braces take.
             (r'^([ \t]*)(#&)([ \t]*)([^\s~\[\]{}<>()|]*)',
              bygroups(Whitespace, T_Shebang, Whitespace, T_Keyword), 'decl'),
-            # Mode line: a line-leading `#!` holds the whole line
-            # (sigil.core.lex.is_mode_line; trailing text is lint's SGL001).
+            # Mode line: a line-leading `#!` holds the whole line, its
+            # language version too (`#!spec 0.8`; sigil.core.lex.is_mode_line;
+            # trailing text is lint's SGL001).
             (r'^([ \t]*)(#![^\n]*)', bygroups(Whitespace, T_Shebang)),
             (r'[ \t]+', Whitespace),
             (r'\n',     Whitespace),
@@ -214,7 +216,7 @@ class SigilLexer(RegexLexer):
             (r'(-)(<)(?=[^<>\n]*>->)', bygroups(T_Arrow, T_Glyph), 'triggers'),
 
             # Arrows + `:=` (longest first so `<->` wins over `<`).
-            (r'<->|->|~>|=>|!>|\?>|\*>|→', T_Arrow),
+            (r'<=>|<->|->|~>|=>|!>|\?>|\*>|→', T_Arrow),
             (r':=', T_Arrow),
             # Joins: `&?` race / `&` strict join.
             (r'&\?|&', T_Join),

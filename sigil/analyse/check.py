@@ -154,11 +154,12 @@ CORE_NAMES = {
     "SGC123": "race-loser-effects",
     "SGC131": "shared-writable-store", "SGC132": "undeclared-access",
     "SGC133": "lost-update", "SGC134": "held-across-call", "SGC135": "stale-read",
-    "SGC136": "shared-data-order",
+    "SGC136": "shared-data-order", "SGC137": "stale-derived-read",
+    "SGC140": "guarded-event-dropped",
     "SGC141": "unreachable-state", "SGC142": "dead-end-state",
     "SGC143": "ambiguous-transition", "SGC144": "no-exit", "SGC145": "orphan-event",
     "SGC146": "undriven-transition", "SGC147": "wait-without-timeout",
-    "SGC148": "wildcard-leaves-terminal",
+    "SGC148": "wildcard-leaves-terminal", "SGC149": "guard-state-unknown",
     "SGC151": "unbounded-recursion", "SGC152": "async-cycle",
     "SGC153": "unbounded-loop",
     "SGC161": "unbounded-buffer", "SGC162": "unbounded-result",
@@ -167,11 +168,14 @@ CORE_NAMES = {
     "SGC171": "dependency-cycle", "SGC172": "expansion-escape",
     "SGC173": "lock-order-cycle", "SGC174": "optional-callee", "SGC175": "unreached",
     "SGC176": "unit-cycle", "SGC177": "large-unit",
+    "SGC181": "conversion-loss-unstated", "SGC182": "branch-not-exhaustive",
+    "SGC183": "conversion-unsourced-field",
     "SGC201": "unhandled-failure", "SGC202": "dead-failure-route",
     "SGC203": "event-ignored", "SGC204": "race", "SGC205": "ordering-unstated",
     "SGC206": "stalled-join",
     "SGC301": "inv-unchecked", "SGC302": "inv-dangling", "SGC303": "inv-contradicted",
     "SGC304": "layer-inversion", "SGC306": "timeout-below-sla",
+    "SGC307": "inv-key-unknown", "SGC308": "lag-bound-unmet",
 }
 RETIRED_IDS = frozenset({"SGC105", "SGC164", "SGC305"})
 # The export readiness rules (rules.export): in the catalog's id space, run only
@@ -199,7 +203,13 @@ EXPLORATION = ("SGC090", "exploration-incomplete")
 INV_HEADS = frozenset({
     "idempotent", "dedup", "atomic", "ordered", "serialised", "cas", "immutable",
     "depth", "hops", "terminates", "retention", "lock-order", "layers",
-    "retry-budget", "limit", "concurrency", "consistent"})
+    "retry-budget", "limit", "concurrency", "consistent",
+    # RFC 0004: laws of an operation, a store's writes, its items and a conversion.
+    "pure", "derived", "commutative", "convergent", "unique", "monotonic",
+    "lossless", "drops",
+    # RFC 0004 follow-up: components that give the same answer for the same input;
+    # an op or an event that undoes another; an order on who may do what.
+    "agrees", "inverse", "ranks"})
 
 LAYERS = {"0": "meta", "1": "structural", "2": "behavioural", "3": "invariant",
           "4": "export"}
@@ -840,7 +850,7 @@ def core_rules() -> list:
 # The registry
 # ---------------------------------------------------------------------------
 
-RULE_MODULES = ("flow", "state", "trace", "inv")      # modules of sigil.analyse.rules
+RULE_MODULES = ("flow", "state", "trace", "inv", "data")   # modules of sigil.analyse.rules
 STRUCTURE_MODULES = ("structure",)  # every check, where the module ships (not the playground)
 EXPORT_MODULES = ("export",)        # only for a check asked for export readiness
 

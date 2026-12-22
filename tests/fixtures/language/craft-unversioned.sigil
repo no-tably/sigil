@@ -1,0 +1,5 @@
+# expect: note
+# a craft document with no language version: one line beside the summary, no diagnostic
+#!craft
+(User) -> [Shop] : buy({Order}) => {Receipt}
+[Shop] -> |Orders| : save({Order}) => {Ack}

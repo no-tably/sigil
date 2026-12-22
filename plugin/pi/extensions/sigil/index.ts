@@ -26,7 +26,7 @@ import {
 import type { Ahead, Asked, Clusters, Display, DisplayChoice, Here, LayoutChoice, Placement } from './logic.ts'
 
 // The shapes this file uses (types/index.d.ts in plugin/claude has them all).
-type ViewRequest = { file: string; view: 'graph' | 'tree' | 'flow' | 'run'; depth: number; scenario?: string; payloads?: boolean; focus?: string }
+type ViewRequest = { file: string; view: 'graph' | 'tree' | 'flow' | 'run'; viewAsked?: true; depth: number; scenario?: string; payloads?: boolean; focus?: string }
 type PackedRow = [string, number][]
 type Style = [string | null, string | null, boolean]
 type Drawing = {
@@ -122,7 +122,7 @@ const TOOL_SCHEMA = {
   type: 'object',
   properties: {
     file: { type: 'string', description: 'The .sigil file (relative to the working directory, or absolute).' },
-    view: { type: 'string', enum: [...VIEWS], description: 'Which view (default flow).' },
+    view: { type: 'string', enum: [...VIEWS], description: 'Which view. Left out: the one asked for before; never asked, flow (a live view: the one it was last left in).' },
     depth: { type: 'string', description: 'Expansion depth: a whole number, or "all" (default 1).' },
     scenario: {
       type: 'string',

@@ -127,7 +127,7 @@ checkout installs it once into a shared store):
 run `bin/sigil` (or `python3 -m sigil` from the repository). `lint`, `check`, `export --mermaid` and
 `highlight` take `-` for stdin; `view` needs a file, since it redraws on save, and so does the
 folder export, since the manifest names the spec file. `sigil --version` prints the
-version. Every flag and key is in [`docs/tools.md`](./docs/tools.md).
+version and the language it reads. Every flag and key is in [`docs/tools.md`](./docs/tools.md).
 
 | Command | Does |
 | --- | --- |
@@ -460,7 +460,7 @@ no new syntax: each `X := { … }` expansion (a data expansion is the data's sha
 a system), each composition-tree root, and the top
 level (named after the file, or `--name NAME`; a top-level service of that name,
 `[Shop]` in `shop.sigil`, is the top level itself). Only a ready spec exports: its mode
-line is `#!spec`, lint finds no error, and `sigil check --export` leaves no error or
+line is `#!spec` with the language version (`#!spec 0.8`), lint finds no error, and `sigil check --export` leaves no error or
 warning unacknowledged. Otherwise `sigil export` prints what blocks it, exits 2 and
 writes nothing. Here the shop in
 [`examples/export.sigil`](https://no-tably.github.io/sigil/examples/export.sigil),

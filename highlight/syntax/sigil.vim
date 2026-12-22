@@ -22,7 +22,7 @@ syn match sigilPunct "[:,.]"
 " A .field hugging a closing glyph ({Order}.total) — one bare name, the dot included.
 syn match sigilTag "\%([]})>|]\)\@1<=\.[A-Za-z_][[:alnum:]_-]*"
 syn match sigilPunct "!=\|>=\|<=\|=\|∈\|∉\|∪\|∩\|[<>]"
-syn match sigilModifier "[!?]"
+syn match sigilModifier "!=\@!\|?"
 
 " --- Values: constants / numbers / value operators / cardinality -----------
 syn keyword sigilConst true false null
@@ -74,10 +74,12 @@ syn region sigilArgs matchgroup=sigilPunct start="\w\@1<=(" end=")" transparent 
 syn match sigilMeta "\$\ze\%([^[:alnum:]{]\|$\)"
 syn match sigilMeta "+\ze[ \t]*-<"
 syn match sigilMeta "\%(^\|\s\)\zs_\ze\%(\s\|$\)"
-syn match sigilMeta "\%(^\|\s\)\zs?\ze\%(\s\|$\)"
+" A hole: a `?` standing alone — not the optional mark after a name or a glyph
+" (link?, {Meta}?), not `?>`.
+syn match sigilHole "\%([[:alnum:]_\]})>|&]\)\@1<!?\%([[:alnum:]_>]\)\@!"
 
 " --- Operators: arrows, :=, joins, transitions ----------------------------
-syn match sigilOperator "<->\|->\|\~>\|=>\|!>\|?>\|\*>\|→"
+syn match sigilOperator "<=>\|<->\|->\|\~>\|=>\|!>\|?>\|\*>\|→"
 syn match sigilOperator ":="
 syn match sigilOperator "&?\|&"
 syn match sigilOperator "-\ze<[^<>]*>->"
@@ -118,8 +120,9 @@ syn region sigilSecName matchgroup=sigilSecRail
       \ start="^-\{3,}" end="-\{3,}\s*$\|$" keepend oneline
       \ contains=sigilSecLevel
 syn match sigilSecLevel "\<L\d\+\>\s*:\?" contained
-" Mode line: a line-leading `#!` holds the whole line (sigil.core.lex
-" .is_mode_line; trailing text is lint's SGL001, still the mode line).
+" Mode line: a line-leading `#!` holds the whole line, its language version too
+" (`#!spec 0.8`; sigil.core.lex.is_mode_line; trailing text is lint's SGL001,
+" still the mode line).
 syn match sigilShebang "^\s*\zs#!.*$"
 " Kind line `#% …` (sigil.core.kinds): the mark first-class, its known words
 " keywords, other words plain; a `#` ends it (a comment).
@@ -165,6 +168,7 @@ hi def link sigilNumber         Number
 hi def link sigilConst          Boolean
 hi def link sigilComment        Comment
 hi def link sigilMeta           Comment
+hi def link sigilHole           Comment
 hi def link sigilPunct          Delimiter
 hi def link sigilTag            Identifier
 

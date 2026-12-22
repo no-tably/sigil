@@ -1,4 +1,4 @@
-#!spec
+#!spec 0.8
 # A synthetic design for the slice tests: four levelled sections, a unit
 # defined in L2, a composition tree, a state machine, an edge written in L1
 # that targets a node defined in L3, and a failure path into another section.

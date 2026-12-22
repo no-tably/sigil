@@ -9,7 +9,7 @@ Covers:
   - --checks over a slice marks only what is drawn and counts `(k in slice)`;
   - the run view folds the lanes outside the slice into one dim lane;
   - the live keys: / picks (typing filters, a digit, enter, esc), { } step,
-    F clears (0 in the picker); a focus change homes the view;
+    f turns the slice off and on (0 in the picker); a focus change homes the view;
   - a reload whose section was renamed falls back to the whole document and
     says so in the footer;
   - frames.draw(focus=): "slice", "slices", the error.
@@ -91,7 +91,7 @@ class TestOnce(unittest.TestCase):
 
 
 class _Doc(unittest.TestCase):
-    TEXT = ("#!spec\n--- A ---\n[A] -> [B] : go(\n--- B ---\n[C] -> [D] : x(\n"
+    TEXT = ("#!spec 0.8\n--- A ---\n[A] -> [B] : go(\n--- B ---\n[C] -> [D] : x(\n"
             "[C] -> [E] : y(\n")
 
     def setUp(self):
@@ -249,12 +249,54 @@ class TestKeys(unittest.TestCase):
         self.assertIsNone(st.picking)
         self.assertIsNone(st.slice)
         st.key("/")
-        st.key("F")                                              # typed: a filter, not F's clear
-        self.assertEqual(st.picking, "F")
+        st.key("f")                                              # typed: a filter, not f's toggle
+        self.assertEqual(st.picking, "f")
+
+    def test_f_turns_the_slice_off_and_on(self):
+        st = self.state()
+        st.key("}")
+        name = st.slice.name
+        self.assertTrue(st.key("f"))                             # off: the whole design
+        self.assertIsNone(st.slice)
+        self.assertIs(st.view_graph, st.graph)
+        self.assertTrue(st.key("f"))                             # on: the slice it left
+        self.assertEqual(st.slice.name, name)
+        self.assertEqual(st._place, "home")
+
+    def test_F_is_no_key(self):
+        st = self.state(focus="L2")
+        self.assertFalse(st.key("F"))
+        self.assertEqual(st.slice.name, "L2: Campaign")
+
+    def test_f_brings_back_a_slice_the_picker_cleared(self):
+        st = self.state(focus="L2")
+        st.key("/")
+        st.key("0")
+        self.assertIsNone(st.slice)
+        self.assertTrue(st.key("f"))
+        self.assertEqual(st.slice.name, "L2: Campaign")
+
+    def test_f_goes_back_to_the_last_slice_shown(self):
+        st = self.state(focus="L2")
+        st.key("}")                                              # one slice to the next: nothing left yet
+        name = st.slice.name
+        self.assertIsNone(st.last_focus)
+        st.key("f")
+        st.key("f")
+        self.assertEqual(st.slice.name, name)
+
+    def test_f_never_goes_back_to_a_focus_that_matched_nothing(self):
+        st = self.state(focus="L2")
+        st.focus = "No such section"
+        st._resolve_focus()
+        self.assertIsNotNone(st.focus_error)
+        self.assertTrue(st.key("f"))                             # clears the stale focus
+        self.assertIsNone(st.focus_error)
+        self.assertFalse(st.key("f"))                            # and has nothing to return to
 
     def test_step_and_clear(self):
         st = self.state()
-        self.assertFalse(st.key("F"))                            # nothing to clear
+        self.assertFalse(st.key("f"))                            # no slice, none to go back to
         st.key("}")
         self.assertEqual(st.slice.name, "L1: Saga")
         st.key("}")
@@ -262,23 +304,23 @@ class TestKeys(unittest.TestCase):
         st.key("{")
         st.key("{")
         self.assertEqual(st.slice.name, "[Dashboard]")           # wraps
-        self.assertTrue(st.key("F"))
+        self.assertTrue(st.key("f"))
         self.assertIsNone(st.slice)
         self.assertIs(st.view_graph, st.graph)
 
     def test_legend_shows_the_slice(self):
         st = self.state(focus="L2")
         row = "".join(t for t, _ in app.keys_legend(st))
-        self.assertIn("/ slice:L2: Campaign  { } step  F all", row)
+        self.assertIn("/ slice:L2: Campaign  { } step  f all", row)
 
-    def test_legend_offers_F_only_with_a_focus(self):
+    def test_legend_offers_f_only_with_a_focus(self):
         row = "".join(t for t, _ in app.keys_legend(self.state()))
         self.assertIn("/ slice:all  { } step  l lint", row)
-        self.assertNotIn("F all", row)
+        self.assertNotIn("f all", row)
 
 
 class TestReload(_Doc):
-    TEXT = "#!spec\n--- Act ---\n[A] -> [B]\n--- Other ---\n[C] -> [D]\n"
+    TEXT = "#!spec 0.8\n--- Act ---\n[A] -> [B]\n--- Other ---\n[C] -> [D]\n"
 
     def test_a_renamed_section_falls_back_with_a_footer_row(self):
         st = app.ViewState(self.path, do_lint=False, view="graph", focus="Act")
@@ -289,7 +331,7 @@ class TestReload(_Doc):
         self.assertIsNone(st.slice)
         self.assertIs(st.view_graph, st.graph)
         text = "\n".join(plain(st.frame(100, 40)))
-        self.assertIn("focus 'Act' no longer matches: F clears, / picks", text)
+        self.assertIn("focus 'Act' no longer matches: f clears, / picks", text)
         self.path.write_text(self.TEXT + "\n\n")
         st.reload(force=True)
         self.assertEqual(st.slice.name, "Act")

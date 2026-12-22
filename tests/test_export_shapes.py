@@ -27,7 +27,7 @@ from sigil.publish import systems as em  # noqa: E402
 EMPTY = em.digest([])           # 4f53cda18c2baa0c: an interface with nothing in it
 
 EDITOR = """\
-#!spec
+#!spec 0.8
 # an editor and the document it shows
 
 (User) -> [Ui] : open({Path}) => {View}
@@ -233,18 +233,18 @@ class LintStrayShapeLine(unittest.TestCase):
                 if d.rule == "SGL193"]
 
     def test_stray_lines_warn(self):
-        text = "#!spec\n{Doc} := {\n  a b\n  x: y\n  1abc\n  {Meta} extra\n  path\n}\n"
+        text = "#!spec 0.8\n{Doc} := {\n  a b\n  x: y\n  1abc\n  {Meta} extra\n  path\n}\n"
         self.assertEqual(self.rules(text), [(3, "SGL193", "warn"), (4, "SGL193", "warn"),
                                             (5, "SGL193", "warn"), (6, "SGL193", "warn")])
 
     def test_fields_flows_and_declarations_stay_quiet(self):
-        text = ("#!spec\n{Doc} := {\n  path, note?\n  rows: {Row}, {Meta}?\n"
+        text = ("#!spec 0.8\n{Doc} := {\n  path, note?\n  rows: {Row}, {Meta}?\n"
                 "  [Part]\n  {Doc} -> |Log| : add({Doc})\n}\n")
         self.assertEqual(self.rules(text), [])
 
     def test_only_a_data_shape(self):
         # a service's expansion reads bare names through SGL191, not SGL193
-        text = "#!spec\n[Api] := {\n  a b\n  [Api] -> |Db| : save({Doc})\n}\n"
+        text = "#!spec 0.8\n[Api] := {\n  a b\n  [Api] -> |Db| : save({Doc})\n}\n"
         self.assertEqual(self.rules(text), [])
 
 

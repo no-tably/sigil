@@ -1,4 +1,4 @@
-#!spec
+#!spec 0.8
 # executions — every call-like construct in one realistic design: a site crawler.
 # Design note: .claude/campaigns/scene-sim/executions.md (one row per construct, E1–E12).
 

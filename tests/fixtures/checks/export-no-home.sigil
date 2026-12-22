@@ -1,4 +1,4 @@
-#!spec
+#!spec 0.8
 # SGC401 no-home — |Db| is written in two sibling expansions, neither enclosing the other.
 # expect: 9:SGC401
 

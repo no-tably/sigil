@@ -1,5 +1,5 @@
 # SGC175 unreached — the entry names the alias.
 # expect: (none)
-#!spec
+#!spec 0.8
 (User) -> [Api] : purge()
 purge := [Api] -> |Cache| : evict()

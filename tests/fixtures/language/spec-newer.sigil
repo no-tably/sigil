@@ -1,0 +1,5 @@
+# expect: error:3:SGL006
+# a spec written for a language no sigil reads yet
+#!spec 999.0
+(User) -> [Shop] : buy({Order}) => {Receipt}
+[Shop] -> |Orders| : save({Order}) => {Ack}

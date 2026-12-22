@@ -1,7 +1,7 @@
 # expect: none
 # SGL194 a `{X}.f` naming no field of X's shape: fields, a nested field, `.state` of a
 # machine's owner, and a glyph with no shape are all fine
-#!spec
+#!spec 0.8
 {Brief} := { title, note?, {Meta} }
 state {Brief} {
   + -<file>-> Open

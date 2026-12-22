@@ -28,7 +28,7 @@ sigil highlight --stream [--theme NAME|PATH] [--dialect D]
 ```
 
 `sigil` with no subcommand prints that list (exit 2), and `sigil --help` prints it
-too (exit 0); `sigil --version` prints `sigil X.Y.Z` (exit 0); `sigil CMD --help` gives each subcommand's flags. Each subcommand loads only the parts of
+too (exit 0); `sigil --version` prints `sigil X.Y.Z (language X.Y)` (exit 0); `sigil CMD --help` gives each subcommand's flags. Each subcommand loads only the parts of
 the package it needs, so `sigil lint` never loads the simulator or the views. Every
 subcommand that reads a document (`lint`, `check`, `view`, `export`, `frames draw`,
 `highlight`) takes `--dialect NAME` (see [Dialects](#dialects)).
@@ -94,6 +94,29 @@ displays one.
 
 Validates a document and prints one `severity:line:rule: message` line per issue.
 Its exit code follows the [table](#exit-codes): 0 clean, 1 warnings, 2 errors.
+
+**The language version.** The mode line may name the language version the document
+is written for (`#!spec 0.8`; "Language version" in
+[`language.md`](../language.md)). The installed language is the first two numbers
+of the version, and `sigil --version` prints it. Lint judges it on the mode line:
+
+| Rule | Severity | When |
+| --- | --- | --- |
+| SGL004 | warn | a `#!spec` names no version; the message gives the line to write |
+| SGL005 | error | the version is not two numbers (`0.8.1`, `v1`) |
+| SGL006 | warn, error in `#!spec` | the document is newer than the installed language: update sigil |
+| SGL007 | warn | the document is older, and a language release since changed how existing documents read: re-check, re-export, write the new version |
+
+A sketch or craft document with no version (or a document with no mode line) is
+read as the installed language. `sigil lint` and `sigil check` then print one line
+on stderr after the summary:
+
+```
+sigil: the document names no language version: it is read as language 0.9, the installed one, and will follow its updates (`#!sketch 0.9` names it)
+```
+
+It is no diagnostic: it has no rule, changes no exit code, and is not in
+`check --json` (which prints no summary either).
 
 Lint reads a document once, the same way the parser does: one statement walk and
 one tokenizer (`sigil/core/statements`, `sigil/core/tokens`) give both the model
@@ -249,14 +272,19 @@ Exports a ready `#!spec` document as a build skeleton: a folder per system, a fi
 per component, and `manifest.json` as the contract. Whoever builds against it reads
 the manifest first. Building itself happens outside sigil.
 
-**The gate.** Only a ready document exports: its mode line is `#!spec`, `sigil lint`
+**The gate.** Only a ready document exports: its mode line is `#!spec` and names
+the language version (`#!spec 0.8`), `sigil lint`
 reports no error, and `sigil check --export` (spec mode, so the overlap runs too) leaves
 no error and no warning unacknowledged; info findings are fine (SGC090's unrun
 budget is info). Otherwise `sigil export` prints the lines that block it, exits 2
-and touches nothing. On a sketch or craft document it lists the mode line first.
+and touches nothing. A spec with no language version is refused with a `language:`
+line that gives the mode line to write, ahead of whatever else blocks it; one newer
+than the installed language is refused by lint's SGL006. On a sketch or craft
+document it lists the mode line first.
 Then come lint's errors as written; if there are none, it lists lint's errors and
-check's blocking lines with the document read as `#!spec` (the mode line replaced
-in place; with no mode line, `#!spec` becomes line 1, and the mode line says so
+check's blocking lines with the document read as a spec (the mode line replaced
+in place by the one a promotion writes: `#!spec` and the version the document
+names, else the installed one; with no mode line, that line becomes line 1, and the mode line says so
 when the lines listed are the `#!spec` reading. Lint's errors as written keep the
 file's own line numbers). `--dry-run` therefore previews promotion; it writes
 nothing and exits 2.
@@ -276,7 +304,9 @@ so is none of its systems, and a part every level names only so is no component
 A flow on from a `?>` guard's data subject is the guard's caller's:
 `[Orch] ?> {Job}.ready -> [Builders]` exports the call `[Orch] -> [Builders]`
 beside the `?>` edge, so across a boundary it needs a payload and a return like
-any call (SGC402).
+any call (SGC402). `sigil check` and `sigil view --sim` read it the same way (one
+definition, `core.graph.guard_chains`): the call is a step of `[Orch]`, taken
+where the scenario takes the guard, and `{Job}` is no step of the path.
 
 - `--out DIR` the export folder, made when missing. It must be empty or hold an
   earlier export (a `manifest.json`); `sigil export` never writes over a folder it did
@@ -364,7 +394,8 @@ lines and is each covered member's requirement, as on any block.
 **`manifest.json`**:
 
 ```
-{"sigil_export": 1, "sigil": "X.Y.Z", "spec": <file name>, "spec_hash": …, "top": <key>,
+{"sigil_export": 1, "sigil": "X.Y.Z", "language": "X.Y", "spec": <file name>,
+ "spec_hash": …, "top": <key>,
  "dialect": {"name": …, "version": …},
  "systems": {name: {"path", "interface", "body", "components", "depends_on",
                     "parent",
@@ -374,6 +405,10 @@ lines and is each covered member's requirement, as on any block.
 `sigil` is the version of sigil that wrote the export (as `sigil --version` prints
 it). No hash reads it and the delta ignores it, so a new sigil marks nothing to
 rebuild; a builder that wants to re-export on a new sigil compares it itself.
+`language` is the language version the spec's mode line names (`#!spec 0.8` gives
+`"0.8"`): the language the export was compiled against. It is never newer than the
+`sigil` that wrote it, no hash reads it and the delta ignores it. A manifest
+written before the field existed has none; a re-export adds it.
 `spec_hash` is the hash of the spec file's text as written (so a reformat moves it).
 `top` is the top system's key (the first of `systems`).
 `dialect` is there only when a dialect was loaded: its `NAME`, and its `VERSION`
@@ -836,10 +871,10 @@ Live keys:
 | `p` `m` `a` | payloads · modifiers · access (not the run view) |
 | `d` `s` | depth · spacing (the tree view) |
 | `l` | lint panel (a one-line count `? keys · l lint: OK` / `2E 3W` by default; the first error shows under it) |
-| `?` | the full keys and the view's legend (hidden by default; in a short pane the last row says `… N more`) |
+| `?` | the full keys and the view's legend (hidden by default; in a short pane the last row says `… N more`; keys that don't fit with their settings are written without them, `n notes`, not `n notes:off`, and where even those don't all fit the row ends with an ellipsis). The keys row is the same with a slice shown, plus `f`; the slice's name is cut to 24 cells there (the status bar says it whole). While the slice picker is open its rows take the keys' place: every character is typed into it, so only its own keys work until esc closes it |
 | `b` | the graph's boxes: auto → compact → full; the tree's wires: auto → bundle → quiet → off → all (the status bar says what is drawn) |
 | `o` | layout: wrap (the default) ↔ pan (the status bar says which); it re-homes unless you have panned |
-| `/` `{` `}` `F` | slices: `/` opens a picker (type to filter; a digit or enter picks, `0` the whole design, esc closes), `{` `}` the previous / next slice in document order, `F` the whole design again (outside the picker; the keys row lists it only while a slice is shown) |
+| `/` `{` `}` `f` | slices: `/` opens a picker (type to filter; a digit or enter picks, `0` the whole design, esc closes), `{` `}` the previous / next slice in document order, `f` turns the slice off and on: the whole design, then back to the last slice shown, however it was left (`f` or the picker's `0`). Inside the picker a letter is typed into the filter, so there `0` is the way out. The keys row lists `f all` while a slice is shown and `f last` once one has been left |
 | arrows, `h` `j` `k` `L` | pan; mouse drag pans, the wheel scrolls (shift+wheel across) |
 | `z` `g` | centre across · home (the entry, top) |
 | `r` `q` | reload · quit |
@@ -1106,7 +1141,11 @@ the new value and the next view draws there.
   only a new session opens a second view). A run starts where the agent asked: the
   file's flags carry `frame` and `play` as `sigil view`'s `--frame` and `--play` (a run
   with neither starts on its last frame, as in the pane), and the reply reads the
-  run at that frame. From there the split's own keys drive it.
+  run at that frame. From there the split's own keys drive it. The live view opens
+  as it was last left unless a flag says otherwise, so the file's flags always
+  carry the view once a call, a word or a key has named one (`--flow` too, though
+  it is the default). A view nobody has named is left out, and the live view opens
+  in its saved one.
 - `auto`, the default, picks `multiplex` inside a multiplexer and `mod` otherwise.
   The multiplexer is the first of: Herdr Core (`HC_TERMINAL_ID` set and
   `HC_TERMINAL_SOCKET` naming a socket that is there; `HERDR_ENV` is unset inside it),

@@ -241,6 +241,14 @@ class Edge:
     src_mods: list = field(default_factory=list)
     # "return" | "alert": an edge the notation implies (see the model notes).
     implied: Optional[str] = None
+    # Written `<=>` between two data shapes (RFC 0004): a conversion (`=>`) that
+    # also holds the other way, nothing lost in either direction.
+    mutual: bool = False
+    # The body a conversion carries (`{A} => {B} { name => given, family }`, RFC
+    # 0004): its lines as Mapping, in written order; () for an empty body, None
+    # for a conversion written without one (nothing is said about its fields).
+    # It draws nothing: the views and Mermaid read the edge as before.
+    mapping: Optional[tuple] = None
     # A `"""…"""` block-string payload's text (the payload itself keeps the masked
     # BLOCK_SENTINEL, so what reads the payload sees one STR); None when none.
     block_string: Optional[str] = None
@@ -287,6 +295,9 @@ class Graph:
     declarations: list = field(default_factory=list)
     # Data shapes: data id → (Field, …) (see "shapes" above).
     shapes: dict = field(default_factory=dict)
+    # Sums: data id → the names of the shapes it is one of (`{Event} := {Placed} /
+    # {Paid}` → ("Placed", "Paid")), written as a one-line definition (RFC 0004).
+    sums: dict = field(default_factory=dict)
     # The document's `#%` kind (top level only; see "kind" above).
     kind: Kind = Kind()
     # Where each node is defined: {node id: 1-based line of its `X := …` or
@@ -296,6 +307,15 @@ class Graph:
     prose: tuple = ()
     length: int = 0
     closes: dict = field(default_factory=dict)
+
+
+class Mapping(NamedTuple):
+    """One line of a conversion's body: the source fields named (`()` for `_`:
+    the targets have no source, a default is needed) and the target fields they
+    go to, names as written; `line` the 1-based source line."""
+    sources: tuple
+    targets: tuple
+    line: int
 
 
 @dataclass(frozen=True)
@@ -312,6 +332,9 @@ class Field:
     optional: bool = False
     shape: Optional[str] = None
     glyph: Optional[str] = None
+    # The closed set of names the field takes (`status: hit / miss`), () when the
+    # shape lists none (RFC 0004). Names only, like the field itself.
+    cases: tuple = ()
 
 
 @dataclass
@@ -559,6 +582,36 @@ def header_only(g, nid: str) -> bool:
     if any(nid in (e.src, e.dst) for e in g.edges) or any(t.node == nid for t in g.tree):
         return False
     return sum(1 for _line, h in g.heads if h == nid) <= 1
+
+
+def guard_chains(g, nodes) -> dict:
+    """{(line, guard subject id): (`?>` edge, …)} for each `?>` guard of g, the
+    edges that lead to the subject on its line, the caller's first: in
+    `[Orch] ?> {Job}.ready -> [Builders] : build({Job})` the parser draws
+    `[Orch] ?> {Job}` and `{Job} -> [Builders]`, but the data glyph is the
+    condition, not a sender: the flow on from it, on the same line, is
+    [Orch]'s. A chain of guards (`[A] ?> {X}.f ?> {Y}.g -> [B]`) leads back to
+    its first source. Only a data subject is a condition (`[A] ?> [B] -> [C]`
+    is two hops). `nodes`: the ids a reader counts (a subject outside it is no
+    guard to that reader). This is the one reading of a guard: the export model
+    (model.systems.collect_flows) and the canonical scene the simulator and the
+    checks run on (model.scene.unit_wires) both take it from here."""
+    into = {(e.line, e.dst): e for e in g.edges
+            if e.kind == "?>" and e.dst in nodes and g.nodes[e.dst].kind == "data"}
+    out = {}
+    for (line, subject), e in into.items():
+        chain, seen = [e], {subject}
+        while (line, chain[0].src) in into and chain[0].src not in seen:
+            seen.add(chain[0].src)
+            chain.insert(0, into[(line, chain[0].src)])
+        out[(line, subject)] = tuple(chain)
+    return out
+
+
+def guard_callers(g, nodes) -> dict:
+    """{(line, guard subject id): caller id} for each `?>` guard of g: the first
+    source of the guards that lead to the subject (guard_chains)."""
+    return {at: chain[0].src for at, chain in guard_chains(g, nodes).items()}
 
 
 def occurrences(graph: Graph) -> list:

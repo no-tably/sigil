@@ -22,13 +22,13 @@ CLEAN = "#!sketch\n\n--- T ---\n(User) -> [API] -> |DB|\n"
 
 # Line 4 gets a check finding (capacity), line 5 one (two writers), line 7 a lint
 # note (an invented modifier): the merged list interleaves them by line.
-MIXED = ("#!spec\n\n--- Shop ---\n"
+MIXED = ("#!spec 0.8\n\n--- Shop ---\n"
          "(User) -> [Api] : go()\n"
          "[Api] -> |Doc| : put({Doc})\n"
          "[Job] -> |Doc| : put({Doc})\n"
          "[Api] @fast\n")
 
-ACKED = ("#!spec\n\n--- Shop ---\n"
+ACKED = ("#!spec 0.8\n\n--- Shop ---\n"
          "(User) -> [Api] : go()   # accepts: capacity-mismatch — one user\n"
          "[Api] -> |Doc| : put({Doc})   # accepts: shared-writable-store — last write wins\n"
          "[Job] -> |Doc| : put({Doc})\n")
@@ -67,14 +67,14 @@ class DeepCli(unittest.TestCase):
     def test_exit_code_is_the_worse_of_the_two(self):
         # lint alone is clean (exit 0); the checker's warn (two declared writers,
         # no resolution) makes it 1
-        writers = ("#!spec\n\n--- T ---\n(User) -> [Api] : go()\n"
+        writers = ("#!spec 0.8\n\n--- T ---\n(User) -> [Api] : go()\n"
                    "[Api] -> |Doc| : put({Doc})\n[Job] -> |Doc| : put({Doc})\n"
                    "|Doc| @write(Api, Job)\n")
         self.assertEqual(run_lint(writers).returncode, 0)
         r = run_lint(writers, "--deep")
         self.assertIn("warn:5:SGC131", r.stdout)
         self.assertEqual(r.returncode, 1, r.stdout)
-        broken = "#!spec\n\n--- T ---\n[Broken -> \n"
+        broken = "#!spec 0.8\n\n--- T ---\n[Broken -> \n"
         self.assertEqual(run_lint(broken, "--deep").returncode, 2)
 
     def test_acknowledged_findings_listed_last_and_never_counted(self):

@@ -37,7 +37,7 @@ SPEC = """(User) -> [Shop] : buy({Order}) => {Receipt}
 
 
 def doc(kind_line: str, body: str = CHAIN, mode: str = "spec") -> str:
-    return f"#!{mode}\n{kind_line}\n{body}" if kind_line else f"#!{mode}\n{body}"
+    return f"#!{mode} 0.8\n{kind_line}\n{body}" if kind_line else f"#!{mode} 0.8\n{body}"
 
 
 def rules(text: str, code: str) -> list:

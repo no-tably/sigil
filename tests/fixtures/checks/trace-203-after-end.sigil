@@ -3,7 +3,7 @@
 # transition on it (a new record), so it is dropped exactly as in a named state
 # with none for it (catalog §3).
 # expect: error:14:SGC203
-#!spec
+#!spec 0.8
 (User) -> [Shop] : go() @sla(1s)
 [Shop] ~> <Placed>
 [Shop] ~> <Paid>
