@@ -427,9 +427,11 @@ class Program:
 
 
 def canonical(graph):
-    """The scene every run uses: every unit, events as nodes, triggers to states."""
+    """The scene every run uses: every unit, events as nodes, triggers to states,
+    a flow on from a `?>` guard's data subject read as the guard's caller's
+    (Wire.guards), as the export model reads it."""
     return scene_mod.build_scene(graph, events="nodes", triggers=True, access=False,
-                                 depth=ALL_DEPTH)
+                                 depth=ALL_DEPTH, guards=True)
 
 
 def program(sc) -> Program:
@@ -717,15 +719,18 @@ def route_guard(w, blocks: list, wires: list) -> Optional[tuple]:
     beside each route): ("block", index) for a `!>` continuing a block's `}`
     (Block.after); ("calls", frozenset of ("call", ident)) for one continuing a flow
     line (Edge.cont): the subject's work wires written on that line; else None (the
-    node's own route)."""
+    node's own route). Under a guarded call (`[A] ?> {X}.ready -> [B] : run()`)
+    that is the call, which is [A]'s (Wire.guards), and not the `?>` wire that
+    gates it: a condition is consulted, it is no call that fails."""
     for bi, b in enumerate(blocks):
         if w.key in b.after and w.line >= b.lines[1]:
             return ("block", bi)
     cont = getattr(w.edge, "cont", 0)
     if cont:
+        conditions = {id(g) for x in wires if x.line == cont for g in x.guards}
         calls = frozenset(("call", x.ident) for x in wires
                           if x.src == w.src and x.line == cont and x.kind != "!>"
-                          and x.returns_of is None)
+                          and x.returns_of is None and id(x) not in conditions)
         if calls:
             return ("calls", calls)
     return None

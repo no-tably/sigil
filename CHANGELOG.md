@@ -82,6 +82,23 @@ closed, and the checks read it.
 
 ### Fixed
 
+- **A guard on a call no longer puts the guard's subject on the path**
+  ([RFC 0005](./rfcs/0005-state-guards.md), its open question 2). In
+  `[Orders] ?> {Order}.state = Placed -> (Gateway) : charge(…)` the data glyph is
+  the condition and the call is `[Orders]`'s. The export already read it so; now
+  the simulator and the checks do too, from one definition
+  (`core.graph.guard_chains`). A run takes the call as a step of `[Orders]`, only
+  where the scenario takes the guard, and `{Order}` runs nothing of the line:
+  taking one guard on `{Order}` used to run every flow written from `{Order}`
+  on any line, and so did an event narrowed to it (`<expire> -> {Order}`). Gone
+  with it: a `saga-uncompensated` hint naming `{Order}` as what can fail, a
+  `poison-message` error on the way to the narrowed event, an
+  `unhandled-failure` on a guarded call that has a `!>` under its line, and a
+  scenario in which the guard itself "fails". The failure scenario is named for
+  the caller (`Orders.charge:fails`, not `Order.charge:fails`). The guard is
+  still a scenario choice: a run does not decide it from the machine's state.
+  Views draw the two edges as before, and a document with no such guard reads
+  exactly as it did.
 - **`<=>` was silently read as `=>`.** The lexer dropped the `<`. It is now an
   arrow of its own, and lint reports it anywhere but between two data glyphs (SGL200).
 - **A conversion between two shapes was reported as unreached work.** It declares

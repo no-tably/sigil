@@ -276,7 +276,9 @@ so is none of its systems, and a part every level names only so is no component
 A flow on from a `?>` guard's data subject is the guard's caller's:
 `[Orch] ?> {Job}.ready -> [Builders]` exports the call `[Orch] -> [Builders]`
 beside the `?>` edge, so across a boundary it needs a payload and a return like
-any call (SGC402).
+any call (SGC402). `sigil check` and `sigil view --sim` read it the same way (one
+definition, `core.graph.guard_chains`): the call is a step of `[Orch]`, taken
+where the scenario takes the guard, and `{Job}` is no step of the path.
 
 - `--out DIR` the export folder, made when missing. It must be empty or hold an
   earlier export (a `manifest.json`); `sigil export` never writes over a folder it did

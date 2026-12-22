@@ -715,6 +715,19 @@ glyph that owns no machine, a field other than `.state`, or a value that is no
 plain name. A run does not decide a `?>` by the machine's state: a guard is taken
 or not as the scenario says, as every `?>` is.
 
+A guard's data glyph is the condition, not a step of the path. The flow on from
+it, on the guard's line, is the guard's caller's: in
+`[Orders] ?> {Order}.state = Placed -> (Gateway) : charge({Order})` the call is
+`[Orders]`'s. A run takes it as a step of `[Orders]`, only where the scenario
+takes the guard; the checks judge it as the same call written with no guard (its
+failure travels to `[Orders]`'s caller, a `!>` under the line guards the call);
+the export writes it as the call `[Orders] -> (Gateway)`. `{Order}` runs nothing
+of that line, so an event narrowed to it (`<expire> -> {Order}`) does not charge.
+After a chain of guards (`[A] ?> {X}.f ?> {Y}.g -> [B]`) the flow is the first
+source's and runs where every guard is taken. Only a data glyph is read so: a
+component after `?>` is a hop (`[A] ?> [B] -> [C]` is `[A]` to `[B]`, then
+`[B]` to `[C]`).
+
 ### Loops
 
 ```

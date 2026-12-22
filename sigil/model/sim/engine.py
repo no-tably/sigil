@@ -746,7 +746,16 @@ class _Run:
             else:
                 yield from self._region(task, it, arm)
 
+    def _guards_taken(self, w) -> bool:
+        """Whether the scenario takes every `?>` guard that gates w (Wire.guards:
+        a flow on from a guard's data subject runs as its caller's step, only
+        where the guard is taken). The guard's own step, written before w on
+        its line, is where the choice is consulted; this reads the same choice."""
+        return all(self.choices.get(("cond", g.ident), "skip") == "take" for g in w.guards)
+
     def _step(self, task: _Task, w, arm):
+        if not self._guards_taken(w):
+            return
         if w.kind == "~>":
             self._fork(lambda t, w=w: self._async(t, w, arm), task, why="async", wire=w.ident)
             return
@@ -998,10 +1007,11 @@ class _Run:
 
     def _group_members(self, task: _Task, g: Group) -> tuple:
         """(kept wires, the chosen one): the members whose `?>` the scenario takes
-        (an unconditional member always), and among them the alternative / race
+        (an unconditional member always; a member gated by a guard only where
+        the guard is taken), and among them the alternative / race
         winner the scenario picks — the first kept when it picks none of them."""
-        kept = [w for w in g.wires
-                if w.kind != "?>" or self._choice(task, ("cond", w.ident), "skip") == "take"]
+        kept = [w for w in g.wires if self._guards_taken(w)
+                and (w.kind != "?>" or self._choice(task, ("cond", w.ident), "skip") == "take")]
         if not kept or g.kind == "all":
             return kept, None
         pick = self._choice(task, (g.kind, g.key), kept[0].dst)

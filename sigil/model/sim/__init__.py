@@ -65,7 +65,10 @@ view draws (events drawn where they land, a shallower depth).
   `*>` and a `&` target fork all and wait for all; `&?` the scenario's winner;
   `/` the chosen member; `=>` a produce hop (into a spawned child: one more
   instance); `?>` only when the scenario takes it (a join's `?>` members too);
-  `!>` only on failure. A join's members are resolved first, then its arrow
+  `!>` only on failure. A flow on from a `?>` guard's data subject
+  (`[A] ?> {X}.ready -> [B]`) is a step of the guard's caller, [A], taken only
+  where the scenario takes the guard (Wire.guards): {X} is the condition, and
+  runs nothing of that line. A join's members are resolved first, then its arrow
   runs them: on `~>` forked unawaited. A source join (`[A] & [B] -> [C]`) is
   a deposit, never a barrier: each member deposits and goes on, and the last
   arrival runs the target (`&?`: the first; later ones are dropped).

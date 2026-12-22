@@ -7,7 +7,9 @@
   on a transition's condition) · the group table
 - **Tools:** `core/tokens.py` (`state_conditions`), `rules/state.py`
   (`Facts.state_conditions`, SGC140, SGC149), `rules/inv.py` (SGC301 skips a
-  transition's condition), `check.py` (the catalog names)
+  transition's condition), `check.py` (the catalog names); for a guard on a call,
+  `core/graph.py` (`guard_chains`, `guard_callers`), `model/scene.py`
+  (`Wire.guards`), `model/sim` (`canonical`, the engine's step, `route_guard`)
 
 ## Problem
 
@@ -82,8 +84,9 @@ where it is meant to be dropped is a fair design, so neither binds.
 - A glyph that owns no machine, or two; a field other than `.state`
   (`{Stage}.kind`, `{Order}.status`); a value that is no plain name.
 - A guarded call that raises no event (`?> {Order}.state = Placed -> (Gateway) :
-  charge(…)`): nothing ties the call to a trigger. SGC149 still reads its state
-  names.
+  charge(…)`): nothing ties the call to a trigger, so SGC140 does not judge it.
+  SGC149 still reads its state names, and every other rule reads it as
+  `[Orders]`'s call ("A guard on a call").
 - An event carried in a payload under a guard (`: append(<OrderPaid>)`). A handler
   may pass on an event after the transition it caused, so the machine is then
   rightly in a state that no longer takes it. Only an event that is the guarded
@@ -95,8 +98,35 @@ where it is meant to be dropped is a fair design, so neither binds.
 | Reader | Reads |
 |---|---|
 | `sigil check` | SGC149 and SGC140, above. SGC143 as before: a condition on each duplicate answers it. SGC301 skips a transition's condition. |
-| `sigil view --sim`, the trace rules | As before: two guarded transitions from one state on one trigger are a scenario choice (`Controller.DualWrite-<Advance>->DualWrite`). A `?>` guard is taken or not as the scenario says; the run does not decide it from the machine's state. |
+| `sigil view --sim`, the trace rules | As before: two guarded transitions from one state on one trigger are a scenario choice (`Controller.DualWrite-<Advance>->DualWrite`). A `?>` guard is taken or not as the scenario says; the run does not decide it from the machine's state. A flow on from a guard's data subject is a step of the guard's caller, taken where the guard is ("A guard on a call", below). |
+| the flow, state and trace rules | A flow on from a guard's data subject as its caller's, so a guarded call is judged as the same call with no guard. |
 | lint, highlighters, views, export | Unchanged. The condition was already highlighted as a statement's. |
+
+### A guard on a call
+
+In `[Orders] ?> {Order}.state = Placed -> (Gateway) : charge(…)` the parser draws
+`[Orders] ?> {Order}` and `{Order} -> (Gateway)`. The data glyph is the condition,
+not a sender: the flow on from it, on the guard's line, is the guard's first
+source's. There is one definition of that reading, `core.graph.guard_chains`
+(`guard_callers` is its callers), and three readers take it:
+
+- **the export model** (`model.systems.collect_flows`), as before;
+- **the canonical scene** (`sim.canonical`, `scene.build_scene(guards=True)`), which
+  the simulator and every check rule run on: the wire of `{Order} -> (Gateway)`
+  has src `[Orders]` and names the `?>` wires that gate it (`Wire.guards`). It
+  keeps the key and ident of the edge as written, so a trace or a finding still
+  maps onto the edge a view draws. A scene a view draws is built without the
+  option and is as written.
+- **the run**: the call is a step of `[Orders]`'s body, after the guard's own step,
+  and is taken only where the scenario takes every guard that gates it. The guard
+  is still a scenario choice. `{Order}` has no work of that line, so landing on it
+  (the guard taken, or an event narrowed to it) runs none.
+
+A chain (`[A] ?> {X}.f ?> {Y}.g -> [B]`) gates the flow by each guard, and each
+later guard by the ones before it. A `!>` under a guarded call's line guards the
+call and not the `?>` wire (a condition is consulted; it is no call that fails).
+Only a data subject is a condition: `[A] ?> [B] -> [C]` is two hops, in all three
+readers.
 
 ## Evidence
 
@@ -138,16 +168,27 @@ pi-sidequest and category-theory-evals, before and after.
    only while the order is in `Placed` would let a guard answer `event-ignored`
    and `ordering-unstated`, and make 3A's eight self-loops unnecessary. It changes
    how existing guarded documents run, so it is not done here.
-2. **A guard on a call adds noise that is not about the guard.** In
+2. **Resolved: a guard on a call added noise that was not about the guard.** In
    `[Orders] ?> {Order}.state = Placed -> (Gateway) : charge(…)` the simulator and
-   the flow rules read `{Order}` as a step of the path. On 3A that added a
-   `saga-uncompensated` hint naming `{Order}` as what can fail, and, because
-   `<expire> -> {Order}` also narrows that event to the order's machine, a
-   `poison-message` error on the way to `<expire>`. The export already reads a
-   flow on from a guard's subject as the caller's (`guard_callers`); the simulator
-   does not. Guarding the raise of the event has no such effect, which is why the
-   trial rewrites above use it. This is the larger half of what 3A asked for and
-   needs its own change.
+   the check rules read `{Order}` as a step of the path, where the export read the
+   flow on from it as the caller's. On 3A that added a `saga-uncompensated` hint
+   naming `{Order}` as what can fail, and, because `<expire> -> {Order}` also
+   narrows that event to the order's machine, a `poison-message` error on the way
+   to `<expire>`: landing on `{Order}` ran every flow written from it. Now all
+   three take one reading ("A guard on a call", above). 3A with the guard on its
+   `charge` has the findings of 3A without it (in spec mode; only the budget
+   note's count of unrun overlap runs differs, the guard being one more choice),
+   and the guard stays a scenario choice (question 1 is still open). Measured with `sigil check`,
+   `sigil check --mode spec --budget 1 --overlaps off` and `sigil view --sim all`
+   on the 327 `.sigil` files of this repository, statesmon, pi-sidequest and
+   category-theory-evals, before and after: no check output changed, and six
+   files' run lists did, each a document with a guard on a data glyph (5B of
+   round 2 and five fixtures here). In each the runs are shorter and nothing
+   else differs: taking one guard no longer runs the other lines written from
+   its subject, and a flow into the subject no longer runs the guarded call.
+   Left as it was: a guard whose subject is a component
+   (`<LocalChange> ?> [Link].state != Offline -> [Sync]`) is two hops in every
+   reader, the export included, so `[Link]` is still a step there.
 3. **`?> cond` after a transition's target** (`S -<T>-> D ?> {Quiet}`) is what a
    trial author reached for first. It is dropped silently today. Either lint should
    say so, or it should be a second spelling of the guard. This RFC keeps the one

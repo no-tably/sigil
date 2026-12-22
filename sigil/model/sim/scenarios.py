@@ -558,7 +558,7 @@ def _regions(items):
 
 def _awaited_calls(prog: Program, r: Region, limits: Limits) -> list:
     """The requests inside region r whose failure leaves it: not `~>` sends,
-    untaken `?>`, source-join deposits or flows into a value (data, an event, a
+    untaken `?>` or what one gates, source-join deposits or flows into a value (data, an event, a
     state: a produced value cannot fail), nor what a `@none` block or a loop run
     no time holds; under `@any` the default winner's only."""
     b = r.block
@@ -572,7 +572,7 @@ def _awaited_calls(prog: Program, r: Region, limits: Limits) -> list:
         if isinstance(it, Region):
             out += _awaited_calls(prog, it, limits)
         else:
-            out += [w for w in _flat((it,)) if w.kind not in ("~>", "?>")
+            out += [w for w in _flat((it,)) if w.kind not in ("~>", "?>") and not w.guards
                     and _gate_of(prog, w) is None and _requests(prog, w)]
     return out
 
