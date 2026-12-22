@@ -406,6 +406,89 @@ class InstanceStores(unittest.TestCase):
         rep = ck.check(path.read_text(encoding="utf-8"), registry=state_registry())
         self.assertEqual(found(rep, "SGC204"), [(8, "SGC204")])
 
+    # RFC 0007 open question 7: the findings say the instance reading they made.
+    def said(self, text, rule="SGC204"):
+        rep = check_state(text, mode="spec")
+        return {f.line: (f.hit.statement, f.hit.ask) for f in rep.findings + rep.folded
+                if f.rule.id == rule}
+
+    def test_one_reading_names_the_part_and_its_parent(self):
+        f = self.facts(self.FLEET)
+        self.assertEqual(f.one_per("Disk_store"), "Cluster_service")
+        self.assertEqual(f.inherited()["Worker_service"], "Pool_service")
+        self.assertEqual(f.inherited()["Router_service"], "Region_service")
+        # the regions are private to the worker and its disk; the pools are not
+        self.assertEqual(f.once_in_each("Worker_service", "Disk_store"),
+                         ("Worker_service", "Pool_service"))
+        self.assertIsNone(f.once_in_each("Api_service", "Disk_store"))     # does not overlap
+        self.assertIsNone(f.once_in_each("Batch_service", "Disk_store"))
+
+    def test_a_race_says_the_store_is_one_per_parent(self):
+        said = self.said((_FIXTURES / "state-instance-store-outside.sigil").read_text("utf-8"))
+        self.assertEqual(said[16][0], "`[Replica]` writes `|Notes|` (one per `[Tablet]`) and "
+                         "it can run concurrently with itself, with nothing ordering them")
+        self.assertEqual(said[11], (
+            "`[Server]` writes `|Local|` (one per `[Phone]`) and it can run concurrently "
+            "with itself (reached from `[Sync]`, once in each `[Phone]`), with nothing "
+            "ordering them",
+            "`[Server]` writes `|Local|` (one per `[Phone]`) and it can run concurrently "
+            "with itself (reached from `[Sync]`, once in each `[Phone]`). Which write wins?"))
+
+    def test_a_race_asked_for_inherited_instances_says_once_in_each(self):
+        said = self.said((_FIXTURES / "state-instance-store.sigil").read_text("utf-8"))
+        self.assertEqual(said[9][0], "`[Replica]` writes `|Local|` and it can run "
+                         "concurrently with itself (once in each `[Phone]`), with nothing "
+                         "ordering them")
+
+    def test_a_lost_update_says_both(self):
+        text = """
+            [Phone]×N
+                \\-> [Replica]
+                \\-> |Local|
+            [Replica] -> [Server] : sync({Batch})
+            [Server] -> |Master| : get() => {Row}
+            [Server] -> |Master| : put(${state.n})
+            [Backup] -> |Local| : get() => {Row}
+            [Backup] -> |Local| : put({Row})
+            """
+        said = self.said(text, "SGC133")
+        self.assertEqual(said[6], (
+            "`[Server]` reads then writes `|Master|` and can run concurrently with itself "
+            "(reached from `[Replica]`, once in each `[Phone]`)",
+            "`[Server]` reads then writes `|Master|` (`put(${state.n})`), reached from "
+            "`[Replica]`, once in each `[Phone]`. Can two of these run at once?"))
+        self.assertNotIn(8, said)                  # one backup, outside: it does not overlap
+        counted = self.said(text.replace("[Backup] ->", "[Backup]×2 ->"), "SGC133")
+        self.assertEqual(counted[8][0], "`[Backup]` reads then writes `|Local|` (one per "
+                         "`[Phone]`) and can run concurrently with itself")
+
+    def test_another_reason_to_overlap_is_not_put_down_to_the_parent(self):
+        # the replica has a count of its own; many members call one phone's replica
+        for text in ("""
+                [Phone]×N
+                    \\-> [Replica]×3
+                [Replica] -> |Shared| : put({Item})
+                """, """
+                [Phone]×N
+                    \\-> [Replica]
+                (Member)×N -> [Replica] : add()
+                [Replica] -> |Shared| : put({Item})
+                """):
+            with self.subTest(text=text):
+                (statement, _ask), = self.said(text).values()
+                self.assertNotIn("once in each", statement)
+                self.assertNotIn("one per", statement)
+
+    def test_a_tree_without_instances_says_nothing(self):
+        (statement, _ask), = self.said("""
+            [Catalog]
+                \\-> [Index]
+                \\-> |Listings|
+            (Shopper)×N -> [Index] -> |Listings| : put({Item})
+            """).values()
+        self.assertNotIn("one per", statement)
+        self.assertNotIn("once in each", statement)
+
 
 def with_flow(text, mode=None):
     """This module's rules beside check_flow's, so cross-module folds run."""

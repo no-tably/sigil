@@ -5,7 +5,7 @@
 - **Spec:** language.md "State machines (and lifecycle)" ("Only in certain
   states"; the per-transition modifiers line) · "Recognised invariants" (the note
   on a transition's condition) · the group table
-- **Tools:** `core/tokens.py` (`state_conditions`), `rules/state.py`
+- **Tools:** `lint/hardening.py` (SGL202), `core/tokens.py` (`state_conditions`), `rules/state.py`
   (`Facts.state_conditions`, SGC140, SGC149), `rules/inv.py` (SGC301 skips a
   transition's condition), `check.py` (the catalog names); for a guard on a call,
   `core/graph.py` (`guard_chains`, `guard_callers`), `model/scene.py`
@@ -100,7 +100,8 @@ where it is meant to be dropped is a fair design, so neither binds.
 | `sigil check` | SGC149 and SGC140, above. SGC143 as before: a condition on each duplicate answers it. SGC301 skips a transition's condition. |
 | `sigil view --sim`, the trace rules | As before: two guarded transitions from one state on one trigger are a scenario choice (`Controller.DualWrite-<Advance>->DualWrite`). A `?>` guard is taken or not as the scenario says; the run does not decide it from the machine's state. A flow on from a guard's data subject is a step of the guard's caller, taken where the guard is ("A guard on a call", below). |
 | the flow, state and trace rules | A flow on from a guard's data subject as its caller's, so a guarded call is judged as the same call with no guard. |
-| lint, highlighters, views, export | Unchanged. The condition was already highlighted as a statement's. |
+| lint | `SGL202` (warn): a `?> cond` after a transition's target, which nothing reads (open question 3). Otherwise unchanged. |
+| highlighters, views, export | Unchanged. The condition was already highlighted as a statement's. |
 
 ### A guard on a call
 
@@ -190,9 +191,17 @@ pi-sidequest and category-theory-evals, before and after.
    (`<LocalChange> ?> [Link].state != Offline -> [Sync]`) is two hops in every
    reader, the export included, so `[Link]` is still a step there.
 3. **`?> cond` after a transition's target** (`S -<T>-> D ?> {Quiet}`) is what a
-   trial author reached for first. It is dropped silently today. Either lint should
+   trial author reached for first. It was dropped silently. Either lint should
    say so, or it should be a second spelling of the guard. This RFC keeps the one
    spelling RFC 0003 chose.
+   **Resolved 2026-12-22: lint says so.** `SGL202` (warn, `lint/hardening.py`)
+   reports a `?>` in a transition's tail, says the condition is not read, and gives
+   the same line with the condition as the transition's `@inv`
+   (`DualWrite -<Advance>-> NewReads @inv {Quiet}`). It stays one spelling: the
+   transition and its other modifiers are read as before, and the `?>` text is
+   still read by nothing. A warning, not an error, because the transition itself
+   is kept and no document at hand writes the form (0 of 327 `.sigil` files gain
+   the diagnostic; their lint and check output is unchanged).
 4. **One unguarded transition beside guarded ones as "otherwise".**
    `S -<T>-> A @inv c` with a bare `S -<T>-> S` is still `ambiguous-transition`:
    every duplicate needs a condition, so the second must be written `@inv not c`.

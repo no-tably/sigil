@@ -66,19 +66,28 @@ closed, and the checks read it.
   `guarded-event-dropped` (SGC140, advisory) a guarded raise of an event in a state
   where no transition takes it. A condition written as a transition's `@inv` is
   its guard, and is no longer listed by `inv-unchecked`.
+- **SGL202** (warn): a `?> cond` written after a transition's target
+  (`Open -<pay>-> Settled ?> {Order}.paid`). Nothing reads it there, and it was
+  dropped without a word. The message gives the line with the condition as the
+  transition's `@inv`, the one spelling of a transition's guard (RFC 0005).
 - **One store per instance** ([RFC 0007](./rfcs/0007-instance-stores.md), a draft). No
   notation is added: a store written under a component in a composition tree
   (`[Phone]×N` with `\-> |Local|` beneath it) exists once per instance of that
   component, and a store written outside every tree once for all. `race` (SGC204)
   and `lost-update` (SGC133) no longer count the parent's instances as contending
   for such a store, and a part of a component that has instances is now read as
-  running once in each, so the shared store it reaches is asked about.
+  running once in each, so the shared store it reaches is asked about. The two
+  findings say what they read: `|Local| (one per [Phone])` for a store with a
+  home, and "once in each `[Phone]`" for a writer asked about only because it
+  runs in every instance.
 - **One machine per record** ([RFC 0006](./rfcs/0006-addressed-events.md), a draft). No
   notation is added: `@inv unique(field)` on a record that owns a state machine
   (`{Order} @inv unique(order_id)`) says each record has a machine of its own. The
   event that begins a record, arriving while the one a run follows is already
   begun, then begins another: `event-ignored` (SGC203) and `ordering-unstated`
-  (SGC205) leave it out, and no state has to list it as ignored.
+  (SGC205) leave it out, and no state has to list it as ignored. An `event-ignored`
+  finding on a record's start event met mid-life now offers it in its fix
+  ("or `{Order} @inv unique(field)` if this begins another record").
 
 ### Fixed
 

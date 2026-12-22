@@ -1,0 +1,11 @@
+# expect: SGL202@8 SGL202@9 SGL202@10
+# SGL202 a `?> cond` after a transition's target: nothing reads it (RFC 0005)
+#!sketch
+(Operator) ~> <Advance>
+(Operator) ~> <Retreat>
+state [Migration] {
+  +          -<Advance>->  DualWrite
+  DualWrite  -<Advance>->  NewReads   ?> {Diffs}.quiet
+  NewReads   -<Advance>->  Done       ×3 ?> {Reads}.state = Settled @timeout(5s)
+  NewReads   -<Retreat>->  DualWrite  ?>
+}

@@ -558,7 +558,10 @@ state {Name} {
   nests beside them as a `states` part.
 - Per-transition modifiers: `×N` (retry count), `@inv`, `@timeout`, etc. A
   condition written as a transition's `@inv` is its **guard**: the transition is
-  taken only while the condition holds (see "Only in certain states" below).
+  taken only while the condition holds (see "Only in certain states" below). A
+  `?> cond` after the target (`Open -<pay>-> Settled ?> {Order}.paid`) is not that
+  guard and nothing reads it: lint warns (`SGL202`) and gives the line with the
+  condition as its `@inv`.
 
 Lifecycle is just a state machine with `+` and `$`. No separate keyword.
 
@@ -660,7 +663,10 @@ order. This one does not drop it, so no state has to list it as ignored, and
 for it still takes it (`Open -<Placed>-> Open` says a repeat for the same order
 is seen and ignored), and any other event is the record's own wherever it
 arrives. Only a record (`{X}`) is read this way: a component's machine is its
-modes. `sigil view --sim` still runs one record.
+modes. `sigil view --sim` still runs one record. Where it applies, the
+`event-ignored` finding offers it: on a start event of a record's machine met
+mid-life, its fix ends "or `{Order} @inv unique(field)` if this begins another
+record".
 
 **Typo hint.** Matching ignores case. Lint `SGL091` (info) flags a trigger that
 matches no event but is one edit away from one (two edits for names of five or more
@@ -1165,6 +1171,12 @@ The checks that ask whether two writes can meet (`race`, `lost-update`) read it:
   before.
 - **A writer from outside the parent reaches every instance's store** and is judged
   as before.
+
+A finding says which of these it read. A store with a home is named with it
+(`|Local| (one per [Phone])`), and a writer asked about only because it runs in
+every instance says so: "it can run concurrently with itself (once in each
+`[Phone]`)", or "(reached from `[Replica]`, once in each `[Phone]`)" for something
+a part calls.
 
 A store written under two different parents is one kind of store in each of them
 (above); the checks then read it as they did before, as one store.

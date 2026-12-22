@@ -137,7 +137,9 @@ seven findings to five, 2A and 2B to none, 9B stays at six.
   before and after.
 - A document that has one loses `event-ignored` and `ordering-unstated`
   findings only, and only for an event that begins the record.
-- No finding's text changes.
+- No finding's text changed with the reading itself. Since open question 3 was
+  settled, the fix of an `event-ignored` finding on a record's start event names
+  `unique(field)`.
 
 ## Open questions for the owner
 
@@ -155,6 +157,15 @@ seven findings to five, 2A and 2B to none, 9B stays at six.
    a record could add "or `{Order} @inv unique(field)` if this begins another
    record" to its fix. It was left out because it changes the text existing
    documents get.
+   **Resolved 2026-12-22: it does.** `ignored_hit` adds "or `{Order} @inv
+   unique(field)` if this begins another record (there are many, told apart by
+   that field)" to the fix when the machine's owner is a record and the dropped
+   event is one `begins_another` reads: a trigger of a `+` transition, met after
+   the record began and before it ended. A component's machine, an event that
+   begins nothing, and a drop at `$` (whose fix already offers the `+`
+   transition) get the text they had. Only the fix text changes: over the corpus
+   (327 files, `--budget 1 --overlaps off`) no finding appears or disappears, and
+   one finding's text gains the clause (`tests/fixtures/checks/trace-203-flagged.sigil`).
 4. **Should the run say it?** `sigil view --sim` still narrates the arrival as
    dropped. The state-start replay is marked in the run and narrated
    (`sim.replayed`); this could be marked the same way. That touches the

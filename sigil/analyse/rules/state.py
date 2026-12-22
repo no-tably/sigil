@@ -751,15 +751,30 @@ class Facts:
         spawn, a generic role, a part of a component that has instances, a stream
         feed, a `(User)×N` entry, or two or more arrivals; propagated down the
         work wires."""
-        found = self._concurrent.get(private)
+        return self._concurrent_from(private, True)
+
+    def inherited(self, private: frozenset = frozenset()) -> dict:
+        """{part: the component it runs once in each instance of}: a component or
+        actor placed under a component that has instances (`private` left out),
+        with the nearest such ancestor."""
+        own = self.instanced - private
+        out = {}
+        for nid, chains in self.places.items():
+            if self.kind(nid) in ("service", "actor"):
+                parent = next((a for chain in chains for a in chain if a in own), None)
+                if parent is not None:
+                    out[nid] = parent
+        return out
+
+    def _concurrent_from(self, private: frozenset, parts: bool) -> frozenset:
+        """concurrent_but(private); with `parts` false, what is left of it when
+        no part inherits its parents' instances (once_in_each reads the two)."""
+        found = self._concurrent.get((private, parts))
         if found is not None:
             return found
-        own = self.instanced - private
-        roots = set(own)
-        for nid, chains in self.places.items():
-            if self.kind(nid) in ("service", "actor") and any(
-                    a in own for chain in chains for a in chain):
-                roots.add(nid)
+        roots = set(self.instanced - private)
+        if parts:
+            roots.update(self.inherited(private))
         for w in self.flows:
             src = self.nodes.get(w.src)
             if src is not None and src.is_stream and src.kind == "event":
@@ -770,12 +785,18 @@ class Facts:
         for nid in self.nodes:
             if len(self.entries_reaching(nid)) >= 2:
                 roots.add(nid)
+        found = self._concurrent[(private, parts)] = frozenset(
+            bfs(sorted(roots), lambda x: self._work_succ.get(x, ())))
+        return found
+
+    @cached_property
+    def _work_succ(self) -> dict:
+        """{node: the nodes its flows hand work to} (a store or data takes none)."""
         succ = {}
         for w in self.flows:
             if self.kind(w.dst) not in ("store", "data"):
                 succ.setdefault(w.src, []).append(w.dst)
-        found = self._concurrent[private] = frozenset(bfs(sorted(roots), lambda x: succ.get(x, ())))
-        return found
+        return succ
 
     @cached_property
     def _concurrent(self) -> dict:
@@ -793,6 +814,28 @@ class Facts:
         if entry is not None and entry not in private and self.many_callers(entry):
             return True
         return principal in self.concurrent_but(private)
+
+    def one_per(self, sid: str) -> Optional[str]:
+        """The component store sid exists once per instance of: its nearest
+        ancestor in the tree that has instances. None for a store with no home,
+        or one whose parents have none (it is one store either way)."""
+        return next((a for a in self.home(sid) if a in self.instanced), None)
+
+    def once_in_each(self, principal: str, sid: str) -> Optional[tuple]:
+        """(part, parent) when principal overlaps itself on store sid only because
+        a part runs once in each instance of its parent: the principal itself, or
+        the first part (by id) whose work reaches it. None when it would overlap
+        itself with no instances inherited, or does not."""
+        private = self.private(sid, principal)
+        if principal in self._concurrent_from(private, False):
+            return None
+        parts = self.inherited(private)
+        if principal in parts:
+            return principal, parts[principal]
+        for part in sorted(parts):
+            if principal in bfs([part], lambda x: self._work_succ.get(x, ())):
+                return part, parts[part]
+        return None
 
     # -- call graphs ---------------------------------------------------------
 
@@ -894,6 +937,24 @@ def facts_of(doc) -> Facts:
 # ---------------------------------------------------------------------------
 # Shared state and access (SGC13x) and the static half of SGC204
 # ---------------------------------------------------------------------------
+
+def store_said(f: Facts, sid: str) -> str:
+    """The store as a finding names it: its glyph, and the component each
+    instance of which has one (RFC 0007), when its home in a tree says so."""
+    parent = f.one_per(sid)
+    return f"`{f.g(sid)}`" + (f" (one per `{f.g(parent)}`)" if parent else "")
+
+
+def in_each(f: Facts, principal: str, sid: str) -> str:
+    """"once in each `[Phone]`" when principal can meet itself on store sid only
+    because a part inherits its parent's instances (RFC 0007); "" otherwise."""
+    found = f.once_in_each(principal, sid)
+    if found is None:
+        return ""
+    part, parent = found
+    via = "" if part == principal else f"reached from `{f.g(part)}`, "
+    return f"{via}once in each `{f.g(parent)}`"
+
 
 def store_scopes(sid: str, nid: Optional[str] = None) -> tuple:
     """Folding scopes (catalog §1.7): the store; the (node, store) pair."""
@@ -1025,10 +1086,13 @@ def find_lost_update(ck, f: Facts):
                 continue
             if store.is_stream and "++" in (w.payload or "") or owns_store(f, nid, sid):
                 continue
-            yield ck.Hit(w.line, f"`{f.g(nid)}` reads then writes `{f.g(sid)}` and can run "
-                                 "concurrently with itself",
-                         f"`{f.g(nid)}` reads then writes `{f.g(sid)}`"
-                         f"{' (`' + w.payload.strip() + '`)' if w.payload else ''}. Can two "
+            each = in_each(f, nid, sid)
+            yield ck.Hit(w.line, f"`{f.g(nid)}` reads then writes {store_said(f, sid)} and "
+                                 "can run concurrently with itself"
+                                 + (f" ({each})" if each else ""),
+                         f"`{f.g(nid)}` reads then writes {store_said(f, sid)}"
+                         f"{' (`' + w.payload.strip() + '`)' if w.payload else ''}"
+                         f"{', ' + each if each else ''}. Can two "
                          "of these run at once?",
                          anchor=("wire", w.ident), scopes=store_scopes(sid, nid))
 
@@ -1079,10 +1143,12 @@ def find_race_static(ck, f: Facts):
                 verb = "touches" if len(peers) == 1 else "touch"
                 what = f"{listing(f'`{f.g(o)}`' for o in peers)} also {verb} it"
             else:
-                what = "it can run concurrently with itself"
-            yield ck.Hit(w.line, f"`{f.g(p)}` writes `{f.g(sid)}` and {what}, with nothing "
+                each = in_each(f, p, sid)
+                what = "it can run concurrently with itself" + (f" ({each})" if each else "")
+            s = store_said(f, sid)
+            yield ck.Hit(w.line, f"`{f.g(p)}` writes {s} and {what}, with nothing "
                                  "ordering them",
-                         f"`{f.g(p)}` writes `{f.g(sid)}` and {what}. Which write wins?",
+                         f"`{f.g(p)}` writes {s} and {what}. Which write wins?",
                          anchor=("wire", w.ident), scopes=store_scopes(sid, p),
                          guess="the write is read off its op verb" if guessed else "")
 
