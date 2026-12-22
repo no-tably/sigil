@@ -19,4 +19,4 @@ are the language version (`sigil.core.language`, the one reader below the comman
 this module imports nothing, so any layer may read it).
 """
 
-__version__ = "0.8.1"
+__version__ = "0.9.0"

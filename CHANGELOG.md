@@ -2,7 +2,7 @@
 
 Each release's notes, newest first. The same text is the GitHub release's description.
 
-## Unreleased
+## 0.9.0 — 2026-12-22
 
 Laws and conversions ([RFC 0004](./rfcs/0004-laws-and-conversions.md)): a design can
 say that an operation has no effects, how concurrent writes combine, that one store is
@@ -92,7 +92,7 @@ closed, and the checks read it.
   `#!spec 0.8` (and `#!craft 0.8`, `#!sketch 0.8`) names the version of the notation
   a document is written for: the first two numbers of sigil's version. A change to
   the language moves the second number; a change to the tools alone moves the third.
-  `sigil --version` prints both: `sigil 0.8.1 (language 0.8)`.
+  `sigil --version` prints both: `sigil 0.9.0 (language 0.9)`.
   A document newer than the installed sigil is lint SGL006 (warn; error in
   `#!spec`). An older one reads as before; when a language release changes how
   existing documents read, it is lint SGL007 (re-check and re-export). A version that

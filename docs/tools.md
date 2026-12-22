@@ -112,7 +112,7 @@ read as the installed language. `sigil lint` and `sigil check` then print one li
 on stderr after the summary:
 
 ```
-sigil: the document names no language version: it is read as language 0.8, the installed one, and will follow its updates (`#!sketch 0.8` names it)
+sigil: the document names no language version: it is read as language 0.9, the installed one, and will follow its updates (`#!sketch 0.9` names it)
 ```
 
 It is no diagnostic: it has no rule, changes no exit code, and is not in
